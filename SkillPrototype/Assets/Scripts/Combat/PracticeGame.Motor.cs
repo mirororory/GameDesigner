@@ -1,0 +1,356 @@
+using System;
+using UnityEngine;
+
+namespace BladeLab
+{
+    public sealed partial class PracticeGame
+    {
+        private const float LandingDuration = .14f;
+        private const float ReverseBrakingMultiplier = 60f / 52f;
+        private Vector3 motorVelocity;
+        private Vector3 worldAcceleration;
+        private bool sprintMomentum;
+        private float landingRemaining;
+        private MovementSettings flight;
+        private float legStartHeight, legDuration, firstLegTime;
+        private bool usedDoubleJump;
+        private float jumpHoldTime;
+        public bool JumpHoldActive { get; private set; }
+        public float JumpCharge01 => JumpHoldActive
+            ? Mathf.InverseLerp(MovementSettings.JumpChargeTapSeconds, MotionSettings.JumpChargeSeconds, jumpHoldTime) : 0f;
+        private bool JumpAllowed => fighter != null && PlayerHealth > 0 && !IsPosePreview && !IsCasting && CanRunWithCharge && !IsStunned;
+        public bool CanDoubleJump => IsAirborne && !usedDoubleJump && JumpAllowed && jumpElapsed <= flight.DoubleJumpWindow + .00001f;
+
+        public MovementSettings MotionSettings
+        {
+            get => moveSettings.Motion;
+            set => moveSettings.Motion = value.Clamped();
+        }
+
+        public Vector3 WorldVelocity { get; private set; }
+        public Vector3 LocalVelocity => fighter == null ? Vector3.zero : fighter.InverseTransformDirection(WorldVelocity);
+        public Vector3 LocalAcceleration => fighter == null ? Vector3.zero : fighter.InverseTransformDirection(worldAcceleration);
+        public Vector3 DesiredWorldDirection { get; private set; }
+        public float GaitPhase { get; private set; }
+        public float VerticalVelocity { get; private set; }
+        public Vector3 JumpDirection { get; private set; }
+        public float AirTime => firstLegTime + jumpElapsed;
+        public float TimeToLand => IsAirborne ? Mathf.Max(0f, legDuration - jumpElapsed) : 0f;
+        public float JumpProgress01 => IsAirborne ? Mathf.Clamp01(jumpElapsed / legDuration) : 0f;
+        public float Landing01 => Mathf.Clamp01(landingRemaining / LandingDuration);
+        public float DashFlash01 => Mathf.Clamp01(streakRemaining / StreakDuration);
+
+        public LocomotionState MotorState => DashFlash01 > 0f ? LocomotionState.Dash
+            : IsAirborne ? (VerticalVelocity > 0f ? LocomotionState.Rise : LocomotionState.Fall)
+            : Landing01 > 0f ? LocomotionState.Landing
+            : IsSprinting ? LocomotionState.Sprint
+            : WorldVelocity.sqrMagnitude > .0025f ? LocomotionState.Walk : LocomotionState.Idle;
+
+        public bool TryJump()
+        {
+            return TryJump(ReadMovement());
+        }
+
+        public bool TryJump(Vector3 movement)
+        {
+            if (!JumpAllowed) return false;
+            if (IsAirborne)
+            {
+                if (!CanDoubleJump) return false;
+                usedDoubleJump = true;
+                firstLegTime = jumpElapsed;
+                StartJumpLeg(flight.DoubleJumpApex);
+                return true;
+            }
+            StartGroundJump(movement, MotionSettings.JumpApex);
+            return true;
+        }
+
+        public void PressJump(Vector3 movement)
+        {
+            if (!JumpAllowed || JumpHoldActive) return;
+            if (IsAirborne)
+            {
+                RequestJump(movement);
+                return;
+            }
+            jumpHoldTime = 0f;
+            JumpHoldActive = true;
+        }
+
+        public void ReleaseJump(Vector3 movement)
+        {
+            if (!JumpHoldActive) return;
+            float height = Mathf.Lerp(MotionSettings.JumpApex, MotionSettings.ChargedJumpApex, JumpCharge01);
+            CancelJumpHold();
+            if (JumpAllowed && !IsAirborne) StartGroundJump(movement, height);
+        }
+
+        private void CancelJumpHold()
+        {
+            JumpHoldActive = false;
+            jumpHoldTime = 0f;
+        }
+
+        private void StartGroundJump(Vector3 movement, float height)
+        {
+            CancelJumpHold();
+            usedDoubleJump = false;
+            firstLegTime = 0f;
+            flight = MotionSettings;
+            JumpDirection = Ground(movement).normalized;
+            if (JumpDirection.sqrMagnitude < .001f)
+                StopPlanarMotor();
+            else
+            {
+                float inherit = Vector3.Dot(motorVelocity, JumpDirection);
+                float launchSpeed = DirectionalScale(JumpDirection, flight) * flight.WalkSpeed;
+                float inputStrength = Mathf.Clamp01(Ground(movement).magnitude);
+                motorVelocity = JumpDirection * Mathf.Max(inherit, launchSpeed * inputStrength * .85f);
+                WorldVelocity = motorVelocity;
+                worldAcceleration = Vector3.zero;
+            }
+
+            IsSprinting = false;
+            DesiredWorldDirection = JumpDirection;
+            landingRemaining = 0f;
+            StartJumpLeg(height);
+        }
+
+        private void StartJumpLeg(float height)
+        {
+            legStartHeight = JumpHeight;
+            flight.JumpApex = height;
+            legDuration = flight.RiseSeconds + Mathf.Sqrt(2f * (legStartHeight + height) / flight.FallGravity);
+            jumpElapsed = 0f;
+            VerticalVelocity = flight.RiseGravity * flight.RiseSeconds;
+            IsAirborne = true;
+            Pose(0f, 0f);
+        }
+
+        private void AdvanceJump(float dt)
+        {
+            float riseTime = flight.RiseSeconds;
+            float duration = legDuration;
+            jumpElapsed = Mathf.Min(duration, jumpElapsed + dt);
+            float timeFromApex = jumpElapsed - riseTime;
+            float gravity = timeFromApex < 0f ? flight.RiseGravity : flight.FallGravity;
+            JumpHeight = Mathf.Max(0f, legStartHeight + flight.JumpApex - .5f * gravity * timeFromApex * timeFromApex);
+            VerticalVelocity = -gravity * timeFromApex;
+            if (Reached(jumpElapsed, duration))
+            {
+                jumpElapsed = duration;
+                IsAirborne = false;
+                JumpHeight = 0f;
+                VerticalVelocity = 0f;
+                landingRemaining = LandingDuration;
+            }
+
+            Vector3 position = fighter.position;
+            position.y = fighterStart.y + JumpHeight;
+            fighter.position = position;
+        }
+
+        private void StopMotor()
+        {
+            StopPlanarMotor();
+            CancelJumpHold();
+            firstLegTime = 0f;
+            usedDoubleJump = false;
+            IsAirborne = false;
+            JumpHeight = 0f;
+            VerticalVelocity = 0f;
+            jumpElapsed = 0f;
+            landingRemaining = 0f;
+            JumpDirection = Vector3.zero;
+            streakRemaining = 0f;
+            if (dashStreak != null) dashStreak.enabled = false;
+            if (fighter != null)
+            {
+                Vector3 position = fighter.position;
+                position.y = fighterStart.y;
+                fighter.position = position;
+            }
+        }
+
+        private void StopPlanarMotor()
+        {
+            motorVelocity = Vector3.zero;
+            WorldVelocity = Vector3.zero;
+            worldAcceleration = Vector3.zero;
+            DesiredWorldDirection = Vector3.zero;
+            IsSprinting = false;
+            sprintMomentum = false;
+        }
+
+        private void AdvanceMotor(float dt, Vector3 movement, bool sprint, float actionScale, bool allowSprint)
+        {
+            if (dt <= 0f)
+                return;
+
+            TickStreak(dt);
+            MovementSettings tuning = MotionSettings;
+            Vector3 input = Vector3.ClampMagnitude(Ground(movement), 1f);
+            DesiredWorldDirection = input.normalized;
+            Vector3 motorStart = fighter.position;
+            Vector3 beforeActive = motorVelocity;
+            float startGait = GaitPhase;
+
+            if (!sprint)
+                sprintExhausted = false;
+            else if (Stamina <= .01f)
+                sprintExhausted = true;
+
+            IsSprinting = false;
+            if (!IsAirborne && !allowSprint)
+            {
+                float cap = tuning.WalkSpeed * DirectionalScale(motorVelocity.normalized, tuning);
+                motorVelocity = Vector3.ClampMagnitude(motorVelocity, cap);
+            }
+            bool keepAirSpeed = IsAirborne && sprint && allowSprint && sprintMomentum
+                && Vector3.Dot(JumpDirection, DesiredWorldDirection) > .95f;
+            // The simulation splits the frame at touchdown before driving the ground span.
+            DriveSpans(dt, input, actionScale, sprint && allowSprint && !IsAirborne, IsAirborne, keepAirSpeed, tuning);
+            if (!IsAirborne)
+                landingRemaining = Mathf.Max(0f, landingRemaining - dt);
+
+            Vector3 push = ApplyGunPush(dt, actionScale > 0f);
+            if (push.sqrMagnitude > 0f)
+            {
+                Vector3 local = fighter.InverseTransformDirection(Ground(fighter.position - motorStart) / dt);
+                GaitPhase = Mathf.Repeat(startGait + dt * tuning.GaitCyclesPerSecond(new Vector2(local.x, local.z)), 1f);
+            }
+            if (SelectedGun != GunKind.None)
+            {
+                float motionRetain = Mathf.Exp(-dt / .15f);
+                gunActiveAcceleration = gunActiveAcceleration * motionRetain
+                    + (motorVelocity - beforeActive) * ((1f - motionRetain) / dt);
+            }
+            WorldVelocity = motorVelocity + push / dt;
+        }
+
+        private void DriveSpans(float dt, Vector3 input, float actionScale, bool sprint, bool airborne,
+            bool keepAirSpeed, MovementSettings tuning)
+        {
+            if (actionScale <= 0f)
+            {
+                motorVelocity = Vector3.zero;
+                sprintMomentum = false;
+                RecoverStamina(dt);
+                return;
+            }
+
+            bool hasInput = input.sqrMagnitude > .0001f;
+            float scale = actionScale * (hasInput ? DirectionalScale(input.normalized, tuning) : 1f);
+            float run = sprint && !sprintExhausted && hasInput ? Mathf.Min(dt, Stamina / SprintDrain) : 0f;
+            if (run > 0f)
+                Drive(run, input, scale, actionScale, airborne, true, false, tuning);
+            if (dt > run)
+                Drive(dt - run, input, scale, actionScale, airborne, false, keepAirSpeed, tuning);
+        }
+
+        private void Drive(float dt, Vector3 input, float speedScale, float actionScale, bool airborne, bool sprint,
+            bool keepAirSpeed, MovementSettings tuning)
+        {
+            float speed = sprint ? tuning.SprintSpeed : tuning.WalkSpeed;
+            if (actionScale < 1f)
+                motorVelocity = Vector3.ClampMagnitude(motorVelocity, speed * actionScale);
+
+            Vector3 target = input * (speed * speedScale);
+            if (keepAirSpeed && motorVelocity.sqrMagnitude > target.sqrMagnitude)
+                target = input.normalized * motorVelocity.magnitude;
+            Vector3 displacement;
+            if (target.sqrMagnitude < .0001f)
+            {
+                float brake = sprintMomentum ? tuning.SprintBraking : tuning.WalkBraking;
+                displacement = airborne ? motorVelocity * dt : BrakeGround(dt, brake, tuning.GroundFriction);
+            }
+            else
+            {
+                bool slowing = Vector3.Dot(motorVelocity, target - motorVelocity) < -.001f;
+                float rate = slowing ? (sprint || sprintMomentum ? tuning.SprintBraking : tuning.WalkBraking)
+                    : sprint ? tuning.SprintAcceleration : tuning.WalkAcceleration;
+                if (Vector3.Dot(motorVelocity, target) < 0f) rate *= ReverseBrakingMultiplier;
+                if (airborne) rate *= tuning.AirControl;
+                displacement = ApproachVelocity(dt, target, rate);
+            }
+
+            Vector3 actual = displacement.sqrMagnitude > 0f ? Move(displacement) : Vector3.zero;
+            if (actual.x != displacement.x) motorVelocity.x = actual.x / dt;
+            if (actual.z != displacement.z) motorVelocity.z = actual.z / dt;
+
+            bool moved = actual.sqrMagnitude > 0f;
+            IsSprinting = sprint && moved;
+            if (IsSprinting)
+            {
+                Stamina = Mathf.Max(0f, Stamina - dt * SprintDrain);
+                regenWait = RegenDelay;
+                if (Stamina < .01f)
+                {
+                    Stamina = 0f;
+                    sprintExhausted = true;
+                    IsSprinting = false;
+                }
+                sprintMomentum = true;
+            }
+            else
+            {
+                RecoverStamina(dt);
+                if (motorVelocity.sqrMagnitude <= tuning.WalkSpeed * tuning.WalkSpeed)
+                    sprintMomentum = false;
+            }
+
+            if (!airborne)
+            {
+                Vector3 local = fighter.InverseTransformDirection(actual / dt);
+                GaitPhase = Mathf.Repeat(GaitPhase + dt * tuning.GaitCyclesPerSecond(new Vector2(local.x, local.z)), 1f);
+            }
+        }
+
+        private Vector3 ApproachVelocity(float dt, Vector3 target, float rate)
+        {
+            Vector3 before = motorVelocity;
+            if (rate <= 0f)
+                return before * dt;
+
+            float transition = Mathf.Min(dt, (target - before).magnitude / rate);
+            motorVelocity = Vector3.MoveTowards(before, target, rate * dt);
+            return (before + motorVelocity) * (.5f * transition) + motorVelocity * (dt - transition);
+        }
+
+        private Vector3 BrakeGround(float dt, float braking, float friction)
+        {
+            Vector3 direction = motorVelocity.normalized;
+            float speed = motorVelocity.magnitude;
+            if (friction < .001f)
+                return ApproachVelocity(dt, Vector3.zero, braking);
+
+            double untilStop = Math.Log(1d + friction * speed / braking) / friction;
+            double elapsed = Math.Min(dt, untilStop);
+            double frictionOffset = (double)braking / friction;
+            double after = Math.Max(0d, (speed + frictionOffset) * Math.Exp(-friction * elapsed) - frictionOffset);
+            motorVelocity = direction * (float)after;
+            return direction * (float)Math.Max(0d, (speed - after - braking * elapsed) / friction);
+        }
+
+        private float DirectionalScale(Vector3 worldDirection, MovementSettings tuning)
+        {
+            Vector3 local = fighter.InverseTransformDirection(worldDirection);
+            return tuning.DirectionalScale(new Vector2(local.x, local.z));
+        }
+
+        private void AdvanceSwordStep(float distance, Vector3 direction, float dt)
+        {
+            float limit = LimitSwordStep(Ground(fighter.position), direction, distance, out int obstacle);
+            if (limit != 0f)
+                WorldVelocity += Move(direction * limit) / dt;
+            if (Mathf.Abs(distance - limit) > .000001f)
+            {
+                swordStepBlocked = true;
+                swordStepBody = obstacle;
+                if (obstacle != NoSwordStepBody)
+                    swordStepBodyDepth = SwordObstacleDepth(obstacle, castOrigin, direction);
+            }
+        }
+    }
+}

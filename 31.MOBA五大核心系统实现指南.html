@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MOBA 五大核心系统实现指南</title><style>
+:root {
+  color-scheme: light;
+  --ink: #182737;
+  --muted: #465c70;
+  --link: #155a81;
+  --line: #cad9e7;
+  --paper: #f9fcff;
+  --quiet: #eaf2f8;
+  --mast: #153149;
+  font-family: system-ui, "Microsoft YaHei", "PingFang SC", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); background: var(--paper); line-height: 1.8; }
+a { color: var(--link); text-underline-offset: .19em; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid #9a4d17; outline-offset: 3px; }
+.skip { position: absolute; left: .75rem; top: .6rem; transform: translateY(-200%); padding: .35rem .6rem; background: white; z-index: 2; }
+.skip:focus { transform: none; }
+section:focus-visible { outline: none; } section:focus-visible h2 { text-decoration: underline; text-underline-offset: .2em; }
+.wrap { width: min(100%, 67rem); margin: auto; padding-inline: clamp(1rem, 4vw, 2.75rem); }
+header { background: var(--mast); color: white; }
+header .wrap { padding-block: 1.7rem 1.35rem; }
+h1 { font-size: clamp(1.8rem, 4vw, 2.7rem); line-height: 1.22; letter-spacing: -.025em; margin: 0 0 .45rem; }
+header p { color: #dceaf5; margin: 0; max-width: 45rem; }
+nav { background: #e6eff7; border-bottom: 1px solid var(--line); }
+.tabs { display: flex; flex-wrap: wrap; gap: .35rem; padding-block: .65rem; }
+.tabs a { color: #183f59; font-weight: 650; font-size: .92rem; text-decoration: none; border: 1px solid transparent; border-radius: .33rem; padding: .33rem .7rem; }
+.tabs a:hover { background: #d7e7f4; }
+.tabs a[aria-selected="true"] { color: white; background: #21516f; }
+main.wrap { padding-block: 1.8rem 3rem; }
+section { max-width: 55rem; scroll-margin-top: .8rem; }
+section + section { margin-top: 3rem; border-top: 1px solid var(--line); padding-top: 1rem; }
+.enhanced section { margin-top: 0; padding-top: 0; border: 0; }
+[hidden] { display: none !important; }
+h2 { font-size: clamp(1.54rem, 3.2vw, 2.1rem); line-height: 1.33; margin: 0 0 .5rem; letter-spacing: -.02em; }
+h3 { font-size: 1.24rem; line-height: 1.42; margin: 1.95rem 0 .55rem; }
+.lede { font-size: 1.12rem; color: var(--muted); border-bottom: 2px solid var(--line); padding-bottom: .95rem; }
+p, li { overflow-wrap: anywhere; }
+p { margin: .45rem 0 1rem; max-width: 48em; }
+ol { padding-left: 1.65rem; }
+ol li { margin: .4rem 0; padding-left: .22rem; }
+ol li::marker { font-weight: 750; color: var(--link); }
+.roadmap { margin: 1.2rem 0 1.5rem; }
+.roadmap li { padding-block: .3rem; border-bottom: 1px solid var(--line); }
+.roadmap span { display: block; color: var(--muted); }
+.flow { padding: .8rem 1rem; margin: 1rem 0; border: 1px solid #b9d0e3; color: #173d5c; background: #e7f0fa; font-weight: 650; overflow-wrap: anywhere; }
+aside { background: var(--quiet); border: 1px solid var(--line); padding: .7rem .95rem; margin: 1.2rem 0; }
+aside b { display: block; margin-bottom: .3rem; }
+table { border-collapse: collapse; width: 100%; margin: 1rem 0; text-align: left; line-height: 1.55; font-size: .95rem; }
+td, th { vertical-align: top; padding: .6rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+tbody th { width: 22%; }
+thead { background: #e1edf7; }
+tbody tr:nth-child(even) { background: #eef4f9; }
+pre { color: #f6fbff; background: #1b3147; padding: .9rem 1rem; margin: 1.1rem 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
+code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: .9rem; }
+.return { display: flex; justify-content: flex-end; border-top: 1px solid var(--line); padding-top: .8rem; margin-top: 1.5rem; }
+@media (max-width: 39rem) {
+  header .wrap { padding-block: 1.15rem; }
+  .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .3rem; }
+  .tabs a { text-align: center; padding: .28rem .15rem; font-size: .83rem; }
+  td, th { padding: .38rem .3rem; font-size: .84rem; }
+}
+@media print {
+  nav, .skip, .return { display: none; }
+  header { background: white; color: black; }
+  header p, pre { color: black; }
+  pre { background: #f3f3f3; }
+  main section[hidden] { display: block !important; }
+  main section + section { break-before: page; }
+  h2, h3 { break-after: avoid; }
+  tr { break-inside: avoid; }
+}
+</style></head>
+<body><a class="skip" href="#content">跳到正文</a><header><div class="wrap"><h1>MOBA 五大核心系统</h1><p>沿着一条兵线做完一局 · Unity 实现指南</p></div></header>
+<nav aria-label="系统目录"><div class="wrap tabs"><a id="tab-start" href="#start">全局路线</a><a id="tab-unit" href="#unit">单位与属性</a><a id="tab-move" href="#move">移动与寻路</a><a id="tab-lane" href="#lane">兵线与目标</a><a id="tab-vision" href="#vision">视野与迷雾</a><a id="tab-econ" href="#econ">经济与装备</a></div></nav>
+<main class="wrap" id="content">
+<section id="start">
+<h2>先做出可以结束的一局</h2>
+<p class="lede">技能负责招式本身。要让招式在一局比赛里有意义，还要让单位能走、地图能推进、敌我有信息差、资源能变成强度。</p>
+<p>这里按对本地 MOBA 原型的影响和依赖排序。贯穿教程的是一张原创单路地图，两边各一名英雄、一座塔、一座核心，路边有一个野怪营地。没有 Unity 工程基础也可以跟着做。沿用上一份弧刃示例的约定，战斗按逻辑步推进，Animator 负责表现。</p>
+<ol class="roadmap">
+<li><a href="#unit">单位、属性与生命周期</a><span>先有一个能出生、受击并只死亡一次的小兵。</span></li>
+<li><a href="#move">移动、碰撞与寻路</a><span>英雄摇杆移动，小兵从基地走到兵线。</span></li>
+<li><a href="#lane">兵线、塔、野怪与对局目标</a><span>两波兵开打，夺下塔，核心死亡时比赛结束。</span></li>
+<li><a href="#vision">视野、草丛与战争迷雾</a><span>调试红蓝视角下分别看得见什么。</span></li>
+<li><a href="#econ">对局经济、升级与装备</a><span>补兵赚金币，买装备改变下一次战斗。</span></li>
+</ol>
+<h3>一只小兵串起五个部件</h3>
+<div class="flow">波次计划 → 创建单位 → 沿路线前进 → 为队伍提供视野 → 被命中并死亡 → 发放奖励</div>
+<p>塔和小兵都走通以后，再用同一个事件交给几个地方消费。小兵死亡时，单位表让它退出选敌，视野系统移除它的覆盖，奖励系统发出金币与经验，表现层播倒地。买下的护臂通过属性修改影响下一次结算。这样移动、伤害或迷雾各自可以调试，也能解释一整局发生了什么。</p>
+<h3>每一步按什么顺序执行</h3>
+<p>原型可用一条公共队列。先推进开局和生成，读取玩家指令，再按状态决定移动；用更新后的站位算视野，AI 选敌并提交攻击；在出手阶段复验目标并结算伤害；处理死亡、胜负和奖励，再刷新需要即刻失效的视野源并通知 UI。AI 本步算出的移动可以在下步执行，这样不会读到半更新的队伍状态。目标被击杀后即时变成无效，下一个攻击即使手里有旧候选也会被复验挡下。</p>
+<h3>调研证据与项目边界</h3>
+<p>每页都给出可顺着读的项目源码和讨论。OpenRA 是开源 RTS 的可比实现，所读文件在 bleed 分支，源码头标明 GPL-3.0-or-later；本教程按公开算法与可观察规则自行设计伪代码。Unity GAS 示例仓库声明 MIT、已归档。文中使用 Unity 6.0 的原生组件与 API 作为建议，不需要引入这些仓库。王者荣耀历史技术分享和同类游戏官方玩法可帮助理解分层与规则，无法据此给出王者荣耀的当前内部实现或数值。 <a href="https://developer.cloud.tencent.com/article/1150959">王者荣耀早期技术分享</a> · <a href="https://developer.cloud.tencent.com/news/21152?from=15431">MOBA 开发访谈</a></p>
+<aside><b>原型的验收</b> 从开局到核心结算按一次连续地图测试，不切调试场景。画出路线、视野和塔的锁定对象；日志用同一击杀 ID 串起伤害、死亡与奖励。局外成长、英雄选取、机器人策略和内容制作工具可以在这一局之后再补。</aside></section>
+<section id="unit">
+<h2>单位、属性与生命周期</h2>
+<p class="lede">先让英雄、小兵、塔都能被识别、被伤害和被移除。所有会产生伤害或改变角色状态的系统，都要和这一层商量。</p>
+<h3>从一个会死的小兵开始</h3>
+<p>给小兵一份出生配置，例如最大生命 100、攻击 20、移速 4。出生时复制需要变化的值，分配本局唯一的 UnitId，登记到世界里的单位列表。此后技能传入单位 ID，伤害结算器查到仍活着的单位，改它的生命，返回本次结果。同一个 Prefab 生成十只小兵，十只都能引用原配置，但每只的当前生命单独存。</p>
+<div class="flow">UnitDefinition → Spawn → ActorState → 效果结算 → 受击事件或死亡事件</div>
+<table><thead><tr><th>部件</th><th>保存什么</th><th>谁使用它</th></tr></thead><tbody>
+<tr><th>UnitDefinition</th><td>种类、基础值、半径、模型引用</td><td>出生工厂、策划配置</td></tr>
+<tr><th>ActorState</th><td>ID、队伍、位置、当前 HP、生命阶段</td><td>命中、移动、AI、视野</td></tr>
+<tr><th>StatBlock</th><td>基础属性和按来源记录的修改</td><td>装备、升级、Buff</td></tr>
+<tr><th>单位登记表</th><td>从 UnitId 查当前有效单位</td><td>弹道、选敌、回收以及调试</td></tr>
+<tr><th>生命周期</th><td>活着、死亡、等待复活、已移除</td><td>生成、清理、奖励和对局规则</td></tr>
+</tbody></table>
+<h3>属性怎样叠，谁有权改血</h3>
+<p>原型用一个固定顺序，例如「（基础值＋固定加成）×（1＋同组比例之和）」，最后统一舍入和限制范围。攻击 40，装备加 10，两个同组加成各 20%，结果为 70。若定义两个倍率独立相乘，结果为 72。两种设计都可用，先写规则再做面板。装备卸下时按装备实例 ID 移除修正，再重算，免去用减法倒推旧数值。</p>
+<p>最大生命变化也要有规则。教学原型保留当前 HP，超过新上限时截断。满血 100 加到 120 上限，仍是 100/120。临时上限消失后若原来有 115 HP，则截到 100。用独立的治疗效果表达「穿上时额外回复」。Buff 的来源、到期 tick、叠层和清理交给状态实例。死亡是否保留装备、经验、冷却逐项规定，本例保留装备经验和冷却，清理控制与临时状态。</p>
+<pre><code>ApplyDamage(targetId, hit):
+  target = registry.getAlive(targetId)
+  若目标不存在: 返回
+  result = 根据免疫、减伤、护盾计算本次结果
+  target.hp = clamp(target.hp - result.hpLoss, 0, target.maxHp)
+  若 hp 为 0:
+    立即标记 Dead，禁止继续选中与接受伤害
+    排队发布一次 DeathEvent(victim, killer, contributors, deathId, position)
+  写入本次 HitResult
+  在事件阶段处理结束施法、视野撤销、奖励与表现</code></pre>
+<p>死亡标记立刻写进去，回收延后到结算边界。这样第二段伤害结算时能跳过已死小兵，也不会在遍历候选时移除列表元素。死亡动画可以继续播，逻辑单位已经退出选敌。英雄复活保留 PlayerId，但重新分配生命实例或增加代次；旧飞弹和回调引用的是旧生命，若设计允许追踪复活后英雄，要单独定义。召唤物将 OwnerPlayerId 和操作者分开，召唤物拿到击杀时才能正确归属。</p>
+<h3>在 Unity 里怎么装</h3>
+<ol><li>用 ScriptableObject 存单位配置，Prefab 存模型、Animator、Collider 和表现组件。</li><li>场景里的 UnitSpawner 生成逻辑单位和可见实例，请求 SkillRunner 与 MovementMotor 绑定 UnitId。</li><li>默认先实例化少量对象。测到重复生成带来开销再上对象池。回池时停协程、清空目标、解绑事件、恢复层和 Animator 状态；出池后重新登记。</li><li>开调试窗同屏显示 HP、基础值、修正来源、当前阶段和单位 ID。状态图至少能沿着 Alive → Dead → Respawn / Removed 看完整。</li></ol>
+<h3>看源码时盯住哪些地方</h3>
+<p>OpenRA 的 Health.InflictDamage 先检查是否已死，再处理修正、限幅生命、分发事件，并可在死亡后回收。其 DisplayHP 单独平滑显示，正好可以对照你为什么需要两份读数。它的回调顺序和本例不同，初学原型可以把后续副作用收进有序队列，便于查重复奖励。Unity GAS 的公开示例和属性社区讨论适合比较基础值、加法、乘法分层。 <a href="https://raw.githubusercontent.com/OpenRA/OpenRA/bleed/OpenRA.Mods.Common/Traits/Health.cs">OpenRA Health.cs</a> · <a href="https://github.com/sjai013/unity-gameplay-ability-system#attribute-system">Unity GAS 属性示例</a> · <a href="https://gamedev.stackexchange.com/questions/162530/words-to-describe-stat-stacking-behavior">属性叠加讨论</a></p>
+<aside><b>验收</b> 同一逻辑步两次致死只产生一条 DeathEvent；装备加成逆序应用结果相同；死亡后旧弹道不能打到复活后的新生命；回池再生不会继承旧目标或旧 Buff。</aside><div class="return"><a href="#start">返回全局路线</a></div></section>
+<section id="move">
+<h2>移动、碰撞与寻路</h2>
+<p class="lede">玩家说「往右走」，小兵说「去下一段路线」，技能说「向前冲」。三种请求最后都要变成一个合法的新位置。</p>
+<h3>把找路、跟路和移动分开</h3>
+<p>寻路负责从起点到终点挑一条大致路线。路径跟随负责走到下一个拐点。局部避让处理路上其他单位，运动控制器负责真正移一步、碰墙和朝向。找到一条路只说明地图上理论可达。两只小兵在窄桥迎面相遇，仍需要让行或规则允许短时间穿越。</p>
+<table><thead><tr><th>请求</th><th>输入</th><th>本例做法</th></tr></thead><tbody>
+<tr><th>摇杆移动</th><td>方向与摇杆幅度</td><td>把相机朝向下的摇杆换为地面 XZ，给 Motor 期望速度</td></tr>
+<tr><th>点击或自动走</th><td>目标坐标或攻击站位</td><td>找一条路线并逐拐点跟随</td></tr>
+<tr><th>小兵行军</th><td>LaneDefinition 航点</td><td>优先走预设路线，脱离后回到合法航点</td></tr>
+<tr><th>击退、冲刺</th><td>方向、距离、速度、结束条件</td><td>由 Motor 用同样的墙体规则扫过这段路</td></tr>
+</tbody></table>
+<h3>位置只由一个地方写</h3>
+<p>本例 Motor 持有角色位置。英雄用胶囊扫掠求目标位移，碰墙后把剩余位移投影到墙面切向，可继续滑动一两次；从初始穿入障碍时用生成校验或显式脱离处理。移速 × 时间得到期望位移，动画用实际速度更新，因此推墙时角色不会仍然看起来在跑。把能否移动和转身分开。普通移动受定身限制，外力击退是否仍生效在招式规则里明确，死亡优先收掉全部位移。</p>
+<pre><code>选择移动意图:
+  死亡 → 不动
+  有有效强制位移 → 使用其方向和剩余距离
+  有移动许可 → 用摇杆方向或路线期望速度
+  其他 → 不动
+
+应用位移:
+  算期望终点，扫掠墙体与不可穿障碍
+  普通走路可沿墙滑动，冲刺遇阻按规则截停
+  写一次位置，返回实际速度与遇阻原因</code></pre>
+<p>Unity 入门有两条做法。第一版英雄用 CharacterController.Move 或自行扫掠，小兵用 NavMeshAgent；每个对象承认一个位置所有者。需要把外力集中管理时，让导航只提供路线或期望速度，由 Motor 写位置。若 Agent 还用于避让，关闭它的 updatePosition 与 updateRotation，并维护它的模拟位置和逻辑位置一致，传送后在合法位置重新绑定。切勿让 Agent、Animator Root Motion 和动态 Rigidbody 同时争写同一个 Transform。 <a href="https://docs.unity3d.com/6000.0/Documentation/Manual/com.unity.ai.navigation.html">Unity AI Navigation</a></p>
+<h3>什么时候需要 A*</h3>
+<p>走单路时先画航点。地图有岔路、永久墙和动态门后，再烘焙 NavMesh。SetDestination 后要等 pathPending 结束，检查 pathStatus。Partial 表示只找到一段，UI 应扫尾提示不可达，AI 可以转回路线或选其他目标。重算路径用目标位移阈值、路径失效或脱困时间触发，分批处理。逐帧对所有单位重算，通常只会让目标站位抖得更厉害。 <a href="https://docs.unity3d.com/6000.0/Documentation/ScriptReference/AI.NavMeshAgent-pathStatus.html">Unity pathStatus</a></p>
+<p>想用网格独立实现时，把可走格子和合法邻接当成图，A* 每次取估计总成本最小的格子。已走成本 g 加估计剩余成本 h。四方向同成本可以用曼哈顿距离做 h；有斜走则调整度量与角切规则。转 NPC 朝向、角色半径和窄道拥堵依然需要各自处理。大量单位同赴一个方向时，可量测共享航段或反向距离场的收益，再决定值不值得做。</p>
+<h3>从开源和论坛学什么</h3>
+<p>OpenRA PathFinder 依赖 Locomotor，暴露不同的单位占位检查，并使用分层寻路数据缩小搜索。值得在项目里保留「地图是否可走」和「单位此刻是否挡路」两个条件。Unity 社区的双 Agent 窄道案例验证了全局路线有效仍可死锁。教学原型可先用同队小兵软碰撞、排队和攻击位分配，切实做出一个窄道用例。 <a href="https://raw.githubusercontent.com/OpenRA/OpenRA/bleed/OpenRA.Mods.Common/Traits/World/PathFinder.cs">OpenRA PathFinder.cs</a> · <a href="https://www.redblobgames.com/pathfinding/a-star/introduction.html">Red Blob Games A* 教程</a> · <a href="https://discussions.unity.com/t/solved-repath-if-nav-mesh-is-blocked-by-another-nav-agent/615041">Unity 窄道讨论</a></p>
+<aside><b>验收</b> 摇杆推向斜墙能稳定沿墙动；两队迎面经过窄桥可等待或让行；眩晕、击退和普通移动同时请求时只有一个位置写入；占住目标点后，近战能到达目标边缘而非都挤到中心。</aside><div class="return"><a href="#start">返回全局路线</a></div></section>
+<section id="lane">
+<h2>兵线、野怪、防御塔与对局目标</h2>
+<p class="lede">一个能跑的兵线会自己出兵、走过去、交战和推进。玩家才能选择补兵、推塔或者去打地图目标。</p>
+<h3>一局先只做一条路</h3>
+<p>场景放两座基地、一座每方防御塔、三四个路线航点、一处中立营地。开局时由 MatchDirector 进入 Running。WaveDirector 每 30 秒为双方各生成 2 近战和 1 远程小兵，数据填在 WaveDefinition。两边走同一条路的反向航点。塔死亡后解锁同队核心，核心被毁就结束。30 秒和下文奖励均为教学配置。</p>
+<table><thead><tr><th>部件</th><th>决定什么</th><th>产出</th></tr></thead><tbody>
+<tr><th>MatchDirector</th><td>阶段、胜负、是否可继续生成与接收命令</td><td>MatchStarted、MatchEnded</td></tr>
+<tr><th>WaveDirector</th><td>第几波、下次时间、路线和生成清单</td><td>Spawn 指令及 waveId</td></tr>
+<tr><th>LaneBrain</th><td>是否推进、追一小段、停下普攻或回线</td><td>移动与攻击意图</td></tr>
+<tr><th>CampController</th><td>营地刷新、仇恨、回归、重置策略</td><td>Spawn、营地状态与目标奖励</td></tr>
+<tr><th>TowerBrain</th><td>锁定谁、何时切换、是否可以出手</td><td>交给技能或普攻运行器的命令</td></tr>
+<tr><th>ObjectiveRules</th><td>塔、核心、营地的解锁及归属</td><td>地图状态变化和胜负提议</td></tr>
+</tbody></table>
+<h3>小兵如何选敌又不会追到野区</h3>
+<p>先做 Advance → Approach → Attack → Return。每隔若干逻辑步扫描一次候选，用附近敌人范围、阵营、视野、对象类型等过滤。初版优先交战中的敌方小兵，其次是建筑和英雄，按距离和 ID 排序；玩家可以另定顺序。目标仍合法时保留锁定，避免每个 tick 在两个等距目标间跳。追击离开兵线走廊或超时，就清目标回最近可达的回线航点，不能在返回期间被同一超距目标无限重拉。</p>
+<pre><code>LaneBrain 思考:
+  回线中且未回到合法路线 → 给出回线目标，结束
+  已锁目标合法且在追击范围 → 保留
+  否则 → 按预定优先级找新目标
+  若无目标 → 推进本路线
+  若目标在攻击范围 → 停步并请求普攻
+  否则 → 走到一个合适的攻击站位
+
+普攻出手时:
+  复验仍可攻击、目标有效、距离符合规则
+  请求统一结算器处理伤害</code></pre>
+<p>把发现半径、攻击半径、追击上限、回线解除条件存成四个概念。实际出手仍遵循之前的技能生命周期与单位状态。有大量小兵时可以按 UnitId 轮流安排扫描，在出手时做一次实时复验。近战站位在目标外沿分方向分配，避免六只小兵冲同一个点。若不同类型准备增加保护护卫、呼救、绕侧，先以状态机复用移动、选敌和攻击，再考虑行为树。</p>
+<h3>塔和野怪有哪些额外规则</h3>
+<p><b>塔。</b>首版塔优先小兵，当前目标有效就保持。若敌方英雄在塔保护区内伤到己方英雄，可产生带有效期的保护事件，塔下一次合法选敌时提升该攻击者的优先级。规定塔已经出手的投射物继续追，下一发才换目标。塔死亡撤掉视野并解锁核心，用同一个 DeathEvent 驱动，两处逻辑不用看塔模型是否已经消失。</p>
+<p><b>野怪。</b>Idle → Combat → Return → Idle。营地配置守点与最大距离；越界、没有合法目标或追击超时就回归。回归时禁止被重复拉走，按规则回血，可明确设置是否免伤；回到守点重置仇恨。整个营地最后一只死亡时启动一次重生计时，用 CampId 与 spawnGeneration 防重复。大型目标在死亡时按战斗记录决定哪一队拿奖励，再由奖励系统发放。</p>
+<p><b>对局结算。</b>同一步两核心都死，教学规则判平。先把这个 tick 的核心死亡收齐，最后锁定 MatchResult，再统一停止新波次和交互。重复死亡通知不能二次结算。回到菜单或重开时，清掉生成计划、单位、钱与已支付奖励键。</p>
+<h3>公开行为、源码和取舍</h3>
+<p>Riot 的入门指南公开解释基地胜利、塔的攻防与视野、野区目标带来的团队收益。魏韬的采访是 MOBA 行业经验，谈到小兵和野怪可用行为树。OpenRA 的 AutoTarget 和 AttackFollow 是公开的类比实现。先沿 AutoTarget 的空闲入口、ScanForTarget 和 ScanAndAttack 看扫描间隔与出手请求，再沿 AttackActivity 的 tick 看目标更新、接近攻击距离和丢失视野时的处理；社区关于 RTS 选敌的讨论适合比较固定优先级与动态评分。它们能说明设计空间，王者荣耀内部每种单位的选择表和系统代码仍缺少可核实资料。 <a href="https://www.leagueoflegends.com/en-us/how-to-play/">Riot 官方玩法指南</a> · <a href="https://developer.cloud.tencent.com/news/21152?from=15431">MOBA 客户端访谈</a> · <a href="https://raw.githubusercontent.com/OpenRA/OpenRA/bleed/OpenRA.Mods.Common/Traits/AutoTarget.cs">AutoTarget.cs</a> · <a href="https://github.com/OpenRA/OpenRA/blob/bleed/OpenRA.Mods.Common/Traits/Attack/AttackFollow.cs">AttackFollow.cs</a> · <a href="https://www.reddit.com/r/howdidtheycodeit/comments/101vy08">RTS 选敌讨论</a></p>
+<aside><b>验收</b> 双方按同一相对时刻出兵；敌人离开兵线走廊后小兵回线；塔切目标时不重算已发弹道；野怪反复被拉出范围可以彻底重置；核心死亡后下一波不生成。</aside><div class="return"><a href="#start">返回全局路线</a></div></section>
+<section id="vision">
+<h2>视野、草丛与战争迷雾</h2>
+<p class="lede">先问「红队现在知道什么」，再画变暗的地面。小地图、自动选敌和角色模型都要读同一份可见性结论。</p>
+<h3>分清地图可见、单位可见和可锁定</h3>
+<p>玩家可能见到一块草丛的地面，却看不到草里的人。地面迷雾表示区域信息，单位可见性还受草丛、隐身、揭露和阵营影响。能见到的敌人也可能不可锁定，例如有规避状态。相反，一次盲瞄的地面技能可以命中不可见单位。是否显示红字、火花和命中音效是单独的情报规则，本例不为敌方隐藏单位发暴露位置的数字或图标。</p>
+<table><thead><tr><th>数据</th><th>用途</th><th>不要混在一起的事</th></tr></thead><tbody>
+<tr><th>visibleNow[队伍,格]</th><td>当前可看到哪些地面</td><td>地图涂黑属于渲染</td></tr>
+<tr><th>explored[队伍,格]</th><td>哪些静态区域曾被看到</td><td>离开视野不再更新隐藏敌人的实况</td></tr>
+<tr><th>VisionSource</th><td>英雄、小兵、塔和眼的覆盖范围及寿命</td><td>视野范围与普攻范围可以不同</td></tr>
+<tr><th>CanSeeUnit</th><td>是否展示当前敌方位置和状态</td><td>另行校验可锁定与可伤害</td></tr>
+</tbody></table>
+<h3>第一版先做队伍共享圆形</h3>
+<p>在 Unity 的 XZ 地面选定地图原点、尺寸和网格格长。WorldToCell 将坐标减原点后除以格长并向下取整。地图外直接拒绝读取，别夹进边缘格。先为每队每次重建 visibleNow，把存活友军圆形覆盖内的格子标亮，和 explored 做或运算。每次英雄移动、视野源增减或其他重要变化后，保证选敌读取的是明确的一份视野快照。屏幕上的雾可以渐变，逻辑查询直接用标记值。</p>
+<pre><code>更新队伍视野:
+  清空 visibleNow
+  对每个本队有效视野源:
+    标记它范围内符合遮挡规则的地图格
+  explored = explored OR visibleNow
+
+能否看见队伍外的单位:
+  若有适用的强制揭露 → 可见
+  若目标格不在当前视野 → 不可见
+  若目标在草区且没有同区有效观察源 → 不可见
+  若目标隐身且没有匹配的侦测 → 不可见
+  其余 → 可见</code></pre>
+<p>上面的「同区」条件还要求该视野源够得着目标，不能因为同一块超长草丛远端有友军就全亮。GrassVolume 用触发器或地图多边形记录草区 ID，不同草区相邻也要区分。若需要防墙后透视，再从视野源到候选格做网格阻挡检测。原型可以先用逐格射线，检验斜角穿视的规则；图量上来后再比较对称阴影投射或可见多边形。地形高度、遮挡墙、草丛和隐身分别列规则，初版可只做草丛与身边英雄。</p>
+<h3>显示和性能怎么接</h3>
+<p>给地面 Shader 或小地图输出一份小尺寸 Texture2D，像素对应格子；按观战视点切换队伍遮罩。世界空间 UV 用同一原点和尺寸换算。对显示贴图做柔化，用于模型显隐和锁定的逻辑仍读可见性查询。没有视野时把模型、血条、选中轮廓、脚步和小地图标记都收掉。最后见到的位置只存一份带时间的旧信息。如允许追到最后位置，到了之后停止或搜索，不读取隐藏中的实时坐标。</p>
+<p>全量重建易排错。后来如果量测需要增量更新，把每个视野源覆盖的格子记录下来，对每队格子加减覆盖计数。两个友军重叠时，一个离开后覆盖仍为 1，不能单纯把它原来的圆整个刷黑。移动、死亡、改队和回收都要撤销源贡献。更新批次结束再对外发布快照，避免先减后加途中闪黑。</p>
+<h3>公开做法能支持什么</h3>
+<p>MOBA 客户端访谈描述用地图贴图合成战争迷雾和渐变，属于行业经验。OpenRA 的 AffectsShroud 更新投影格时先移除旧来源再添加，并在离场时清除；RevealsShroud 定义哪些关系受益。仓库还有重复登记视野源的缺陷报告，适合用来想清楚生成和离场的边界。Red Blob 的可见区域演示适合比较遮挡算法，社区讨论的纹理做法适合学习当前与历史两张状态。 <a href="https://developer.cloud.tencent.com/news/21152?from=15431">MOBA 客户端访谈</a> · <a href="https://raw.githubusercontent.com/OpenRA/OpenRA/bleed/OpenRA.Mods.Common/Traits/AffectsShroud.cs">AffectsShroud.cs</a> · <a href="https://raw.githubusercontent.com/OpenRA/OpenRA/bleed/OpenRA.Mods.Common/Traits/RevealsShroud.cs">RevealsShroud.cs</a> · <a href="https://github.com/OpenRA/OpenRA/issues/22137">重复视野源缺陷讨论</a> · <a href="https://www.redblobgames.com/articles/visibility/">2D Visibility</a> · <a href="https://gamedev.stackexchange.com/questions/23939/how-can-i-create-gradiented-fog-of-war">GameDev 迷雾讨论</a></p>
+<aside><b>验收</b> 两个视野圈重叠时离开一个不闪黑；进草时模型、血条和雷达一起隐藏；敌人在隐藏中移动时最后见到位置不跟着走；定点范围技仍能按自己的规则命中草内敌人。</aside><div class="return"><a href="#start">返回全局路线</a></div></section>
+<section id="econ">
+<h2>对局经济、升级与装备</h2>
+<p class="lede">钱和经验把击杀、补兵和地图目标变成成长。经济系统要回答的第一件事，是这笔奖励来自哪里、应该给谁。</p>
+<h3>从死亡事件到一笔到账记录</h3>
+<p>对局内钱包挂在 PlayerId 上，英雄死了钱包保留。兵死时单位系统只报击杀者、参与记录、死亡位置和 deathId。RewardPolicy 按死者类型决定奖励。教学配置里，一只兵最后一下给击杀者 30 金币，附近合法英雄平分 12 XP；两人同范围各拿 6 XP，最终击杀者在范围外仍有金币，没有额外的经验特例。野怪由营地策略发奖，塔可给队伍金币，地形伤害没有合法击杀者时可以只产生经验。把这些写成数据表，让结算日志能解释。</p>
+<p>伤害记录归属存玩家 ID，陷阱在主人死亡后击杀也能正确计账。助攻可按最近一段时间内的伤害与特定控制记录计算。首个死亡事件可能订阅者收到两次；账本用 (deathId, 规则, 收款人, 币种) 去重，定时工资用 (阶段, 时间序号, 收款人) 去重。UI 飘字和音效消费到账结果。开发时顺手记录每分钟的来源分布，用来发现刷兵、击杀或工资哪一类钱发得太多。</p>
+<table><thead><tr><th>术语</th><th>保存或计算什么</th></tr></thead><tbody>
+<tr><th>Wallet / Ledger</th><td>当前余额和变化原因，区分金币、经验与消费流水</td></tr>
+<tr><th>Progression</th><td>累计 XP、等级门槛、可分配点数，连续跨两级时执行两次成长</td></tr>
+<tr><th>ItemDefinition</th><td>价格、配方、互斥组、被动、属性修正和出售规则</td></tr>
+<tr><th>Inventory</th><td>具体槽位、装备实例 ID、叠放及数量</td></tr>
+<tr><th>ShopService</th><td>根据当前位置和状态报价、校验并完成买卖</td></tr>
+</tbody></table>
+<h3>购买和合成是一次完整操作</h3>
+<p>例：总价 300 的护臂，可由一件价格 120 的布甲合成。包里已有布甲，合成付 180，先从模拟背包扣一件布甲，再检查成品是否放得下。满背包但原地替换配件时依然合法。已经满包且没有可消耗配件就整单失败，余额、背包和属性都保持原样。多个同名配件要数数量，优先消耗可用实例，用固定槽位顺序打破同分。加载配置就检查配方是否成环、价格是否异常或缺 ID。</p>
+<pre><code>TryBuy(playerId, itemId):
+  检查可购买状态、商店权限和物品限制
+  按当前库存计算交易计划：
+    消费金币、移除哪些配件、放入哪个槽位
+  验证余额和模拟背包，两者都通过才提交
+  一次提交扣款和槽位变化
+  移除配件实例的修正，按成品实例施加其修正
+  发出一条购买结果，刷新商店、属性和背包</code></pre>
+<p>购买按钮只负责提交请求，商店服务再按当前状态计算一遍。UI 能预览哪里缺配件、差多少钱，仍以提交结果为准。第一版先做购买、合成、出售；之后再加撤销。允许撤销时保存“交易前槽位与余额”仍不足以解决全部问题，例如购买后已对战斗造成影响。可以限定为离开商店或再次进入战斗之前，或先只保留固定出售比例。被动修改 StatBlock，主动装备可以注册一个技能槽；卸下时同步撤销，主动冷却是否在卖回重买后保留也要写明。</p>
+<h3>升级先走同一条属性入口</h3>
+<p>经验由 XP 表驱动，计算达到的每个等级；基值增长走 StatBlock 来源更新。技能点由升级发放，在合法技能上点一次就消耗一点，再更新技能等级。钱包、等级和装备槽属于对局状态，属性上限改动沿用单位章的 HP 政策。Unity 用 ItemDefinition 资产做数据，背包和钱包用运行对象，商店用面板组件显示报价。可视化先做调试面板，做两件物品就能验证合成。</p>
+<h3>公开规则与源码的启发</h3>
+<p>Riot 的历史更新公告明确讨论过推荐购买、配件以及库存位对购买的影响；购买政策会随版本改变。LoL 社区 Wiki 把补刀金币和附近经验分开，可当教学对照。OpenRA 的 PlayerResources 显示余额校验、先用哪一类资源、消耗统计与退款分支，适合追踪一次扣款怎样成功或失败。把这些原则独立用到自己的 MOBA，价格、结算与推荐规则由你的项目定义。 <a href="https://www.leagueoflegends.com/en-us/news/game-updates/patch-14-19-notes/">Riot 商店历史改动</a> · <a href="https://wiki.leagueoflegends.com/en-us/Farm">补兵社区资料</a> · <a href="https://raw.githubusercontent.com/OpenRA/OpenRA/bleed/OpenRA.Mods.Common/Traits/Player/PlayerResources.cs">PlayerResources.cs</a></p>
+<p>腾讯的 App Store 版本记录也展示过装备预购和推荐出装的变动，以及塔、兵线、野怪的公开行为调整。它能说明快捷购买和战场规则确实是独立的产品功能。Unity 公开 Demo 另外给出了有限库存与补货倒计时的案例，可用于比较对局装备商店与带库存的地图商人。 <a href="https://apps.apple.com/cn/app/%E7%8E%8B%E8%80%85%E8%8D%A3%E8%80%80/id989673964">腾讯《王者荣耀》版本记录</a> · <a href="https://github.com/corefan/demo_MoBaDemo">Unity MOBA 商店 Demo</a></p><aside><b>验收</b> 同一死亡事件重复传入只到账一次；钱差 1 时购买不扣款；满包能合并有配件的装备；购买失败不丢配件；连续跨两级发两次成长；装备卸下只撤掉自己加的属性。</aside><div class="return"><a href="#start">返回全局路线</a></div></section>
+</main><script>
+"use strict";
+
+const tabList = document.querySelector(".tabs");
+const tabs = [...tabList.querySelectorAll("a")];
+const panels = tabs.map(tab => document.getElementById(tab.hash.slice(1)));
+
+function activate(index) {
+  for (const [position, tab] of tabs.entries()) {
+    const selected = position === index;
+    tab.setAttribute("aria-selected", String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    panels[position].hidden = !selected;
+  }
+}
+
+function syncLocation() {
+  const index = tabs.findIndex(tab => tab.hash === location.hash);
+  activate(index < 0 ? 0 : index);
+}
+
+function navigate(tab, focusTab) {
+  if (location.hash !== tab.hash) history.pushState(null, "", tab.hash);
+  syncLocation();
+  if (focusTab) tab.focus();
+  else document.getElementById(tab.hash.slice(1)).focus({ preventScroll: true });
+  window.scrollTo(0, 0);
+}
+
+document.body.classList.add("enhanced");
+tabList.setAttribute("role", "tablist");
+for (const [index, tab] of tabs.entries()) {
+  tab.setAttribute("role", "tab");
+  tab.setAttribute("aria-controls", panels[index].id);
+  panels[index].setAttribute("role", "tabpanel");
+  panels[index].setAttribute("aria-labelledby", tab.id);
+  panels[index].tabIndex = 0;
+}
+
+document.addEventListener("click", event => {
+  const link = event.target.closest('a[href^="#"]');
+  if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  const tab = tabs.find(candidate => candidate.hash === link.hash);
+  if (!tab) return;
+  event.preventDefault();
+  navigate(tab, tab === link);
+});
+
+tabList.addEventListener("keydown", event => {
+  const index = tabs.indexOf(event.target);
+  if (index === -1) return;
+  let next = index;
+  switch (event.key) {
+    case "ArrowRight": next = (index + 1) % tabs.length; break;
+    case "ArrowLeft": next = (index - 1 + tabs.length) % tabs.length; break;
+    case "Home": next = 0; break;
+    case "End": next = tabs.length - 1; break;
+    case " ": break;
+    default: return;
+  }
+  event.preventDefault();
+  navigate(tabs[next], true);
+});
+
+window.addEventListener("popstate", syncLocation);
+window.addEventListener("hashchange", syncLocation);
+window.addEventListener("load", () => {
+  if (tabs.some(tab => tab.hash === location.hash)) {
+    requestAnimationFrame(() => window.scrollTo(0, 0));
+  }
+}, { once: true });
+syncLocation();
+</script></body></html>

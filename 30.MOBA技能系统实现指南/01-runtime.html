@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>搭出第一条战斗链 · MOBA 技能系统</title><link href="guide.css" rel="stylesheet"><script src="guide.js" defer></script></head><body><a class="skip" href="#main">跳过目录</a><header class="mast"><a href="index.html">MOBA 技能系统</a><span>Unity 实现手册</span></header><div class="layout"><nav class="rail" aria-label="章节目录"><a href="index.html"><span>↗</span>从按键到掉血</a><a aria-current="page" href="01-runtime.html"><span>01</span>搭出第一条战斗链</a><a href="02-timing.html"><span>02</span>前摇、取消与打断</a><a href="03-hit.html"><span>03</span>命中、弹道与效果</a><a href="04-view.html"><span>04</span>技能动画与受击表现</a><a href="05-editor.html"><span>05</span>把技能做成可编辑的数据</a><a href="06-network.html"><span>06</span>从本地走向联机</a><a href="07-practice.html"><span>07</span>搭建顺序与排错</a><a href="08-research.html"><span>08</span>王者荣耀与公开实现</a><a href="09-glossary.html"><span>09</span>术语速查</a></nav><main id="main"><header class="chapter"><p class="eyebrow">阶段 01</p><h1>搭出第一条战斗链</h1><p class="intro">先让一个角色打中一个木桩。做完这条链，你再拆模块，每一块都有明确的来处。</p></header><nav class="toc" aria-label="本页目录"><strong>本页目录</strong><a href="#scene">Unity 场景里先放什么</a><a href="#parts">六个部件怎样接线</a><a href="#loop">把一条链写出来</a><a href="#aim">把按键换成手机技能轮盘</a><a href="#first-check">第一天怎样算做完</a></nav><article><h2 id="scene">Unity 场景里先放什么</h2><ol class="steps"><li>建一个 3D 场景，地面用 XZ 平面，摄像机从上方看。放两个胶囊，蓝色是角色，红色是木桩。</li><li>给木桩根对象挂 Health、阵营、单位 ID。它的子物体放 Hurtbox Collider，设专用层 Hurtbox。移动碰撞体可以在另一个层。</li><li>给角色挂输入与场景接线组件。先用角色面向作为方向，按 Q 记录一次按下事件，用一个容易观察的日志输出命中与血量。</li><li>放一个战斗场景组件维护 tick。Update 采集按下、按住和松开，逻辑步消费命令。第一天甚至可以先单步按键推进，再接 FixedUpdate。</li></ol><p>GameObject 是场景对象。MonoBehaviour 是挂在它身上的脚本组件，能访问 Transform 和 Animator。普通 C# 对象适合保存规则状态，测试时可以直接喂输入。ScriptableObject 是 Unity 的资产类型，用来存技能配置，多个单位可以引用同一份。<a href="08-research.html#unity">Unity API 资料</a></p><h2 id="parts">六个部件怎样接线</h2><div class="table-scroll" tabindex="0" role="region" aria-label="部件、收到什么、产出什么"><table><thead><tr><th scope="col">部件</th><th scope="col">收到什么</th><th scope="col">产出什么</th></tr></thead><tbody><tr><th scope="row">输入层</th><td>Q 或触屏松手，方向或目标</td><td>CastCommand。包含角色、技能和输入序号</td></tr><tr><th scope="row">SkillRunner</th><td>指令、技能配置、角色状态、当前 tick</td><td>创建施法实例，推进事件，发出结束原因</td></tr><tr><th scope="row">角色运行状态</th><td>施法、效果与移动请求</td><td>生命、法力、控制状态、当前施法与冷却</td></tr><tr><th scope="row">HitQuery</th><td>位置、方向、选敌规则与范围</td><td>一份按规则排序的单位 ID 列表</td></tr><tr><th scope="row">EffectResolver</th><td>来源、目标、效果参数</td><td>更新生命或状态，产出 HitResult</td></tr><tr><th scope="row">CombatView</th><td>开始、结束及命中结果</td><td>动画、音效、特效、UI</td></tr></tbody></table></div><aside class="note"><strong>三份数据要分开</strong><p>SkillDefinition 写“第 4 步查一次扇形”。CastInstance 写“这次是角色 A 在绝对 tick 100 开始，已经执行到第几个事件”。角色状态写“A 还剩多少法力，弧刃何时冷却完”。两个角色共用定义，各自拥有实例和冷却。</p></aside><h2 id="loop">把一条链写出来</h2><pre><code>弧刃定义 = {
+  totalTicks: 10, manaCost: 10, cooldownTicks: 20,
+  events: [(4, HitSector, 事件编号 1)],
+  moveCancel: [6, 10)
+}
+
+尝试施放(命令, now):
+  校验单位存活、拥有技能、未被禁止、法力与冷却、占用规则
+  校验方向可用，保存施放朝向
+  创建实例(id, owner, startTick=now, nextEvent=0, committed=false)
+  发布 CastStarted(id, owner, 技能, now)
+
+推进(实例, now):
+  age = now - 实例.startTick
+  按 (事件时刻, 事件编号) 读取尚未执行且时刻 &lt;= age 的事件
+    如果实例已结束: 停止
+    推进事件游标
+    如果这是出手事件:
+      在第一次出手前提交资源与冷却，失败则结束
+      查询目标并结算，发布 HitResult
+  如果实例仍有效且 age &gt;= 10: 结束(Normal)</code></pre><p>先用整数记时间。开始那一步 age 是 0，VFX 可以立即响应；tick 104 才查命中，tick 110 正常解锁。若用自己的累加器，显示卡顿时逐个补跑逻辑步。用事件游标保证每个事件只执行一次。持续碰撞要逐步检查，单次补跑多个事件也恢复不了期间各步的角色位置。</p><p>输入边沿只入队一次。一个画面帧里跑了两个逻辑步，不能把同一个 Q 当成两次；画面帧里没跑逻辑步，也不能把按键丢掉。把输入、世界位置更新、查询和效果尽量接到一个可见的步进顺序，避免多个脚本各自用 FixedUpdate 猜先后。</p><h2 id="aim">把按键换成手机技能轮盘</h2><p>手机的按下、拖动和抬手先由输入组件处理。按下时锁住触点 ID，开始显示地面预警。拖动更新方向、地面点或目标单位，抬手才提交 CastCommand。取消区、系统中断、触点失效和 UI 关闭都要结束这次瞄准。预览和实际命中共享同一份范围参数，目标高亮只表示目前能选中。</p><ol class="steps"><li><b>方向技能。</b>把拖动向量转成相机朝向下的 XZ 世界方向。短轻点可取当前面向或自动选敌方向，依据项目固定一套规则。</li><li><b>地点技能。</b>把预览点限制在施法距离以内，发送世界坐标。涉及墙沿或高低层时，多定义允许落在哪一层，而非拿到任意碰撞点就施放。</li><li><b>锁定技能。</b>传单位 ID。选敌先过滤阵营、存活、可见和距离，然后按玩家显式选中、近距离或低生命等设计条件排序，最后用稳定 ID 破同分。在抬手与逻辑出手之间分别复验；目标丢失要写明取消、保持原地或重新选敌。</li></ol><p>想支持“普攻够不到就走过去”，把它当一个等待进范围的移动意图，再请求普攻。定方向技能一般不自动走。移动杆和技能杆可以使用不同触点，移动许可由战斗规则决定，UI 继续显示手指的输入。</p><h2 id="first-check">第一天怎样算做完</h2><p>给木桩 100 HP，先令一击固定扣 30，在 tick 103、104、105 查看生命应为 100、70、70。把木桩移出范围，再试一次得到未命中。把角色法力设成 9，日志应给出拒绝原因，场景不播施法动画。下一章补全花费与控制的具体规则。</p></article><footer class="pager"><a href="index.html">← 从按键到掉血</a><a href="02-timing.html">前摇、取消与打断 →</a></footer></main></div></body></html>
