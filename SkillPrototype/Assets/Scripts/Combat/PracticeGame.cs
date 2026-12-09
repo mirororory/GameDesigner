@@ -33,7 +33,6 @@ namespace BladeLab
         private Vector3 castForward;
         private bool checkedHit;
         private bool landedHit;
-        private bool mouseCharge;
         private float chargeElapsed;
         private float jumpElapsed;
         private float contactFlash;
@@ -80,6 +79,7 @@ namespace BladeLab
             fighterStart = fighter.position;
             dummyStart = dummy.position;
             InitializeSettings(definition);
+            MouseSwordControls = PlayerPrefs.GetInt(ControlPresetKey, 0) == 1;
             sector = new SectorPreview(transform);
             waveEffects = new SwordWaveEffects(transform);
             Encounter = new SlimeEncounter(transform);
@@ -92,104 +92,7 @@ namespace BladeLab
             ResetTrial();
         }
 
-        private void Update()
-        {
-            if (fighter == null)
-                return;
-
-            if (Input.GetKeyDown(KeyCode.P))
-            {
-                if (IsPosePreview)
-                {
-                    EndPosePreview();
-                    Paused = false;
-                }
-                else Paused = !Paused;
-            }
-            if (Paused)
-            {
-                gunTriggerHeld = false;
-                CancelJumpHold();
-            }
-            if (Input.GetKeyDown(KeyCode.M))
-            {
-                SetMonstersEnabled(!MonstersEnabled);
-                return;
-            }
-            ReadMoveSelection();
-            if (Input.GetKeyDown(KeyCode.Alpha6)) SelectGun(GunKind.Pistol);
-            else if (Input.GetKeyDown(KeyCode.Alpha7)) SelectGun(GunKind.MachineGun);
-            if (Input.GetKeyDown(KeyCode.R))
-            {
-                ResetTrial();
-                return;
-            }
-            if (UpdateGunTrial()) return;
-
-            Vector2 pointer = Input.mousePosition;
-            if (IsPosePreview)
-            {
-                if (Input.GetKeyDown(KeyCode.Period)) Step();
-                return;
-            }
-            bool overHud = PointerOverHud?.Invoke(pointer) ?? false;
-            bool onField = !overHud && aimCamera.pixelRect.Contains(pointer);
-            bool hasAim = TryGetAim(pointer, onField, out Vector3 aim);
-            Vector3 direction = hasAim ? aim : fighter.forward;
-            float dt = Time.unscaledDeltaTime * Speed;
-            Vector3 movement = ReadMovement();
-            currentMovementInput = movement;
-            if (SelectedGun != GunKind.None) ReadGunPointers(onField, hasAim, aim);
-            else if (hasAim && !Paused) AimDuringAction(aim);
-            if (Input.GetKeyDown(KeyCode.H))
-            {
-                Interrupt();
-            }
-            else if (Input.GetKeyDown(KeyCode.E) && hasAim && !IsCharging)
-            {
-                TryDashTo(Ground(fighter.position) + aim);
-            }
-            else if (SelectedGun != GunKind.None)
-            {
-                ReadGunInput(onField);
-            }
-            else
-            {
-                bool releasedRight = Input.GetMouseButtonUp(1);
-                if (mouseCharge && (releasedRight || !Input.GetMouseButton(1)))
-                {
-                    if (releasedRight && onField)
-                    {
-                        ReleaseCharge(direction);
-                    }
-                    else
-                    {
-                        CancelCharge();
-                    }
-                }
-                else if (onField && Input.GetMouseButtonDown(1))
-                {
-                    mouseCharge = BeginCharge();
-                    if (mouseCharge)
-                        Face(direction);
-                }
-                else if (Input.GetKeyDown(KeyCode.Q) || (onField && Input.GetMouseButtonDown(0)))
-                {
-                    RequestAttack(direction);
-                }
-
-            }
-
-            if (!Paused)
-            {
-                if (Input.GetKeyDown(KeyCode.Space)) PressJump(movement);
-                if (Input.GetKeyUp(KeyCode.Space)) ReleaseJump(movement);
-            }
-            if (Input.GetKeyDown(KeyCode.Period))
-                Step();
-            else if (!Paused && UnityEngine.Rendering.SplashScreen.isFinished)
-                Advance(dt, movement, false, Held(KeyCode.LeftShift, KeyCode.RightShift));
-        }
+        private void Update() => TickControls(Time.unscaledDeltaTime * Speed);
 
         private void LateUpdate()
         {
@@ -208,13 +111,9 @@ namespace BladeLab
 
         private void OnApplicationFocus(bool focused)
         {
-            if (!focused)
-            {
-                CancelJumpHold();
-                ClearGunInput();
-                CancelGunTrial();
-                if (!IsPosePreview) CancelCharge();
-            }
+            if (focused) return;
+            ClearHeldControls();
+            CancelGunTrial();
         }
 
         public bool TryCast(Vector3 direction)
@@ -298,7 +197,7 @@ namespace BladeLab
         private void ClearCharge()
         {
             if (IsCharging) ActionState = FighterAction.Free;
-            mouseCharge = false;
+            ForgetSwordInput();
             spinAutoCharge = false;
             chargeElapsed = 0f;
         }
@@ -306,7 +205,7 @@ namespace BladeLab
         private bool CanStartAttack()
         {
             return fighter != null && SelectedGun == GunKind.None && PlayerHealth > 0
-                && !IsPosePreview && !IsCasting && !IsCharging && !IsStunned;
+                && !IsPosePreview && !IsCasting && !IsCharging && !IsStunned && !IsRolling;
         }
 
         private void StartCast(Vector3 direction, SwordMove move, SlashSettings sample, float charge, bool charged)
@@ -345,22 +244,9 @@ namespace BladeLab
             CancelGunTrial();
             if (SelectedGun != GunKind.None) SelectGun(GunKind.None);
             if (move == SelectedMove) return;
+            if (swordButton != null) ClearHeldControls();
             SelectedMove = move;
-            if (IsPosePreview) BeginPosePreview(0f);
-        }
-
-        private void ReadMoveSelection()
-        {
-            if (Input.GetKeyDown(KeyCode.Alpha1))
-                SelectMove(SwordMove.Horizontal);
-            else if (Input.GetKeyDown(KeyCode.Alpha2))
-                SelectMove(SwordMove.Vertical);
-            else if (Input.GetKeyDown(KeyCode.Alpha3))
-                SelectMove(SwordMove.Thrust);
-            else if (Input.GetKeyDown(KeyCode.Alpha4))
-                SelectMove(SwordMove.Wave);
-            else if (Input.GetKeyDown(KeyCode.Alpha5))
-                SelectMove(SwordMove.Spin);
+            if (IsPosePreview && !IsRollPreview) BeginPosePreview(0f);
         }
 
         public void Interrupt()
@@ -370,6 +256,7 @@ namespace BladeLab
             CancelGunTrial();
             CancelGunUse();
             StopGunPush();
+            EndRoll(true);
 
             if (IsCasting)
                 EndCast($"被眩晕打断 · {Milliseconds(Elapsed)} ms");
@@ -390,7 +277,7 @@ namespace BladeLab
         {
             if (IsPosePreview)
             {
-                BeginPosePreview(PreviewTime + StepSeconds);
+                RefreshPosePreview(PreviewTime + StepSeconds);
                 return;
             }
             Paused = true;
@@ -413,6 +300,7 @@ namespace BladeLab
             EndPosePreview();
             combatAudio?.Stop();
             ResetMobility();
+            RollAvoidedHits = 0;
             ClearCharge();
             ClearWaves();
             ResetGunCombat();
@@ -484,7 +372,7 @@ namespace BladeLab
             float frameDuration = dt;
             movement = Vector3.ClampMagnitude(Ground(movement), 1f);
             currentMovementInput = movement;
-            if (SelectedGun == GunKind.None && !IsCasting && faceMovement && !IsStunned) Face(movement);
+            if (SelectedGun == GunKind.None && !IsCasting && !IsRolling && faceMovement && !IsStunned) Face(movement);
             while (dt > .0000001f)
             {
                 ConsumeBufferedInput();
@@ -515,6 +403,7 @@ namespace BladeLab
                     SplitAt(ref slice, GunFireCooldown);
                 }
                 if (IsAirborne) SplitAt(ref slice, TimeToLand);
+                if (IsRolling) SplitAt(ref slice, activeRoll.Duration - rollElapsed);
                 if (IsStunned) SplitAt(ref slice, StunRemaining);
                 AdvanceSlice(slice, movement, sprint, wantsCancel);
                 dt -= slice;
@@ -531,6 +420,7 @@ namespace BladeLab
 
         private void AdvanceSlice(float dt, Vector3 movement, bool sprint, bool wantsCancel)
         {
+            abortPoseRemaining = Mathf.Max(0f, abortPoseRemaining - dt);
             if (JumpHoldActive)
                 jumpHoldTime = Mathf.Min(jumpHoldTime + dt, MotionSettings.JumpChargeSeconds);
             combatAudioClock += dt;
@@ -555,7 +445,8 @@ namespace BladeLab
                 : ordinaryCast ? MobilityAt(ActiveSettings, Elapsed + .5f * dt) : 1f;
             if (SelectedGun != GunKind.None)
                 scale *= Mathf.Lerp(1f, GunAimMoveScale, CurrentGunHandling.AimWeight);
-            AdvanceMotor(dt, movement, sprint, staggered ? 0f : scale,
+            if (IsRolling) AdvanceRollMotion(dt);
+            else AdvanceMotor(dt, movement, sprint, staggered ? 0f : scale,
                 !staggered && !spinning && CanRunWithCharge);
             SwordFootprint footprint = ordinaryCast || spinning ? ActiveFootprint : default;
             if (!swordStepBlocked && footprint.Step != 0f)
@@ -588,8 +479,13 @@ namespace BladeLab
             else if (ordinaryCast)
                 AdvanceCast(dt, wantsCancel);
             if (MonstersEnabled)
-                Encounter.Tick(dt, before + Vector3.up * spinBefore.Height,
+                Encounter.TickTimed(dt, before + Vector3.up * spinBefore.Height,
                     fighter.position + Vector3.up * SpinPose.Height, onSlimeHit);
+            if (IsRolling)
+            {
+                rollElapsed += dt;
+                if (Reached(rollElapsed, activeRoll.Duration)) EndRoll();
+            }
             TickGunClocks(dt);
             TickBufferedInput(dt);
         }
@@ -800,8 +696,11 @@ namespace BladeLab
         {
             fighterArt.SetJumpPreparation(JumpCharge01);
             fighterArt.SetAirborne(IsAirborne, JumpHeight);
+            fighterArt.SetAirFlip(CurrentAirFlip, IsAirborne && usedDoubleJump, secondJumpTakeoffPhase);
+            SyncRollPose();
             Vector3 velocity = LocalVelocity, acceleration = LocalAcceleration;
             Vector3 driven = fighter.InverseTransformDirection(motorVelocity);
+            if (IsRolling) velocity = acceleration = Vector3.zero;
             fighterArt.SetLocomotion(new Vector2(velocity.x, velocity.z), new Vector2(acceleration.x, acceleration.z),
                 GaitPhase, JumpProgress01, Landing01, DashFlash01, MotionSettings.RunBlend(new Vector2(driven.x, driven.z)));
         }
@@ -810,7 +709,7 @@ namespace BladeLab
         {
             lastMoveAmount = moveAmount;
             SyncMotorPose();
-            fighterArt.SetSwordPreviewStep(0f);
+            fighterArt.SetPosePreviewTravel(0f);
             fighterArt.SetStunned(IsStunned && hurtRemaining <= 0f);
             fighterArt.SetHitReaction(fighter.InverseTransformDirection(recoilDirection), HurtFraction);
             fighterArt.SetDowned(PlayerHealth > 0 ? 0f : Mathf.Clamp01((RespawnDelay - respawnRemaining) / .25f));
@@ -839,12 +738,12 @@ namespace BladeLab
             SwordFootprint footprint = SwordGuideFootprint;
             Vector3 origin = SwordGuideOrigin;
             Vector3 forward = showCast ? castForward : fighter.forward;
-            sector.Draw(ShowSector, origin, forward, move, footprint, dummy.position,
+            sector.Draw(ShowSector && !IsRollPreview, origin, forward, move, footprint, dummy.position,
                 IsPosePreview || IsCasting || IsCharging, IsPosePreview ? 0f : contactFlash, landedHit, !MonstersEnabled);
             Vector3 actor = Ground(fighter.position);
             float requestedStep = showCast && IsCasting ? ActiveRemainingSwordStep(footprint) : footprint.Step;
             Vector3 stepTarget = actor + forward * LimitSwordStep(actor, forward, requestedStep);
-            sector.DrawStep(ShowSector && (IsPosePreview || IsCharging || IsCasting), actor, stepTarget);
+            sector.DrawStep(ShowSector && !IsRollPreview && (IsPosePreview || IsCharging || IsCasting), actor, stepTarget);
             bool meleeImpact = showCast && checkedHit && contactFlash > 0f && ActiveCharge01 > 0f
                 && move != SwordMove.Wave && move != SwordMove.Spin;
             sector.DrawImpact(meleeImpact, origin, forward, footprint, ActiveCharge01,
@@ -907,20 +806,6 @@ namespace BladeLab
             point.x = Mathf.Clamp(point.x, -ArenaHalfWidth, ArenaHalfWidth);
             point.z = Mathf.Clamp(point.z, -ArenaHalfDepth, ArenaHalfDepth);
             return point;
-        }
-
-        private static Vector3 ReadMovement()
-        {
-            float x = (Held(KeyCode.D, KeyCode.RightArrow) ? 1f : 0f) -
-                (Held(KeyCode.A, KeyCode.LeftArrow) ? 1f : 0f);
-            float z = (Held(KeyCode.W, KeyCode.UpArrow) ? 1f : 0f) -
-                (Held(KeyCode.S, KeyCode.DownArrow) ? 1f : 0f);
-            return new Vector3(x, 0f, z);
-        }
-
-        private static bool Held(KeyCode primary, KeyCode alternate)
-        {
-            return Input.GetKey(primary) || Input.GetKey(alternate);
         }
 
         private void AddEvent(string text)

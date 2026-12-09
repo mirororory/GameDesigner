@@ -85,6 +85,12 @@ namespace BladeLab
 
         public void Tick(float dt, Vector3 playerStart, Vector3 playerEnd, Action<int, Vector3> damagePlayer)
         {
+            TickTimed(dt, playerStart, playerEnd, damagePlayer == null ? null
+                : (damage, source, _) => damagePlayer(damage, source));
+        }
+
+        internal void TickTimed(float dt, Vector3 playerStart, Vector3 playerEnd, Action<int, Vector3, float> damagePlayer)
+        {
             lastPlayer = playerEnd;
             if (!Enabled || dt <= 0f || float.IsNaN(dt) || float.IsInfinity(dt))
                 return;
@@ -100,7 +106,7 @@ namespace BladeLab
                     impacts.Sort(ImpactOrder);
                 foreach (SlimeImpact impact in impacts)
                 {
-                    damagePlayer?.Invoke(impact.Damage, impact.Source);
+                    damagePlayer?.Invoke(impact.Damage, impact.Source, (float)elapsed + impact.Time);
                     if (revision != currentRevision)
                         return;
                 }

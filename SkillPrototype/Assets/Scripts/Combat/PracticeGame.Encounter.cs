@@ -11,7 +11,7 @@ namespace BladeLab
         private float immunityRemaining;
         private float respawnRemaining;
         private Vector3 recoilDirection;
-        private Action<int, Vector3> onSlimeHit;
+        private Action<int, Vector3, float> onSlimeHit;
 
         internal SlimeEncounter Encounter { get; private set; }
         public bool MonstersEnabled { get; private set; } = true;
@@ -35,9 +35,17 @@ namespace BladeLab
             Encounter.Reset(fighterStart);
         }
 
-        private void ReceiveSlimeHit(int damage, Vector3 source)
+        private void ReceiveSlimeHit(int damage, Vector3 source, float timeInSlice)
         {
-            if (PlayerHealth <= 0 || immunityRemaining > 0f || damage <= 0) return;
+            if (PlayerHealth <= 0 || damage <= 0) return;
+            if (IsRolling && activeRoll.ProtectsAt(rollElapsed + timeInSlice))
+            {
+                RollAvoidedHits++;
+                AddEvent("翻滚闪避 · 攻击擦过");
+                return;
+            }
+            if (immunityRemaining > 0f) return;
+            EndRoll(true);
             CancelGunTrial();
             CancelGunUse();
             StopGunPush();

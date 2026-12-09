@@ -58,7 +58,7 @@ namespace BladeLab
         private bool airborne;
         private float chargeFraction;
         private float releasedCharge;
-        private float swordPreviewStep;
+        private Vector3 posePreviewOffset;
         private float jumpHeight;
         private float jumpPreparation;
         private Color appliedBladeTint = SteelTint;
@@ -140,6 +140,8 @@ namespace BladeLab
             BuildGuns();
             BuildRibbon();
             BuildSpinEffects();
+            BuildFlipTrail();
+            BuildRollStreaks();
             BuildHitReaction(ink, cloth, armor, armorLight, steel, copper, scarf, scarfShade);
             Pose(0f, 0.2f, 0.3f, false, 0f, 0f);
         }
@@ -156,8 +158,10 @@ namespace BladeLab
             releasedCharge = Mathf.Clamp01(releaseFraction);
         }
 
-        internal void SetSwordPreviewStep(float distance) => swordPreviewStep = distance;
-        internal Vector3 SwordPreviewFeet => transform.position + transform.forward * swordPreviewStep;
+        internal void SetPosePreviewTravel(float distance, float verticalOffset = 0f)
+            => posePreviewOffset = new Vector3(0f, verticalOffset, distance);
+        internal Vector3 PosePreviewOffset => posePreviewOffset;
+        internal Vector3 PreviewFeet => transform.TransformPoint(posePreviewOffset);
 
         public void SetAirborne(bool isAirborne, float height)
         {
@@ -195,7 +199,7 @@ namespace BladeLab
             if (spinning) power = 1f;
             float spinYaw = spinning ? SpinVisualYaw() : 0f;
             Quaternion visualTurn = Quaternion.Euler(0f, spinYaw, 0f);
-            Vector3 previewOffset = Vector3.forward * swordPreviewStep;
+            Vector3 previewOffset = posePreviewOffset;
             Vector3 visualLift = Vector3.up * (spinning ? spinPose.Height : 0f) + previewOffset;
             MotionFrame frame = gait.Frame;
             Stroke stroke = GetStroke(move);
@@ -215,6 +219,8 @@ namespace BladeLab
             float gaitLegs = gunEquipped ? 1f : spinning ? 0f : attacking || charging ? LegMotion(gait) : 1f;
             if (!gunEquipped && !spinning && (attacking || charging))
                 frame = frame.WithFootwork(gait.Frame, gaitLegs);
+            if (groundRollWeight > 0f) frame = MotionFrame.Blend(frame, SampleGroundRoll(frame), groundRollWeight);
+            else if (airFlip.Active) frame = TuckForFlip(frame, !attacking && !charging && !gunEquipped);
 
             float hitAge = 1f - hitRemaining;
             float recoil = HurtPoseWeight(hitAge);
@@ -294,6 +300,7 @@ namespace BladeLab
 
             ApplyHitReaction(hitAge, shove);
             ribbon.transform.localPosition = previewOffset;
+            ribbon.transform.localRotation = Quaternion.identity;
             ribbon.enabled = false;
             if (spinning)
                 DrawSpinEffects();
@@ -301,6 +308,20 @@ namespace BladeLab
                 spinRenderer.enabled = false;
             if (!gunEquipped && !spinning && attacking && swing > 0.02f && afterContact < stroke.FollowEnd && recoil < 0.25f)
                 UpdateRibbon(stroke, move, swing + followThrough, afterContact, power);
+            AirFlipPose rotation = groundRollWeight > 0f
+                ? new AirFlipPose(Mathf.InverseLerp(.12f, .79f, groundRollPhase), Vector3.right, RollPivot + previewOffset)
+                : airFlip;
+            if (rotation.Active)
+            {
+                rotation.TransformRigPart(body);
+                leftLeg.Flip(rotation);
+                rightLeg.Flip(rotation);
+                leftArm.Flip(rotation);
+                rightArm.Flip(rotation);
+                if (ribbon.enabled) rotation.TransformRigPart(ribbon.transform);
+            }
+            DrawFlipTrail();
+            DrawRollStreaks();
         }
 
         private static Stroke GetStroke(SwordMove move)

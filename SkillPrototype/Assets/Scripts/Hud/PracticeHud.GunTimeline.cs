@@ -5,15 +5,44 @@ namespace BladeLab
 {
     public sealed partial class PracticeHud
     {
+        private bool showGunHandlingDetails;
+
         private void DrawGunHandling(Rect rect, GunKind gun, ref GunSettings settings)
         {
-            Text(At(rect, 15, 84, 140, 23), GunKinds.Label(gun) + "手感", heading, TextColor);
-            Text(At(rect, 165, 84, 162, 23), game.IsPosePreview ? "编辑同步到时间轴" : "使用时间轴对比", captionRight, Muted);
+            Text(At(rect, 15, 84, 140, 23), "瞄准与后坐", heading, TextColor);
+            if (Button(At(rect, 222, 82, 105, 27), showGunHandlingDetails ? "收起细调" : "展开细调", showGunHandlingDetails))
+                showGunHandlingDetails = !showGunHandlingDetails;
             Fill(At(rect, 15, 115, TuningContent, 1), BorderColor);
             bool priorChange = GUI.changed;
             GUI.changed = false;
-            settings.AimHalfLife = Slider(HalfRow(rect, 123, false), "跟枪半衰", settings.AimHalfLife, .005f, .30f, .001f,
+            settings.AimHalfLife = Slider(HalfRow(rect, 123, false), "跟枪用时", settings.AimHalfLife, .005f, .30f, .001f,
                 Milliseconds(settings.AimHalfLife));
+            if (showGunHandlingDetails)
+                DrawGunHandlingDetails(rect, ref settings);
+            float heatY = showGunHandlingDetails ? 246 : 123;
+            float pushY = showGunHandlingDetails ? 328 : 172;
+            float stabilityY = showGunHandlingDetails ? 369 : 221;
+            settings.HeatHalfLife = Slider(HalfRow(rect, heatY, true), "回稳时间", settings.HeatHalfLife, .05f, 2f, .01f,
+                Milliseconds(settings.HeatHalfLife));
+            settings.PushThreshold = Slider(HalfRow(rect, pushY, false), "位移触发", settings.PushThreshold, 0f, 1f, .01f,
+                settings.PushThreshold == 0f ? "每发" : $"{settings.PushThreshold:P0}");
+            settings.RecoilDistance = SignedDistanceSlider(HalfRow(rect, pushY, true), "每发位移", settings.RecoilDistance,
+                GunSettings.MaxRecoilDistance, .01f, SignedDistance(settings.RecoilDistance));
+            if (gun == GunKind.MachineGun)
+            {
+                settings.HipBurstStability = Slider(HalfRow(rect, stabilityY, false), "腰射稳定", settings.HipBurstStability, 0f, 1f, .01f,
+                    $"{settings.HipBurstStability:P0}");
+                settings.AimBurstStability = Slider(HalfRow(rect, stabilityY, true), "瞄射稳定", settings.AimBurstStability, 0f, 1f, .01f,
+                    $"{settings.AimBurstStability:P0}");
+            }
+            if (GUI.changed) game.SetGunSettings(gun, settings);
+            GUI.changed |= priorChange;
+            Text(At(rect, 15, showGunHandlingDetails ? 422 : 278, TuningContent, 18),
+                "每发位移可前推或后退，中线为零。", small, Muted);
+        }
+
+        private void DrawGunHandlingDetails(Rect rect, ref GunSettings settings)
+        {
             settings.AimTurnSpeed = Slider(HalfRow(rect, 123, true), "转角上限", settings.AimTurnSpeed, 60f, 1800f, 5f,
                 $"{settings.AimTurnSpeed:0}°/s");
             settings.IdleSway = Slider(HalfRow(rect, 164, false), "站立摇摆", settings.IdleSway, 0f, 12f, .1f, $"{settings.IdleSway:0.#}°");
@@ -21,33 +50,11 @@ namespace BladeLab
             settings.RunSway = Slider(HalfRow(rect, 205, false), "疾跑摇摆", settings.RunSway, 0f, 12f, .1f, $"{settings.RunSway:0.#}°");
             settings.AimSwayScale = Slider(HalfRow(rect, 205, true), "瞄射摇摆", settings.AimSwayScale, 0f, 1f, .01f, $"{settings.AimSwayScale:P0}");
             settings.HeatPerShot = Slider(HalfRow(rect, 246, false), "单发积累", settings.HeatPerShot, 0f, 1f, .01f, $"{settings.HeatPerShot:0.00}");
-            settings.HeatHalfLife = Slider(HalfRow(rect, 246, true), "回稳半衰", settings.HeatHalfLife, .05f, 2f, .01f,
-                Milliseconds(settings.HeatHalfLife));
             settings.HipRecoilYaw = Slider(HalfRow(rect, 287, false), "腰射偏角", settings.HipRecoilYaw, 0f, 30f, .25f, $"{settings.HipRecoilYaw:0.##}°");
             settings.AimRecoilYaw = Slider(HalfRow(rect, 287, true), "瞄射偏角", settings.AimRecoilYaw, 0f, 30f, .25f, $"{settings.AimRecoilYaw:0.##}°");
-            settings.PushThreshold = Slider(HalfRow(rect, 328, false), "位移热阈值", settings.PushThreshold, 0f, 1f, .01f,
-                settings.PushThreshold == 0f ? "每发" : $"{settings.PushThreshold:P0}");
-            settings.RecoilDistance = SignedDistanceSlider(HalfRow(rect, 328, true), "每发位移", settings.RecoilDistance,
-                GunSettings.MaxRecoilDistance, .01f, SignedDistance(settings.RecoilDistance));
-            if (gun == GunKind.MachineGun)
-            {
-                settings.HipBurstStability = Slider(HalfRow(rect, 369, false), "腰射稳定", settings.HipBurstStability, 0f, 1f, .01f,
-                    $"{settings.HipBurstStability:P0}");
-                settings.AimBurstStability = Slider(HalfRow(rect, 369, true), "瞄射稳定", settings.AimBurstStability, 0f, 1f, .01f,
-                    $"{settings.AimBurstStability:P0}");
-            }
-            if (GUI.changed)
-            {
-                game.SetGunSettings(gun, settings);
-                settings = game.GunSettingsFor(gun);
-            }
-            GUI.changed |= priorChange;
-            if (gun == GunKind.Pistol)
-                Text(At(rect, 15, 377, TuningContent, 18), "每发位移按出膛方向计算，正值向前，负值向后。", small, Muted);
-            Fill(At(rect, 15, 408, TuningContent, 1), BorderColor);
         }
 
-        private void DrawGunTimeline(Rect rect, GunKind gun)
+        private void DrawGunTimeline(Rect rect)
         {
             GunPreviewOptions options = game.GunPreviewOptions;
             bool optionsChanged = DrawGunTimelineOptions(rect, ref options);
@@ -60,52 +67,7 @@ namespace BladeLab
                 DrawGunTimelineReadout(rect);
             }
             else
-            {
-                if (Button(At(rect, 15, 285, TuningContent, 33), "打开预演", true))
-                    game.BeginPosePreview(0f);
-                Text(At(rect, 15, 367, TuningContent, 18), "选择步态、瞄法与起始弹量后可查看每次出膛。", small, Muted);
-            }
-
-            bool canTest = !game.MonstersEnabled && game.IsPosePreview;
-            if (Button(At(rect, 15, 456, 197, 33), "试射本段  ▶", true, canTest))
-            {
-                ReleaseScrub();
-                game.TestGunPreviewSegment();
-            }
-            if (Button(At(rect, 220, 456, 107, 33), "退出预览", false, game.IsPosePreview))
-            {
-                ReleaseScrub();
-                game.EndPosePreview();
-            }
-
-            if (Button(At(rect, 15, 502, 53, 27), "1×", game.Speed == 1f))
-                game.Speed = 1f;
-            if (Button(At(rect, 74, 502, 61, 27), "0.25×", game.Speed == .25f))
-                game.Speed = .25f;
-            if (Button(At(rect, 141, 502, 106, 27), game.ShowSector ? "轴上弹道  开" : "轴上弹道  关", game.ShowSector))
-            {
-                game.ShowSector = !game.ShowSector;
-                game.DrawGunTimelineGuide();
-            }
-            if (Button(At(rect, 253, 502, 74, 27), "单步  .", false, game.IsPosePreview || game.Paused))
-                game.Step();
-
-            string help = game.MonstersEnabled ? "按 M 转到木桩场可试射本段。" : "按所选弹量、步态与瞄点重放这段动作。";
-            Text(At(rect, 15, 543, TuningContent, 18), help, small, Muted);
-            Fill(At(rect, 15, 581, TuningContent, 1), BorderColor);
-            if (Button(At(rect, 15, 596, 153, 29), "保存到本机"))
-            {
-                game.SaveSettings();
-                ShowFeedback("已保存剑招、枪械与移动参数。");
-            }
-            if (Button(At(rect, 174, 596, 153, 29), "恢复本枪"))
-            {
-                game.RestoreGunDefaults(gun);
-                ShowFeedback($"已恢复{GunKinds.Label(gun)}的初始值。");
-            }
-
-            Text(At(rect, 15, 648, TuningContent, 18), Time.unscaledTime < feedbackUntil ? feedbackMessage
-                : "倒拖查看枪口、脚步、弹丸和装填进度。", small, Muted);
+                Text(At(rect, 15, 260, TuningContent, 23), "点下方的「打开预览」后可以拖动时间轴。", label, Muted);
         }
 
         private bool DrawGunTimelineOptions(Rect rect, ref GunPreviewOptions options)
@@ -127,7 +89,7 @@ namespace BladeLab
             { options.Side = 1; changed = true; }
             if (Button(At(rect, 159, 119, 76, 24), "腰射", !options.Aim))
             { options.Aim = false; changed = true; }
-            if (Button(At(rect, 241, 119, 86, 24), "右键瞄准", options.Aim))
+            if (Button(At(rect, 241, 119, 86, 24), "瞄准射击", options.Aim))
             { options.Aim = true; changed = true; }
 
             if (Button(At(rect, 15, 152, 100, 25), "单发", options.Mode == GunPreviewMode.Single))

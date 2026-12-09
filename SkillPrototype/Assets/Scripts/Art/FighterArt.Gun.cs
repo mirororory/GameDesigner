@@ -27,6 +27,8 @@ namespace BladeLab
         public Vector3 GunMuzzlePosition => DrawnGun.Muzzle.position;
         public Vector3 GunBarrelAxis => DrawnGun.Muzzle.forward;
         public float GunSupportGripError { get; private set; }
+        internal Vector3 GunGripToMuzzle(GunKind kind) =>
+            (kind == GunKind.Pistol ? pistolVisual : machineVisual).Muzzle.localPosition;
         public static float GunKickPeakSeconds(GunKind kind) => kind == GunKind.Pistol ? .028f : .018f;
         public static float GunKickReturnSeconds(GunKind kind) => kind == GunKind.Pistol ? .150f : .095f;
 
@@ -191,6 +193,18 @@ namespace BladeLab
                 ? transform.InverseTransformDirection(gunPose.Axis)
                 : Vector3.forward;
             Quaternion centered = Quaternion.LookRotation(axis, Mathf.Abs(axis.y) > .99f ? Vector3.right : Vector3.up);
+            if (groundRolling)
+            {
+                float tuck = Ease(groundRollPhase / .18f) * (1f - Ease((groundRollPhase - .71f) / .29f));
+                muzzle = Vector3.Lerp(muzzle, new Vector3(.68f, .78f, .17f), tuck);
+                centered = Quaternion.Slerp(centered, Quaternion.Euler(-4f, 83f, -18f), tuck);
+                reload *= 1f - tuck;
+            }
+            if (airFlip.Active)
+            {
+                muzzle = airFlip.InversePoint(muzzle);
+                centered = Quaternion.Inverse(airFlip.Rotation) * centered;
+            }
             Quaternion reloadTurn = Quaternion.Euler(-(heavy ? 27f : 38f), -(heavy ? 29f : 37f), heavy ? 32f : 42f);
             Quaternion aim = Quaternion.Slerp(centered, reloadTurn, reload);
             Vector3 wrist = muzzle - aim * gun.Muzzle.localPosition

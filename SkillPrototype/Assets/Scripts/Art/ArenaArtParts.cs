@@ -71,6 +71,13 @@ namespace BladeLab
             return material;
         }
 
+        public Material MotionTraceMaterial()
+        {
+            var material = new Material(Resources.Load<Shader>("MotionTrace")) { name = "Motion trace" };
+            owned.Add(material);
+            return material;
+        }
+
         public MeshRenderer Block(Transform parent, string name, Vector3 position, Vector3 size, Material material)
         {
             return Part(parent, name, bevelBox, position, size, material);

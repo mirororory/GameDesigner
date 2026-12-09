@@ -27,6 +27,7 @@ namespace BladeLab
             VerifyAttackMotion(game, hero, check);
             VerifyChargeAndJump(game, hero, check);
             VerifyJumpInput(game, check);
+            VerifyDoubleJumpFlip(game, hero, check);
             VerifyWaveTailAndRewind(game, hero, check);
             VerifyBuffers(game, check);
             VerifyPersistence(game, check);
@@ -782,6 +783,85 @@ namespace BladeLab
             game.ReleaseJump(Vector3.zero);
             check(!game.IsAirborne && !game.JumpHoldActive && !game.CanDoubleJump && game.JumpCharge01 == 0f,
                 "Reset clears jump charge and airborne eligibility before processing any old release");
+        }
+
+        private static void VerifyDoubleJumpFlip(PracticeGame game, Transform hero, Action<bool, string> check)
+        {
+            Transform body = hero.Find("Body");
+            Transform soles = hero.Find("Left foot");
+            var trail = hero.Find("Double jump air trail").GetComponent<LineRenderer>();
+            game.ResetTrial();
+            game.SimulateAimed(.02f, Vector3.zero, Vector3.forward);
+            game.TryJump(Vector3.zero);
+            game.SimulateAimed(.24f, Vector3.zero, Vector3.forward);
+            check(body.up.y > .98f && !trail.enabled, "The first leap stays upright without a double-jump trail");
+            float height = game.JumpHeight;
+            Vector3 launchPose = body.localPosition;
+            game.PressJump(Vector3.zero);
+            check(Mathf.Abs(height - game.JumpHeight) < .001f && Vector3.Distance(launchPose, body.localPosition) < .002f
+                && body.up.y > .98f, "Double jump begins at the existing height and pose");
+
+            float angle = 0f;
+            Vector3 lastUp = body.up;
+            bool inverted = false, trailVisible = false;
+            for (int frame = 0; frame < 30; frame++)
+            {
+                game.SimulateAimed(1f / 60f, Vector3.zero, Vector3.forward);
+                angle += Vector3.SignedAngle(lastUp, body.up, Vector3.right);
+                lastUp = body.up;
+                inverted |= body.up.y < -.95f && soles.position.y > body.position.y;
+                trailVisible |= trail.enabled;
+            }
+            check(inverted && angle > 353f && angle < 367f && body.up.y > .98f && game.IsAirborne && trailVisible && !trail.enabled,
+                $"The rig tucks through one complete air flip ({angle:F1} degrees), then returns upright before contact");
+            game.SimulateAimed(game.TimeToLand, Vector3.zero, Vector3.forward);
+            check(!game.IsAirborne && game.JumpHeight == 0f && game.Landing01 > .95f
+                && body.up.y > .96f && !trail.enabled, "The air flip blends into grounded foot contact and knee compression");
+
+            game.ResetTrial();
+            game.TryJump(Vector3.zero);
+            game.Simulate(.075f, Vector3.zero);
+            game.TryJump(Vector3.right);
+            game.SimulateAimed(.12f, Vector3.zero, Vector3.left);
+            check(Vector3.Dot(body.up, Vector3.right) > .65f, "Changing aim does not change the flip's world travel direction");
+            game.SimulateAimed(.08f, Vector3.zero, Vector3.left);
+            game.BeginPosePreview(0f);
+            check(body.up.y > .98f && !trail.enabled, "Sword preview clears the live air flip and its trail");
+            game.EndPosePreview();
+            check(body.up.y < -.80f && trail.enabled && hero.up.y > .999f,
+                "Exiting preview restores the air pose without tilting the combat root");
+            game.ResetTrial();
+            check(body.up.y > .98f && !trail.enabled, "Reset in the middle of the flip does not leave a rotated rig or trail");
+
+            MovementSettings saved = game.MotionSettings;
+            MovementSettings shortArc = saved;
+            shortArc.DoubleJumpApex = MovementSettings.MinDoubleJumpApex;
+            shortArc.RiseGravity = shortArc.FallGravity = 38f;
+            game.MotionSettings = shortArc;
+            game.TryJump(Vector3.zero);
+            game.Simulate(.007f, Vector3.zero);
+            game.TryJump(Vector3.zero);
+            game.Simulate(game.TimeToLand * .84f, Vector3.zero);
+            check(game.IsAirborne && body.up.y > .98f && !trail.enabled,
+                "A minimum-height double jump unfurls before ground contact even at maximum gravity");
+            game.MotionSettings = saved;
+
+            game.SelectGun(GunKind.MachineGun);
+            game.SetGunSettings(GunKind.MachineGun, GunSettings.Default(GunKind.MachineGun));
+            game.ResetTrial();
+            game.TryJump(Vector3.zero);
+            game.Simulate(.22f, Vector3.zero);
+            game.TryJump(Vector3.zero);
+            Vector3 target = hero.position + hero.forward * 6f;
+            game.SimulateGunInput(.20f, target, false, false, Vector3.zero, false, true);
+            var art = hero.GetComponent<FighterArt>();
+            GunAimSample beforeShot = game.CurrentGunAim;
+            bool fired = game.TryFireGun(target);
+            check(fired && Vector3.Distance(beforeShot.MuzzlePosition, art.GunMuzzlePosition) < .004f
+                && Vector3.Angle(beforeShot.Axis, art.GunBarrelAxis) < .2f,
+                "Shooting during inversion keeps the actual gun muzzle, barrel axis, and shot aligned");
+            game.SelectMove(SwordMove.Horizontal);
+            game.ResetTrial();
         }
 
         private static void VerifyJumpInputFrameRates(PracticeGame game, Action<bool, string> check)

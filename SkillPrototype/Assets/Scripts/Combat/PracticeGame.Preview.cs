@@ -14,7 +14,9 @@ namespace BladeLab
             BeginPosePreview(IsPosePreview ? PreviewTime : 0f);
         }
         public bool IsPosePreview { get; private set; }
+        public bool IsRollPreview { get; private set; }
         public float PreviewTime { get; private set; }
+        internal static float RollStandTime(RollSettings roll) => roll.Duration * FighterArt.RollStandPhase;
         internal float SpinPreviewStamina => IsSpinActive ? SpinStartingStamina
             : IsCharging && chargeMove == SwordMove.Spin ? Stamina : MaxStamina;
 
@@ -35,8 +37,12 @@ namespace BladeLab
         public void BeginPosePreview(float seconds)
         {
             if (fighter == null) return;
+            if (swordButton != null) ClearHeldControls();
+            if (IsRollPreview) EndPosePreview();
             CancelJumpHold();
             fighterArt.SetJumpPreparation(0f);
+            fighterArt.SetAirFlip(default, false);
+            fighterArt.SetGroundRoll(false, 0f, false);
             if (!IsPosePreview) combatAudio?.Stop();
             if (SelectedGun != GunKind.None)
             {
@@ -55,7 +61,7 @@ namespace BladeLab
             fighterArt.SetAirborne(false, 0f);
             Vector3 origin = Ground(fighter.position), forward = fighter.forward;
             SwordFootprint footprint = PreviewFootprint;
-            fighterArt.SetSwordPreviewStep(PreviewSwordStep(sample, footprint));
+            fighterArt.SetPosePreviewTravel(PreviewSwordStep(sample, footprint));
             if (SelectedMove == SwordMove.Spin)
             {
                 SampleSpinPreview(sample);
@@ -71,6 +77,46 @@ namespace BladeLab
             }
             SampleWavePreview(sample, footprint, charge, origin, forward);
             UpdateSector();
+        }
+
+        public void BeginRollPreview(float seconds)
+        {
+            if (fighter == null) return;
+            if (swordButton != null) ClearHeldControls();
+            if (!IsRollPreview)
+            {
+                EndPosePreview();
+                CancelJumpHold();
+                combatAudio?.Stop();
+                SetCombatWaveVisibility(false);
+                IsPosePreview = IsRollPreview = true;
+            }
+            RollSettings roll = MotionSettings.Roll;
+            PreviewTime = Mathf.Clamp(seconds, 0f, roll.Duration);
+            float phase = PreviewTime / roll.Duration;
+            float travel = LimitTravel(Ground(fighter.position), fighter.forward, roll.Distance * RollTravel(phase), false);
+            fighterArt.SetPosePreviewTravel(travel, fighterStart.y - fighter.position.y);
+            fighterArt.SetGroundRoll(PreviewTime < roll.Duration, phase, roll.ProtectsAt(PreviewTime));
+            fighterArt.SetAirFlip(default, false);
+            fighterArt.SetAirborne(false, 0f);
+            fighterArt.SetJumpPreparation(0f);
+            fighterArt.SetStunned(false);
+            fighterArt.SetHitReaction(Vector3.zero, 0f);
+            fighterArt.SetDowned(0f);
+            fighterArt.SetCharge(0f, false, 0f);
+            fighterArt.SetSpin(default);
+            fighterArt.SetLocomotion(Vector2.zero, Vector2.zero, 0f);
+            fighterArt.Pose(0f, 0f, 0f, false, 0f, 0f, SelectedMove);
+            UpdateSector();
+        }
+
+        internal void StepRollPreview(int frames)
+            => BeginRollPreview((IsRollPreview ? PreviewTime : 0f) + frames * StepSeconds);
+
+        private void RefreshPosePreview(float seconds)
+        {
+            if (IsRollPreview) BeginRollPreview(seconds);
+            else BeginPosePreview(seconds);
         }
 
         private void SampleWavePreview(SlashSettings sample, SwordFootprint footprint, float charge, Vector3 origin, Vector3 forward)
@@ -171,7 +217,7 @@ namespace BladeLab
         {
             if (!IsPosePreview) return;
             EndGunPosePreview();
-            IsPosePreview = false;
+            IsPosePreview = IsRollPreview = false;
             PreviewTime = 0f;
             if (previewWave != null) previewWave.gameObject.SetActive(false);
             for (int i = 0; i < previewImpacts.Length; i++) ReleasePreviewImpact(i);

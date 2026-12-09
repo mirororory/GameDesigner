@@ -123,7 +123,7 @@ namespace BladeLab
                 handling.Advance(dt, settings, targetYaw, aiming,
                     GunLocalVelocity(motorVelocity), GunLocalVelocity(gunActiveAcceleration), GaitPhase);
                 gunHandling[index] = handling;
-                Face(YawDirection(handling.BaseYaw));
+                if (!IsRolling) Face(YawDirection(handling.BaseYaw));
             }
         }
 

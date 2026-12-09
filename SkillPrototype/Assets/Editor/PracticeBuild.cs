@@ -122,6 +122,8 @@ namespace BladeLab.Editor
                 throw new Exception("Player build failed: " + report.summary.result);
             File.Copy(Path.Combine(Application.dataPath, "../CombatAudioCredits.md"),
                 Path.Combine(Path.GetDirectoryName(exe), "CombatAudioCredits.md"), true);
+            File.Copy(Path.Combine(Application.dataPath, "../InputSystemNotice.md"),
+                Path.Combine(Path.GetDirectoryName(exe), "InputSystemNotice.md"), true);
             Debug.Log("PLAYER BUILT " + exe + " | " + report.summary.totalSize + " bytes");
         }
     }

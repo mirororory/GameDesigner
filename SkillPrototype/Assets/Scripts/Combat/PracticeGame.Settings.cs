@@ -31,7 +31,7 @@ namespace BladeLab
         public void SetMoveSettings(SwordMove move, SlashSettings sample)
         {
             moveSettings.Set(move, sample);
-            if (IsPosePreview && move == SelectedMove)
+            if (IsPosePreview && !IsRollPreview && move == SelectedMove)
                 BeginPosePreview(PreviewTime);
         }
 
@@ -55,6 +55,8 @@ namespace BladeLab
         {
             SetGunSettings(gun, defaultMoveSettings.GetGun(gun));
         }
+
+        internal void RestoreDashDefault() => DashRange = defaultMoveSettings.DashRange;
 
         private void InitializeSettings(SlashDefinition definition)
         {
@@ -97,7 +99,7 @@ namespace BladeLab
                 else RefreshLiveGunPose();
             }
             else if (IsPosePreview)
-                BeginPosePreview(PreviewTime);
+                RefreshPosePreview(PreviewTime);
             return true;
         }
 

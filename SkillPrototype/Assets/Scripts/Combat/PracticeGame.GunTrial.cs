@@ -121,19 +121,16 @@ namespace BladeLab
             SetGunAimInput(liveGunTarget, false);
         }
 
-        private bool UpdateGunTrial()
+        private bool UpdateGunTrial(bool takingControl, bool step)
         {
             if (!IsGunTrialActive) return false;
-            bool clickedField = Input.GetMouseButtonDown(0) && !(PointerOverHud?.Invoke(Input.mousePosition) ?? false);
-            if (IsPosePreview || ReadMovement().sqrMagnitude > .01f || clickedField || Input.GetMouseButtonDown(1)
-                || Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.F) || Input.GetKeyDown(KeyCode.E)
-                || Input.GetKeyDown(KeyCode.H) || Input.GetKeyDown(KeyCode.Space))
+            if (IsPosePreview || takingControl)
             {
                 CancelGunTrial();
                 return false;
             }
             if (!Paused) AdvanceGunTrial(Time.unscaledDeltaTime * Speed);
-            else if (Input.GetKeyDown(KeyCode.Period)) AdvanceGunTrial(StepSeconds);
+            else if (step) AdvanceGunTrial(StepSeconds);
             return true;
         }
     }

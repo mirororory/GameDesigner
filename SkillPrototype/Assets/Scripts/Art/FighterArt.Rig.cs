@@ -23,6 +23,13 @@ namespace BladeLab
                 Hand = hand;
             }
 
+            public void Flip(AirFlipPose pose)
+            {
+                pose.TransformRigPart(upper);
+                pose.TransformRigPart(lower);
+                pose.TransformRigPart(Hand);
+            }
+
             public void Pose(Vector3 body, Quaternion rotation, Vector3 wrist, Quaternion grip, Vector3 elbowOffset = default)
             {
                 Vector3 shoulder = body + rotation * shoulderOffset;
@@ -46,6 +53,14 @@ namespace BladeLab
                 this.shin = shin;
                 this.knee = knee;
                 this.boot = boot;
+            }
+
+            public void Flip(AirFlipPose pose)
+            {
+                pose.TransformRigPart(thigh);
+                pose.TransformRigPart(shin);
+                pose.TransformRigPart(knee);
+                pose.TransformRigPart(boot);
             }
 
             public void Pose(Vector3 hip, Vector3 sole, float yaw, float pitch)

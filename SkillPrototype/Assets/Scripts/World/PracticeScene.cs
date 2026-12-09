@@ -42,7 +42,7 @@ namespace BladeLab
                 Transform gunSubject = Game.PreviewFighterTransform;
                 Vector3 focus = gunSubject != null
                     ? gunSubject.position + gunSubject.forward * .38f
-                    : fighter.SwordPreviewFeet + fighter.transform.forward * .38f;
+                    : fighter.PreviewFeet + fighter.transform.forward * .38f;
                 focus += Vector3.up * .95f;
                 practiceCamera.transform.position = designCameraPosition +
                     Vector3.ProjectOnPlane(focus - designCameraPosition, practiceCamera.transform.forward);

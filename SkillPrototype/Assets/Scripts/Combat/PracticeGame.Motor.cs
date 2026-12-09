@@ -14,17 +14,23 @@ namespace BladeLab
         private MovementSettings flight;
         private float legStartHeight, legDuration, firstLegTime;
         private bool usedDoubleJump;
+        private Vector3 doubleJumpRollAxis;
+        private float secondJumpTakeoffPhase;
         private float jumpHoldTime;
         public bool JumpHoldActive { get; private set; }
         public float JumpCharge01 => JumpHoldActive
             ? Mathf.InverseLerp(MovementSettings.JumpChargeTapSeconds, MotionSettings.JumpChargeSeconds, jumpHoldTime) : 0f;
-        private bool JumpAllowed => fighter != null && PlayerHealth > 0 && !IsPosePreview && !IsCasting && CanRunWithCharge && !IsStunned;
+        private bool JumpAllowed => fighter != null && PlayerHealth > 0 && !IsPosePreview && !IsCasting && !IsRolling && CanRunWithCharge && !IsStunned;
         public bool CanDoubleJump => IsAirborne && !usedDoubleJump && JumpAllowed && jumpElapsed <= flight.DoubleJumpWindow + .00001f;
 
         public MovementSettings MotionSettings
         {
             get => moveSettings.Motion;
-            set => moveSettings.Motion = value.Clamped();
+            set
+            {
+                moveSettings.Motion = value.Clamped();
+                if (IsRollPreview) BeginRollPreview(PreviewTime);
+            }
         }
 
         public Vector3 WorldVelocity { get; private set; }
@@ -37,10 +43,15 @@ namespace BladeLab
         public float AirTime => firstLegTime + jumpElapsed;
         public float TimeToLand => IsAirborne ? Mathf.Max(0f, legDuration - jumpElapsed) : 0f;
         public float JumpProgress01 => IsAirborne ? Mathf.Clamp01(jumpElapsed / legDuration) : 0f;
+        private float DoubleJumpTurn01 => usedDoubleJump && IsAirborne
+            ? Mathf.Clamp01(jumpElapsed / Mathf.Min(.44f, legDuration * .76f)) : 0f;
+        private AirFlipPose CurrentAirFlip => new AirFlipPose(DoubleJumpTurn01,
+            fighter.InverseTransformDirection(doubleJumpRollAxis));
         public float Landing01 => Mathf.Clamp01(landingRemaining / LandingDuration);
         public float DashFlash01 => Mathf.Clamp01(streakRemaining / StreakDuration);
 
-        public LocomotionState MotorState => DashFlash01 > 0f ? LocomotionState.Dash
+        public LocomotionState MotorState => IsRolling ? LocomotionState.Roll
+            : DashFlash01 > 0f ? LocomotionState.Dash
             : IsAirborne ? (VerticalVelocity > 0f ? LocomotionState.Rise : LocomotionState.Fall)
             : Landing01 > 0f ? LocomotionState.Landing
             : IsSprinting ? LocomotionState.Sprint
@@ -57,6 +68,11 @@ namespace BladeLab
             if (IsAirborne)
             {
                 if (!CanDoubleJump) return false;
+                Vector3 travel = Ground(WorldVelocity);
+                if (travel.sqrMagnitude < .09f) travel = Ground(movement);
+                if (travel.sqrMagnitude < .01f) travel = fighter.forward;
+                doubleJumpRollAxis = Vector3.Cross(Vector3.up, travel.normalized);
+                secondJumpTakeoffPhase = JumpProgress01;
                 usedDoubleJump = true;
                 firstLegTime = jumpElapsed;
                 StartJumpLeg(flight.DoubleJumpApex);

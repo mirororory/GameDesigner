@@ -32,6 +32,7 @@ namespace BladeLab
         private void ResetMobility()
         {
             StopMotor();
+            EndRoll();
             Stamina = MaxStamina;
             LastDashDistance = 0f;
             GaitPhase = 0f;

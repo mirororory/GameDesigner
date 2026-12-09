@@ -7,17 +7,26 @@ namespace BladeLab
     {
         private enum TuningPage
         {
-            Technique,
-            Charge,
+            Sword,
+            Guns,
             Movement,
-            DashAndWave
+            Arena
+        }
+
+        private enum SwordPage
+        {
+            Timing,
+            Charge,
+            Travel,
+            Details
         }
 
         private enum MovementPage
         {
             Ground,
             Air,
-            Attack
+            Roll,
+            Dash
         }
 
         private const float TuningWidth = 342f;
@@ -41,7 +50,11 @@ namespace BladeLab
         private bool tuningOpen;
         private int capturedScrubId;
         private TuningPage page;
+        private SwordPage swordPage;
         private MovementPage movementPage;
+        private GunKind observedGun;
+        private GunKind lastGun = GunKind.Pistol;
+        private bool showTuningLog;
         private string feedbackMessage;
         private float feedbackUntil;
         private Font font;
@@ -57,7 +70,6 @@ namespace BladeLab
         private GUIStyle markerLabel;
         private GUIStyle sliderTrack;
         private GUIStyle sliderThumb;
-        private bool Compact => game.MonstersEnabled && !tuningOpen;
 
         public void Initialize(PracticeGame practiceGame)
         {
@@ -70,12 +82,14 @@ namespace BladeLab
         {
             if (!isActiveAndEnabled)
                 return false;
-            if (capturedScrubId != 0)
+            if (game.ControlsOpen || capturedScrubId != 0)
                 return true;
 
-            GetLayout(out float scale, out Rect controls, out Rect trial, out Rect tuning);
+            GetLayout(new Vector2(Screen.width, Screen.height), out float scale, out Rect controls, out Rect trial, out Rect tuning);
             Vector2 guiPointer = new Vector2(screenPosition.x, Screen.height - screenPosition.y) / scale;
-            return controls.Contains(guiPointer) || trial.Contains(guiPointer) || tuning.Contains(guiPointer);
+            return controls.Contains(guiPointer) || showTuningLog && trial.Contains(guiPointer)
+                || TuningLogButton(trial).Contains(guiPointer) || tuning.Contains(guiPointer)
+                || !tuningOpen && KeyGuideButton(tuning).Contains(guiPointer);
         }
 
         private void Update()
@@ -84,37 +98,99 @@ namespace BladeLab
 
             if (!game.IsPosePreview)
                 ReleaseScrub();
-            if (Input.GetKeyDown(KeyCode.Tab))
+            if (!game.ControlsOpen && Input.GetKeyDown(KeyCode.Tab))
                 SetTuningOpen(!tuningOpen);
+            UpdateTuningNavigation();
         }
 
         public void SetTuningOpen(bool open)
         {
             tuningOpen = open;
             if (open)
+            {
+                FollowEquippedWeapon();
                 return;
+            }
 
             ReleaseScrub();
+            EndPadTuning();
             if (game != null)
                 game.EndPosePreview();
         }
 
         public void OpenMovementTuning(bool jump = false)
         {
-            page = TuningPage.Movement;
-            movementPage = jump ? MovementPage.Air : MovementPage.Ground;
+            SelectTuningPage(TuningPage.Movement);
+            SelectMovementPage(jump ? MovementPage.Air : MovementPage.Ground);
+            SetTuningOpen(true);
+        }
+
+        internal void OpenSwordTuning()
+        {
+            SelectTuningPage(TuningPage.Sword);
+            swordPage = SwordPage.Timing;
             SetTuningOpen(true);
         }
 
         internal void OpenTravelTuning()
         {
-            page = TuningPage.Movement;
-            movementPage = MovementPage.Attack;
-            gunPage = GunPage.Handling;
+            if (game.SelectedGun == GunKind.None)
+            {
+                SelectTuningPage(TuningPage.Sword);
+                swordPage = SwordPage.Travel;
+            }
+            else
+            {
+                SelectTuningPage(TuningPage.Guns);
+                gunPage = GunPage.Handling;
+            }
             SetTuningOpen(true);
         }
 
-        private void OnGUI()
+        internal void OpenRollTuning()
+        {
+            SelectTuningPage(TuningPage.Movement);
+            SelectMovementPage(MovementPage.Roll);
+            SetTuningOpen(true);
+        }
+
+        private void SelectTuningPage(TuningPage next)
+        {
+            if (next == page) return;
+            ReleaseScrub();
+            bool keepPreview = next == TuningPage.Arena || (page == TuningPage.Arena &&
+                (game.IsRollPreview ? next == TuningPage.Movement && movementPage == MovementPage.Roll
+                : next == (game.SelectedGun == GunKind.None ? TuningPage.Sword : TuningPage.Guns)));
+            if (!keepPreview) game.EndPosePreview();
+            page = next;
+            if (next == TuningPage.Sword)
+                game.SelectMove(game.SelectedMove);
+            else if (next == TuningPage.Guns && game.SelectedGun == GunKind.None)
+                game.SelectGun(lastGun);
+            FollowEquippedWeapon();
+        }
+
+        private void FollowEquippedWeapon()
+        {
+            GunKind gun = game.SelectedGun;
+            if (observedGun == gun) return;
+            observedGun = gun;
+            ReleaseScrub();
+            if (gun != GunKind.None) lastGun = gun;
+            if (page == TuningPage.Sword || page == TuningPage.Guns)
+                page = gun == GunKind.None ? TuningPage.Sword : TuningPage.Guns;
+        }
+
+        private void SelectMovementPage(MovementPage next)
+        {
+            if (next == movementPage) return;
+            if (game.IsRollPreview) game.EndPosePreview();
+            movementPage = next;
+        }
+
+        private void OnGUI() => DrawHud(new Vector2(Screen.width, Screen.height));
+
+        private void DrawHud(Vector2 viewport)
         {
             if (game == null)
                 return;
@@ -122,9 +198,15 @@ namespace BladeLab
             if (title == null)
                 CreateStyles();
 
-            GetLayout(out float scale, out Rect controls, out Rect trial, out Rect tuning);
+            GetLayout(viewport, out float scale, out Rect controls, out Rect trial, out Rect tuning);
             Matrix4x4 originalMatrix = GUI.matrix;
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+            if (game.ControlsOpen)
+            {
+                DrawKeyGuide(viewport / scale);
+                GUI.matrix = originalMatrix;
+                return;
+            }
             if (game.MonstersEnabled)
             {
                 for (int i = 0; i < game.Encounter.Count; i++)
@@ -136,24 +218,47 @@ namespace BladeLab
                 }
             }
             else DrawHealth(scale, game.DummyHealthAnchor, "", game.Health, PracticeGame.MaxHealth, Cyan);
-            DrawControls(controls);
-            DrawTrial(trial);
+            if (tuningOpen)
+            {
+                FollowEquippedWeapon();
+                DrawTuningStatus(controls);
+            }
+            else
+                DrawControls(controls);
+            if (showTuningLog)
+                DrawTrial(trial);
+            if (Button(TuningLogButton(trial), showTuningLog ? "收起记录" : "战斗记录"))
+                showTuningLog = !showTuningLog;
 
             if (tuningOpen)
+            {
+                BeginPadWidgets();
                 DrawTuning(tuning);
-            else if (Button(tuning, "展开调试  Tab", true))
-                SetTuningOpen(true);
+                EndPadWidgets(tuning);
+            }
+            else
+            {
+                if (Button(tuning, $"手感调试  {TuningKey}", true))
+                    SetTuningOpen(true);
+                if (Button(KeyGuideButton(tuning), $"键位  {GuideKey}"))
+                    game.SetControlsOpen(true);
+            }
 
             GUI.matrix = originalMatrix;
         }
 
-        private void GetLayout(out float scale, out Rect controls, out Rect trial, out Rect tuning)
+        private static Rect KeyGuideButton(Rect tuning) => At(tuning, 0, 42, tuning.width, tuning.height);
+
+        private Rect TuningLogButton(Rect trial) => At(trial, 0, showTuningLog ? -35 : trial.height - 27, 92, 27);
+
+        private void GetLayout(Vector2 viewport, out float scale, out Rect controls, out Rect trial, out Rect tuning)
         {
-            scale = Mathf.Min(1.35f, Mathf.Min(Screen.width / 1120f, Screen.height / 760f));
-            float width = Screen.width / scale;
-            float height = Screen.height / scale;
+            scale = Mathf.Min(1.35f, Mathf.Min(viewport.x / 1120f, viewport.y / 760f));
+            float width = viewport.x / scale;
+            float height = viewport.y / scale;
             const float margin = 18f;
-            controls = Compact ? new Rect(margin, margin, 244f, 319f) : new Rect(margin, margin, 278f, tuningOpen ? 549f : 477f);
+            controls = tuningOpen ? new Rect(margin, margin, 218f, page == TuningPage.Movement ? 168f : 146f)
+                : new Rect(margin, margin, 264f, 273f);
             trial = new Rect(margin, height - margin - 132f, 342f, 132f);
             tuning = tuningOpen
                 ? new Rect(width - margin - TuningWidth, margin, TuningWidth, 716f)
@@ -163,121 +268,61 @@ namespace BladeLab
         private void DrawControls(Rect rect)
         {
             Panel(rect);
-            if (Compact)
-            {
-                DrawCombatControls(rect);
-                return;
-            }
-            Text(At(rect, 15, 9, 246, 32), game.MonstersEnabled ? "史莱姆对练场" : "木桩练习场", title, TextColor);
-            Text(At(rect, 15, 45, 248, 19), "WASD 移动  ·  空格 跳跃", label, Muted);
-            Text(At(rect, 15, 66, 248, 19), "Shift 疾跑  ·  E 朝鼠标冲刺", label, Muted);
-            bool gunEquipped = game.SelectedGun != GunKind.None;
-            Text(At(rect, 15, 87, 248, 19), gunEquipped ? "Q / 左键 射击  ·  鼠标瞄准" : "Q / 左键 出招  ·  鼠标瞄准", label, TextColor);
-            Text(At(rect, 15, 108, 248, 19), gunEquipped ? GunControlHint : game.SelectedMove == SwordMove.Spin
-                ? "Q 自动蓄力，右键蓄满后松开" : "按住右键蓄力，松开出招", label, TextColor);
-            Fill(At(rect, 15, 135, 248, 1), BorderColor);
+            Text(At(rect, 14, 8, 150, 26), game.MonstersEnabled ? "史莱姆对练" : "木桩练习", heading, TextColor);
+            Text(At(rect, 161, 10, 89, 22), game.Paused ? "已暂停" : game.PrefersGamepad ? "手柄" : PresetName,
+                captionRight, game.Paused ? Amber : Muted);
+            DrawStatusGauge(rect, 41, "生命", game.PlayerHealth, PracticeGame.MaxHealth, game.PlayerHealth < 35 ? Red : Cyan);
+            DrawStatusGauge(rect, 71, "耐力", game.Stamina, PracticeGame.MaxStamina, game.IsSprinting ? Cyan : Muted);
+            DrawGunSelection(At(rect, 14, 103, 78, 27), GunKind.Pistol);
+            DrawGunSelection(At(rect, 98, 103, 78, 27), GunKind.MachineGun);
+            if (game.SelectedGun != GunKind.None &&
+                Button(At(rect, 182, 103, 68, 27), game.PrefersGamepad ? "左 收枪" : "收枪"))
+                game.SelectGun(GunKind.None);
 
-            float stamina = Mathf.Clamp(game.Stamina, 0f, PracticeGame.MaxStamina);
-            Color staminaColor = stamina < PracticeGame.DashCost ? Red : Cyan;
-            string staminaReadout = $"{Mathf.RoundToInt(stamina)} / {PracticeGame.MaxStamina:0}";
-            if (game.IsSprinting)
-                staminaReadout = "疾跑中  " + staminaReadout;
-            DrawControlGauge(rect, 142, "耐力", staminaReadout, stamina / PracticeGame.MaxStamina, staminaColor);
-
-            float charge = game.Charge01;
-            bool full = game.IsCharging && charge >= 1f;
-            string chargeLabel = game.IsCharging
-                ? full ? "已蓄满 · 松开出刀" : $"{Mathf.FloorToInt(charge * 100f)}%"
-                : "待命";
-            Color chargeColor = !game.IsCharging ? Muted : full ? new Color32(255, 219, 151, 255) : Amber;
-            if (gunEquipped)
-                DrawGunReadiness(rect, 177);
-            else if (game.IsSpinActive)
-                DrawControlGauge(rect, 177, "旋风斩", SpinStageName(game.SpinPhase), game.SpinProgress01, Amber);
+            if (game.SelectedGun == GunKind.None)
+                DrawWeaponButtons(At(rect, 14, 138, 236, 27), showKeys: true);
             else
-                DrawControlGauge(rect, 177, "蓄力", chargeLabel, charge, chargeColor);
-
-            Text(At(rect, 15, 216, 123, 18), "本次冲刺实走", label, TextColor);
-            Text(At(rect, 146, 216, 117, 18), Distance(game.LastDashDistance), number, Cyan);
-            Text(At(rect, 15, 238, 123, 18), $"最远纪录 {Distance(game.BestDashDistance)}", small, Muted);
-            Text(At(rect, 146, 238, 117, 18), $"上限 {Distance(game.DashRange)}", captionRight, Muted);
-            Fill(At(rect, 15, 265, 248, 1), BorderColor);
-
-            DrawWeaponButtons(At(rect, 15, 274, 248, 28));
-            DrawGunQuickStrip(At(rect, 15, 307, 248, 27));
-
-            Text(At(rect, 15, 347, 248, 17), "P 暂停  ·  R 重置  ·  Tab 调试", small, Muted);
-            DrawControlGauge(rect, 370, "玩家生命", game.PlayerHealth == 0 ? "倒下 · 即将重开" :
-                $"{game.PlayerHealth} / {PracticeGame.MaxHealth}", (float)game.PlayerHealth / PracticeGame.MaxHealth,
-                game.HurtFraction > 0f || game.PlayerHealth < 35 ? Red : Cyan);
-            if (Button(At(rect, 15, 408, 248, 25), game.MonstersEnabled ? "M   转去木桩练习" : "M   进入史莱姆对练"))
-                game.SetMonstersEnabled(!game.MonstersEnabled);
-            DrawJumpFeedback(At(rect, 15, 440, 248, 29));
-            if (tuningOpen)
-                DrawLiveMovement(rect);
-        }
-
-        private void DrawLiveMovement(Rect rect)
-        {
-            Fill(At(rect, 15, 477, 248, 1), BorderColor);
-            string gait = game.MotorState switch
             {
-                LocomotionState.Walk => "行走",
-                LocomotionState.Sprint => "疾跑",
-                LocomotionState.Rise => "上升",
-                LocomotionState.Fall => "下落",
-                LocomotionState.Landing => "落地",
-                LocomotionState.Dash => "瞬移",
-                _ => "站立"
-            };
-            string action = game.ActionState switch
-            {
-                FighterAction.Charging => "蓄力",
-                FighterAction.FullyCharged => "蓄满",
-                FighterAction.Spinning => SpinStageName(game.SpinPhase),
-                FighterAction.Windup => "前摇",
-                FighterAction.Recovery => "后摇",
-                FighterAction.HitStun => "受击",
-                FighterAction.Down => "倒下",
-                _ => "自由"
-            };
-            Vector3 input = game.DesiredWorldDirection;
-            Vector3 velocity = game.LocalVelocity;
-            float speed = game.WorldVelocity.magnitude;
-            Text(At(rect, 15, 483, 248, 18), $"步态 {gait}  ·  动作 {action}", small, Cyan);
-            Text(At(rect, 15, 503, 248, 17), $"目标方向  X {input.x:+0.00;-0.00;0.00}   Z {input.z:+0.00;-0.00;0.00}", small, Muted);
-            Text(At(rect, 15, 523, 248, 17),
-                $"{speed:0.00} m/s  ·  横 {velocity.x:+0.00;-0.00;0.00}  前 {velocity.z:+0.00;-0.00;0.00}", small, TextColor);
+                string ammo = game.IsReloading ? "换弹中" : $"弹匣  {game.GunAmmo} / {game.SelectedGunSettings.MagazineSize}";
+                Text(At(rect, 14, 137, 236, 22), ammo, label, game.IsReloading ? Amber : Cyan);
+                Text(At(rect, 14, 161, 236, 18), GunHint, small, Muted);
+            }
+            Text(At(rect, 14, 188, 236, 18), MoveHint, small, Muted);
+            Text(At(rect, 14, 208, 236, 18), MobilityHint, small, Muted);
+            DrawJumpFeedback(At(rect, 14, 232, 236, 27));
         }
 
-        private void DrawCombatControls(Rect rect)
+        private void DrawTuningStatus(Rect rect)
         {
-            Text(At(rect, 13, 7, 190, 31), "史莱姆对练场", title, TextColor);
-            if (game.Paused) Text(At(rect, 176, 12, 55, 19), "已暂停", captionRight, Amber);
-            float fraction = (float)game.PlayerHealth / PracticeGame.MaxHealth;
-            Color healthColor = game.HurtFraction > 0f || fraction < .35f ? Red : Cyan;
-            Text(At(rect, 14, 44, 60, 19), "生命", label, healthColor);
-            Text(At(rect, 78, 44, 152, 19), game.PlayerHealth > 0 ? $"{game.PlayerHealth} / 100" : "倒下 · 即将重开", captionRight, healthColor);
-            Fill(At(rect, 14, 67, 216, 6), BorderColor);
-            if (fraction > 0f) Fill(At(rect, 14, 67, 216 * fraction, 6), healthColor);
-            bool charging = game.IsCharging;
-            bool spinning = game.IsSpinActive;
-            float value = charging ? game.Charge01 : game.Stamina / PracticeGame.MaxStamina;
-            Color gaugeColor = charging || spinning ? Amber : Muted;
-            Text(At(rect, 14, 79, 83, 18), charging ? "蓄力" : spinning ? SpinStageName(game.SpinPhase) + " · 耐力" : "耐力", small, gaugeColor);
-            Text(At(rect, 99, 79, 131, 18), charging ? $"{value:P0}" : $"{game.Stamina:0} / 100", captionRight, gaugeColor);
-            Fill(At(rect, 14, 101, 216, 3), BorderColor);
-            if (value > 0f) Fill(At(rect, 14, 101, 216 * value, 3), gaugeColor);
-            DrawWeaponButtons(At(rect, 14, 116, 216, 27));
-            DrawGunQuickStrip(At(rect, 14, 148, 216, 27));
-            Text(At(rect, 14, 183, 220, 18), "WASD 移动  ·  Shift 跑", small, TextColor);
-            Text(At(rect, 14, 202, 220, 18), game.SelectedGun != GunKind.None ? "左键射击 · 右键瞄准 · F 换弹" : game.SelectedMove == SwordMove.Spin
-                ? "Q 自动蓄力  ·  右键蓄满松开" : "Q / 左键出招  ·  右键蓄力", small, TextColor);
-            Text(At(rect, 14, 221, 220, 18), "E 朝鼠标瞬移  ·  P 暂停  ·  R 重开", small, Muted);
-            DrawJumpFeedback(At(rect, 14, 244, 216, 27));
-            if (Button(At(rect, 14, 280, 216, 24), "M   转去木桩练习"))
-                game.SetMonstersEnabled(false);
+            Panel(rect);
+            string area = game.MonstersEnabled ? "史莱姆对练" : "木桩练习";
+            Text(At(rect, 14, 8, 190, 26), area, heading, TextColor);
+            string state = game.IsPosePreview ? "预览中" : tuningPad != null ? "手柄调参中" : game.Paused ? "已暂停"
+                : game.IsRolling ? (game.RollInvulnerable ? "翻滚 · 无敌" : "翻滚 · 可受击")
+                : game.IsStunned ? "受击硬直" : game.IsCasting ? "出招中" : game.IsCharging ? "蓄力中" : "实战";
+            Text(At(rect, 14, 38, 190, 20), state, label, game.IsPosePreview ? Amber : Cyan);
+            DrawStatusGauge(rect, 63, "生命", game.PlayerHealth, PracticeGame.MaxHealth,
+                game.PlayerHealth < 35 ? Red : Cyan);
+            DrawStatusGauge(rect, 96, "耐力", game.Stamina, PracticeGame.MaxStamina, Muted);
+            if (page == TuningPage.Guns)
+                Text(At(rect, 14, 123, 190, 17), $"弹匣 {game.GunAmmo} / {game.SelectedGunSettings.MagazineSize}", small, Muted);
+            else if (page == TuningPage.Movement)
+            {
+                Text(At(rect, 14, 123, 190, 17), $"移速 {game.WorldVelocity.magnitude:0.00} m/s · 高度 {Distance(game.JumpHeight)}", small, Muted);
+                Vector3 speed = game.LocalVelocity;
+                Text(At(rect, 14, 142, 190, 17), $"横移 {speed.x:+0.00;-0.00;0.00} · 前后 {speed.z:+0.00;-0.00;0.00}", small, Muted);
+            }
         }
+
+        private void DrawStatusGauge(Rect rect, float y, string name, float value, float max, Color color)
+        {
+            Text(At(rect, 14, y, 78, 18), name, small, color);
+            Text(At(rect, 91, y, rect.width - 105, 18), $"{Mathf.RoundToInt(value)} / {max:0}", captionRight, color);
+            Fill(At(rect, 14, y + 19, rect.width - 28, 4), BorderColor);
+            Fill(At(rect, 14, y + 19, (rect.width - 28) * Mathf.Clamp01(value / max), 4), color);
+        }
+
+
 
         private void DrawJumpFeedback(Rect row)
         {
@@ -286,6 +331,12 @@ namespace BladeLab
             Color color = Muted;
             if (game.IsPosePreview)
                 status = "动作预演中";
+            else if (game.IsRolling)
+            {
+                charge = game.RollElapsed / game.CurrentRoll.Duration;
+                status = game.RollInvulnerable ? "闪避中 · 无敌" : "翻滚中 · 可受击";
+                color = game.RollInvulnerable ? Cyan : Amber;
+            }
             else if (game.JumpHoldActive)
             {
                 charge = Mathf.Clamp01(game.JumpCharge01);
@@ -300,40 +351,26 @@ namespace BladeLab
                 color = canJump ? Cyan : Muted;
             }
 
-            Text(At(row, 0, 0, 50, 21), "空格", label, color);
+            Text(At(row, 0, 0, 50, 21), game.IsRolling && !game.IsPosePreview ? RollKey : JumpKey, label, color);
             Text(At(row, 53, 0, row.width - 53, 21), status, captionRight, color);
             Fill(At(row, 0, 24, row.width, 3), BorderColor);
             if (charge > 0f) Fill(At(row, 0, 24, row.width * charge, 3), color);
         }
 
-        private void DrawControlGauge(Rect rect, float y, string name, string value, float fraction, Color color)
-        {
-            Text(At(rect, 15, y, 74, 19), name, label, color);
-            Text(At(rect, 98, y, 165, 19), value, captionRight, color);
-            Fill(At(rect, 15, y + 23, 248, 5), BorderColor);
-            if (fraction > 0f)
-                Fill(At(rect, 15, y + 23, 248 * fraction, 5), color);
-        }
-
-        private void DrawWeaponButtons(Rect row, bool includeGuns = false)
+        private void DrawWeaponButtons(Rect row, bool showKeys = false)
         {
             const float gap = 3f;
-            int count = Moves.Length + (includeGuns ? 2 : 0);
-            float width = (row.width - gap * (count - 1)) / count;
-            bool compact = row.width < 250f || includeGuns;
+            float width = (row.width - gap * (Moves.Length - 1)) / Moves.Length;
             for (int i = 0; i < Moves.Length; i++)
             {
                 SwordMove move = Moves[i];
-                string name = compact && move == SwordMove.Spin ? "旋风" : SwordMoves.Label(move);
-                string keyAndName = compact ? $"{i + 1}{name}" : $"{i + 1} {name}";
-                if (Button(At(row, (width + gap) * i, 0f, width, row.height), keyAndName,
-                    game.SelectedGun == GunKind.None && game.SelectedMove == move, contentStyle: compact ? markerLabel : buttonLabel))
-                    game.SelectMove(move);
-            }
-            if (includeGuns)
-            {
-                DrawGunSelection(At(row, (width + gap) * Moves.Length, 0f, width, row.height), GunKind.Pistol, true);
-                DrawGunSelection(At(row, (width + gap) * (Moves.Length + 1), 0f, width, row.height), GunKind.MachineGun, true);
+                string name = move == SwordMove.Spin ? "旋风" : SwordMoves.Label(move);
+                if (!showKeys) name = $"{SwordKey(move)} {name}";
+                var button = At(row, (width + gap) * i, 0, width, row.height);
+                bool selected = game.SelectedGun == GunKind.None && game.SelectedMove == move;
+                if (Button(button, name, selected, contentStyle: showKeys ? buttonLabel : markerLabel)) game.SelectMove(move);
+                if (showKeys)
+                    Text(At(button, 0, button.height + 1, button.width, 17), SwordKey(move), markerLabel, selected ? Cyan : Muted);
             }
         }
 
@@ -387,59 +424,61 @@ namespace BladeLab
         private void DrawTuning(Rect rect)
         {
             Panel(rect);
-            if (game.SelectedGun != GunKind.None)
-            {
-                DrawGunTuning(rect);
-                return;
-            }
-            Text(At(rect, 15, 10, 45, 30), "调试", heading, TextColor);
-            if (Button(At(rect, 62, 10, 49, 30), "招式", page == TuningPage.Technique))
-                page = TuningPage.Technique;
-            if (Button(At(rect, 116, 10, 49, 30), "蓄力", page == TuningPage.Charge))
-                page = TuningPage.Charge;
-            if (Button(At(rect, 170, 10, 49, 30), "移动", page == TuningPage.Movement))
-                page = TuningPage.Movement;
-            if (Button(At(rect, 224, 10, 49, 30), "扩展", page == TuningPage.DashAndWave))
-                page = TuningPage.DashAndWave;
-            if (Button(At(rect, 278, 10, 49, 30), "收起"))
+            Text(At(rect, 15, 10, 205, 30), "手感调试", heading, TextColor);
+            string close = tuningPad != null ? "收起 R3" : game.PrefersGamepad ? "收起" : "收起 Tab";
+            if (Button(At(rect, 253, 10, 74, 29), close))
                 SetTuningOpen(false);
 
-            DrawWeaponButtons(At(rect, 15, 47, TuningContent, 26), includeGuns: true);
+            if (Button(At(rect, 15, 48, 76, 31), "剑招", page == TuningPage.Sword))
+                SelectTuningPage(TuningPage.Sword);
+            if (Button(At(rect, 94, 48, 76, 31), "枪械", page == TuningPage.Guns))
+                SelectTuningPage(TuningPage.Guns);
+            if (Button(At(rect, 173, 48, 76, 31), "移动", page == TuningPage.Movement))
+                SelectTuningPage(TuningPage.Movement);
+            if (Button(At(rect, 252, 48, 75, 31), "场地", page == TuningPage.Arena))
+                SelectTuningPage(TuningPage.Arena);
 
-            SwordMove selectedMove = game.SelectedMove;
+            switch (page)
+            {
+                case TuningPage.Sword: DrawSwordTuning(rect); break;
+                case TuningPage.Guns: DrawGunTuning(rect); break;
+                case TuningPage.Movement: DrawMovementSettings(rect); break;
+                case TuningPage.Arena: DrawArenaTuning(rect); break;
+            }
+            DrawTuningFooter(rect);
+        }
+
+        private void DrawSwordTuning(Rect rect)
+        {
+            DrawWeaponButtons(At(rect, 15, 88, TuningContent, 27));
+            if (Button(At(rect, 15, 123, 76, 26), "节奏", swordPage == SwordPage.Timing))
+                swordPage = SwordPage.Timing;
+            if (Button(At(rect, 94, 123, 76, 26), "蓄力", swordPage == SwordPage.Charge))
+                swordPage = SwordPage.Charge;
+            if (Button(At(rect, 173, 123, 76, 26), "位移", swordPage == SwordPage.Travel))
+                swordPage = SwordPage.Travel;
+            if (Button(At(rect, 252, 123, 75, 26), "伤害与范围", swordPage == SwordPage.Details))
+                swordPage = SwordPage.Details;
+
+            Rect content = At(rect, 0, 78, rect.width, rect.height);
+            SwordMove move = game.SelectedMove;
             SlashSettings settings = game.Settings;
-            if (selectedMove == SwordMove.Spin)
-                DrawSpinTimeline(rect, settings);
-            else
-                DrawTimeline(rect, selectedMove, settings);
-            DrawPreviewGait(rect);
-            Fill(At(rect, 15, 240, TuningContent, 1), BorderColor);
+            if (move == SwordMove.Spin) DrawSpinTimeline(content, settings);
+            else DrawTimeline(content, move, settings);
+            DrawPreviewGait(content);
+            Fill(At(content, 15, 240, TuningContent, 1), BorderColor);
 
             bool priorChange = GUI.changed;
             GUI.changed = false;
-            switch (page)
+            switch (swordPage)
             {
-                case TuningPage.Charge:
-                    DrawChargeSettings(rect, ref settings);
-                    break;
-                case TuningPage.DashAndWave:
-                    DrawDashAndWaveSettings(rect);
-                    break;
-                case TuningPage.Movement:
-                    DrawMovementSettings(rect, selectedMove, ref settings);
-                    break;
-                default:
-                    DrawMoveSettings(rect, selectedMove, ref settings);
-                    break;
+                case SwordPage.Charge: DrawChargeSettings(content, ref settings); break;
+                case SwordPage.Travel: DrawAttackMotion(At(content, 0, -27, rect.width, rect.height), move, ref settings); break;
+                case SwordPage.Details: DrawMoveDetails(content, move, ref settings); break;
+                default: DrawMoveSettings(content, move, ref settings); break;
             }
-
-            if (GUI.changed && (page == TuningPage.Technique || page == TuningPage.Charge
-                || page == TuningPage.Movement && movementPage == MovementPage.Attack))
-                game.Settings = settings;
+            if (GUI.changed) game.Settings = settings;
             GUI.changed |= priorChange;
-
-            Fill(At(rect, 15, 446, TuningContent, 1), BorderColor);
-            DrawPlayback(rect, selectedMove, game.Settings);
         }
 
         private void DrawPreviewGait(Rect rect)
@@ -467,51 +506,69 @@ namespace BladeLab
                 Milliseconds(settings.Windup));
             settings.Recovery = Slider(HalfRow(rect, 248, true), "后摇", settings.Recovery, .03f, 1.7f, .005f,
                 Milliseconds(settings.Recovery));
+            DrawCancelSettings(rect, ref settings);
+        }
+
+        private void DrawMoveDetails(Rect rect, SwordMove move, ref SlashSettings settings)
+        {
+            if (move == SwordMove.Spin)
+            {
+                settings.Radius = Slider(HalfRow(rect, 248, false), "圆形半径", settings.Radius, .5f, 4.8f, .05f, Distance(settings.Radius));
+                settings.Damage = Mathf.RoundToInt(Slider(HalfRow(rect, 248, true), "基础伤害", settings.Damage,
+                    1f, 140f, 1f, $"{settings.Damage} HP"));
+                Text(At(rect, 15, 295, TuningContent, 18),
+                    $"每圈每目标 {PracticeGame.SpinRevolutionDamage(settings)} HP · 落地 {PracticeGame.SpinSlamDamage(settings)} HP", small, Cyan);
+                return;
+            }
+
             bool wave = move == SwordMove.Wave;
-            settings.PoseOffset = Slider(HalfRow(rect, 283, false), wave ? "横劈起动" : "刀锋时差", settings.PoseOffset,
+            settings.PoseOffset = Slider(HalfRow(rect, 248, false), wave ? "横劈起动" : "刀锋时差", settings.PoseOffset,
                 -.15f, .15f, .005f, wave ? Milliseconds(FighterArt.WaveSweepStart(settings.Windup, settings.PoseOffset))
                     : $"{Mathf.RoundToInt(settings.PoseOffset * 1000):+0;-0;0} ms");
-            settings.Damage = Mathf.RoundToInt(Slider(HalfRow(rect, 283, true), "伤害", settings.Damage, 1f, 140f, 1f,
+            settings.Damage = Mathf.RoundToInt(Slider(HalfRow(rect, 248, true), "伤害", settings.Damage, 1f, 140f, 1f,
                 $"{settings.Damage} HP"));
 
             if (move == SwordMove.Wave)
             {
-                settings.WaveRange = Slider(HalfRow(rect, 318, false), "剑气射程", settings.WaveRange, 2f, 12f, .1f, Distance(settings.WaveRange));
-                settings.WaveSpeed = Slider(HalfRow(rect, 318, true), "剑气速度", settings.WaveSpeed, 4f, 24f, .5f, $"{settings.WaveSpeed:0.#} m/s");
+                settings.WaveRange = Slider(HalfRow(rect, 297, false), "剑气射程", settings.WaveRange, 2f, 12f, .1f, Distance(settings.WaveRange));
+                settings.WaveSpeed = Slider(HalfRow(rect, 297, true), "剑气速度", settings.WaveSpeed, 4f, 24f, .5f, $"{settings.WaveSpeed:0.#} m/s");
             }
             else
             {
                 string shape = move == SwordMove.Horizontal ? "攻击半径" : "直线长度";
-                settings.Radius = Slider(HalfRow(rect, 318, false), shape, settings.Radius, .5f, 4.8f, .05f, Distance(settings.Radius));
+                settings.Radius = Slider(HalfRow(rect, 297, false), shape, settings.Radius, .5f, 4.8f, .05f, Distance(settings.Radius));
                 if (move == SwordMove.Horizontal)
-                    settings.Angle = Slider(HalfRow(rect, 318, true), "扇形角度", settings.Angle, 20f, 200f, 1f, $"{settings.Angle:0}°");
+                    settings.Angle = Slider(HalfRow(rect, 297, true), "扇形角度", settings.Angle, 20f, 200f, 1f, $"{settings.Angle:0}°");
             }
+            Text(At(rect, 15, 345, TuningContent, 17), wave ? "刀尖过中线时发出剑气。" : "时差为正时，刀锋动作比判定晚。", small, Muted);
+        }
 
-            Text(At(rect, 15, 356, 211, 22), "移动取消窗口", label, TextColor);
-            if (Button(At(rect, 253, 356, 74, 22), settings.AllowMoveCancel ? "开启" : "关闭", settings.AllowMoveCancel))
+        private void DrawCancelSettings(Rect rect, ref SlashSettings settings)
+        {
+            Text(At(rect, 15, 299, 211, 25), "移动取消窗口", label, TextColor);
+            if (Button(At(rect, 253, 298, 74, 26), settings.AllowMoveCancel ? "已开启" : "已关闭", settings.AllowMoveCancel))
             {
                 settings.AllowMoveCancel = !settings.AllowMoveCancel;
                 GUI.changed = true;
             }
 
-            bool previousEnabled = GUI.enabled;
-            GUI.enabled = previousEnabled && settings.AllowMoveCancel;
+            if (!settings.AllowMoveCancel)
+            {
+                Text(At(rect, 15, 334, TuningContent, 17), "开启后，可在部分后摇内用移动收招。", small, Muted);
+                return;
+            }
             float shownOpen = Mathf.Min(settings.CancelDelay, settings.Recovery);
             float shownClose = settings.CancelWindowEnd;
-            float open = Slider(HalfRow(rect, 381, false), "打开时刻", shownOpen, 0f, settings.Recovery, .005f,
+            float open = Slider(HalfRow(rect, 333, false), "打开时刻", shownOpen, 0f, settings.Recovery, .005f,
                 Milliseconds(shownOpen));
-            float close = Slider(HalfRow(rect, 381, true), "关闭时刻", shownClose, 0f, settings.Recovery, .005f,
+            float close = Slider(HalfRow(rect, 333, true), "关闭时刻", shownClose, 0f, settings.Recovery, .005f,
                 Milliseconds(shownClose));
             if (!Mathf.Approximately(open, shownOpen))
                 settings.CancelDelay = open;
             if (!Mathf.Approximately(close, shownClose))
                 settings.CancelEnd = close;
-            GUI.enabled = previousEnabled;
-
-            bool empty = settings.AllowMoveCancel && settings.CancelWindowEnd <= settings.CancelDelay;
-            Text(At(rect, 15, 417, TuningContent, 14), empty ? "关闭时刻需要晚于打开时刻。" : "取消时刻从命中或发射起算，最多到收招。", small, empty ? Amber : Muted);
-            Text(At(rect, 15, 431, TuningContent, 14), wave ? "调整左侧留拍，刀尖过中线时发出剑气。"
-                : "刀锋时差为正时，动画比判定晚。", small, Muted);
+            bool empty = settings.CancelWindowEnd <= settings.CancelDelay;
+            Text(At(rect, 15, 377, TuningContent, 17), empty ? "关闭时刻需要晚于打开时刻。" : "从判定或发射开始计时。", small, empty ? Amber : Muted);
         }
 
         private void DrawSpinSettings(Rect rect, ref SlashSettings settings)
@@ -524,14 +581,7 @@ namespace BladeLab
                 Milliseconds(settings.Windup));
             settings.Recovery = Slider(HalfRow(rect, 283, true), "落地后摇", settings.Recovery, .03f, 1.7f, .005f,
                 Milliseconds(settings.Recovery));
-            settings.Radius = Slider(HalfRow(rect, 318, false), "圆形半径", settings.Radius, .5f, 4.8f, .05f,
-                Distance(settings.Radius));
-            settings.Damage = Mathf.RoundToInt(Slider(HalfRow(rect, 318, true), "基础伤害", settings.Damage,
-                1f, 140f, 1f, $"{settings.Damage} HP"));
-            Text(At(rect, 15, 360, TuningContent, 18),
-                $"每圈每目标 {PracticeGame.SpinRevolutionDamage(settings)} HP  ·  落地 {PracticeGame.SpinSlamDamage(settings)} HP", small, Cyan);
-            Text(At(rect, 15, 388, TuningContent, 18), "旋转中可移动，耐力耗尽后自动腾空下砸。", small, Muted);
-            Text(At(rect, 15, 414, TuningContent, 18), "移动页可调旋转移速，蓄力页可调整蓄满用时。", small, Muted);
+            Text(At(rect, 15, 328, TuningContent, 18), "旋转中可移动，耐力耗尽后自动腾空下砸。", small, Muted);
         }
 
         private void DrawChargeSettings(Rect rect, ref SlashSettings settings)
@@ -542,8 +592,8 @@ namespace BladeLab
                 $"{settings.FullChargeMultiplier:0.00}×");
             if (game.SelectedMove == SwordMove.Spin)
             {
-                Text(At(rect, 15, 344, TuningContent, 18), "Q / 左键自动蓄满并旋转。", small, Muted);
-                Text(At(rect, 15, 368, TuningContent, 18), "按住右键蓄满后松开，提前松开会取消。", small, Muted);
+                Text(At(rect, 15, 344, TuningContent, 18), "轻点旋风斩键会自动蓄满并旋转。", small, Muted);
+                Text(At(rect, 15, 368, TuningContent, 18), "也可按住蓄满后松开，提前松开会取消。", small, Muted);
             }
             else
             {
@@ -554,46 +604,134 @@ namespace BladeLab
                     game.SetSwordPreviewCharge(edited);
                     if (!game.IsPosePreview) game.BeginPosePreview(settings.Windup);
                 }
-                Text(At(rect, 15, 382, TuningContent, 18), "右键蓄力并松开出招，范围会随蓄力增大。", small, Muted);
+                Text(At(rect, 15, 382, TuningContent, 18), "按住招式键蓄力，松开出招，范围随蓄力增大。", small, Muted);
                 Text(At(rect, 15, 404, TuningContent, 18), "拖动蓄力值预演，试招使用该比例。", small, Muted);
             }
             if (game.SelectedMove == SwordMove.Wave)
-                Text(At(rect, 15, 426, TuningContent, 18), "剑气蓄满后可继续按住右键疾跑或跳跃。", small, Muted);
+                Text(At(rect, 15, 426, TuningContent, 18), "剑气蓄满后可继续按住招式键疾跑或跳跃。", small, Muted);
         }
 
-        private void DrawMovementSettings(Rect rect, SwordMove move, ref SlashSettings skill)
+        private void DrawMovementSettings(Rect rect)
         {
-            if (Button(At(rect, 15, 246, 100, 24), "地面", movementPage == MovementPage.Ground))
-                movementPage = MovementPage.Ground;
-            if (Button(At(rect, 121, 246, 100, 24), "跳跃", movementPage == MovementPage.Air))
-                movementPage = MovementPage.Air;
-            if (Button(At(rect, 227, 246, 100, 24), "招式倍率", movementPage == MovementPage.Attack))
-                movementPage = MovementPage.Attack;
+            if (Button(At(rect, 15, 90, 76, 29), "走跑", movementPage == MovementPage.Ground))
+                SelectMovementPage(MovementPage.Ground);
+            if (Button(At(rect, 94, 90, 76, 29), "跳跃", movementPage == MovementPage.Air))
+                SelectMovementPage(MovementPage.Air);
+            if (Button(At(rect, 173, 90, 76, 29), "翻滚", movementPage == MovementPage.Roll))
+                SelectMovementPage(MovementPage.Roll);
+            if (Button(At(rect, 252, 90, 75, 29), "瞬移", movementPage == MovementPage.Dash))
+                SelectMovementPage(MovementPage.Dash);
 
-            if (movementPage == MovementPage.Attack)
+            if (movementPage == MovementPage.Dash)
             {
-                DrawAttackMotion(rect, move, ref skill);
+                DrawDashSettings(rect);
                 return;
             }
+            if (movementPage == MovementPage.Roll)
+            {
+                DrawRollTimeline(At(rect, 0, 51, rect.width, rect.height));
+                Fill(At(rect, 15, 297, TuningContent, 1), BorderColor);
+            }
+            else
+                Text(At(rect, 15, 139, TuningContent, 27),
+                    movementPage == MovementPage.Ground ? "走跑参数" : "跳跃参数", heading, TextColor);
 
             bool priorChange = GUI.changed;
             GUI.changed = false;
             MovementSettings motion = game.MotionSettings;
+            Rect content = At(rect, 0, -94, rect.width, rect.height);
             if (movementPage == MovementPage.Ground)
-                DrawGroundMotion(rect, ref motion);
-            else
-                DrawAirMotion(rect, ref motion);
+                DrawGroundMotion(content, ref motion);
+            else if (movementPage == MovementPage.Roll)
+                DrawRollMotion(At(rect, 0, 39, rect.width, rect.height), ref motion);
+            else DrawAirMotion(content, ref motion);
 
-            if (GUI.changed)
-                ApplyMotionSettings(motion);
+            if (GUI.changed) ApplyMotionSettings(motion);
             GUI.changed |= priorChange;
         }
 
         private void ApplyMotionSettings(MovementSettings motion)
         {
             game.MotionSettings = motion;
-            if (game.IsPosePreview)
+            if (game.IsPosePreview && !game.IsRollPreview)
                 game.BeginPosePreview(game.PreviewTime);
+        }
+
+        private void DrawRollMotion(Rect rect, ref MovementSettings motion)
+        {
+            RollSettings roll = motion.Roll;
+            roll.Distance = Slider(HalfRow(rect, 278, false), "翻滚距离", roll.Distance, .25f, 5f, .05f, Distance(roll.Distance));
+            roll.Duration = Slider(HalfRow(rect, 278, true), "总时长", roll.Duration, .24f, 1f, .01f, Milliseconds(roll.Duration));
+            roll.InvulnerableUntil = Mathf.Min(roll.InvulnerableUntil, roll.Duration);
+            roll.InvulnerableFrom = Mathf.Min(roll.InvulnerableFrom, roll.InvulnerableUntil);
+            roll.InvulnerableFrom = Slider(HalfRow(rect, 314, false), "无敌起点", roll.InvulnerableFrom, 0f, roll.Duration, .005f,
+                Milliseconds(roll.InvulnerableFrom));
+            roll.InvulnerableUntil = Slider(HalfRow(rect, 314, true), "无敌终点", roll.InvulnerableUntil, 0f, roll.Duration, .005f,
+                Milliseconds(roll.InvulnerableUntil));
+            roll.InvulnerableFrom = Mathf.Min(roll.InvulnerableFrom, roll.InvulnerableUntil);
+            roll.StaminaCost = Slider(HalfRow(rect, 350, false), "耐力消耗", roll.StaminaCost, 0f, 50f, 1f, $"{roll.StaminaCost:0}");
+            motion.Roll = roll;
+
+            float window = roll.InvulnerableUntil - roll.InvulnerableFrom;
+            Text(At(rect, 176, 351, 151, 19), window > 0f ? $"无敌 {Milliseconds(window)}" : "无敌已关闭", markerLabel, Cyan);
+            string direction = game.PrefersGamepad ? "左摇杆可改向" : "按移动键可改向";
+            Text(At(rect, 15, 399, TuningContent, 19), $"试滚沿当前朝向，{direction}。已躲过 {game.RollAvoidedHits} 次。", small, Muted);
+        }
+
+        private void DrawRollTimeline(Rect rect)
+        {
+            RollSettings authored = game.MotionSettings.Roll;
+            Rect scrub = At(rect, 15, 104, TuningContent, 28);
+            ScrubTimeline(scrub, authored.Duration, roll: true);
+            bool preview = game.IsRollPreview;
+            bool live = !preview && game.IsRolling;
+            RollSettings roll = live ? game.CurrentRoll : authored;
+            float time = preview ? game.PreviewTime : game.RollElapsed;
+            float stand = PracticeGame.RollStandTime(roll);
+            bool protectedNow = (preview || live) && roll.ProtectsAt(time);
+
+            Text(At(rect, 15, 78, 132, 22), "翻滚时间轴", label, TextColor);
+            string status = preview ? $"预览 {Milliseconds(time)}" : live ? $"实战 {Milliseconds(time)}" : "拖动时间轴查看姿势";
+            Text(At(rect, 150, 78, 177, 22), status, captionRight, preview ? Cyan : Muted);
+            Rect track = At(rect, 15, 111, TuningContent, 9);
+            Fill(track, BorderColor);
+            float standX = TimeToX(track, stand, roll.Duration);
+            Fill(new Rect(standX, track.y, track.xMax - standX, track.height), new Color32(121, 87, 56, 255));
+            if (roll.HasInvulnerability)
+            {
+                float openX = TimeToX(track, roll.InvulnerableFrom, roll.Duration);
+                float closeX = TimeToX(track, roll.InvulnerableUntil, roll.Duration);
+                Fill(new Rect(openX, track.y, closeX - openX, track.height), Cyan);
+                Fill(new Rect(openX, track.y - 4, 2, track.height + 7), Cyan);
+                Fill(new Rect(closeX - 1, track.y - 4, 2, track.height + 7), Cyan);
+            }
+            Fill(new Rect(standX - 1, track.y - 4, 2, track.height + 7), Amber);
+            Fill(new Rect(track.xMax - 2, track.y - 4, 2, track.height + 7), CancelColor);
+            if (preview || live)
+            {
+                float cursor = Mathf.Min(track.xMax - 1f, TimeToX(track, time, roll.Duration));
+                Fill(new Rect(cursor - 1, scrub.y, 2, scrub.height), TextColor);
+            }
+
+            JumpTo(rect, 0, 135, "起手", 0f, Muted, roll: true);
+            JumpTo(rect, 1, 135, "无敌开", authored.InvulnerableFrom, Cyan, authored.HasInvulnerability, true);
+            JumpTo(rect, 2, 135, "无敌关", authored.InvulnerableUntil, Cyan, authored.HasInvulnerability, true);
+            JumpTo(rect, 0, 162, "起身", PracticeGame.RollStandTime(authored), Amber, roll: true);
+            JumpTo(rect, 1, 162, "可接招", authored.Duration, CancelColor, roll: true);
+            int chainFrame = Mathf.CeilToInt(roll.Duration / PracticeGame.StepSeconds - .0001f);
+            Text(At(rect, 15, 188, TuningContent, 18), $"60 Hz · 第 {chainFrame} 帧可接招（起手为第 0 帧）", small, Muted);
+
+            string phase = preview || live
+                ? time >= roll.Duration ? "已起身 · 可接招"
+                : protectedNow ? "无敌中"
+                : time >= stand ? "起身中 · 可受击" : "翻滚中 · 可受击"
+                : "青色区间免伤";
+            Text(At(rect, 15, 214, 134, 20), phase, small, protectedNow ? Cyan : Muted);
+            if (Button(At(rect, 159, 211, 81, 24), "上一帧", false, preview && time > 0f))
+                game.StepRollPreview(-1);
+            if (Button(At(rect, 246, 211, 81, 24), game.PrefersGamepad ? "下一帧" : "下一帧  .",
+                false, !preview || time < authored.Duration))
+                game.StepRollPreview(1);
         }
 
         private void DrawGroundMotion(Rect rect, ref MovementSettings motion)
@@ -678,26 +816,15 @@ namespace BladeLab
             Text(At(rect, 15, 425, TuningContent, 18), $"本次预演位移 {SignedDistance(step)} · 撞障碍会缩短。", small, Cyan);
         }
 
-        private void DrawDashAndWaveSettings(Rect rect)
+        private void DrawDashSettings(Rect rect)
         {
-            float dash = Slider(FullRow(rect, 249), "冲刺距离上限", game.DashRange, 1f, 6f, .05f, Distance(game.DashRange));
+            Text(At(rect, 15, 139, TuningContent, 27), "瞬移距离", heading, TextColor);
+            float dash = Slider(FullRow(rect, 179), "距离上限", game.DashRange, 1f, 6f, .05f, Distance(game.DashRange));
             if (!Mathf.Approximately(dash, game.DashRange))
                 game.DashRange = dash;
-            Text(At(rect, 15, 286, TuningContent, 18), $"E 朝鼠标冲刺，耗 {PracticeGame.DashCost:0} 耐力。场边和木桩会挡。", small, Muted);
-            Fill(At(rect, 15, 309, TuningContent, 1), BorderColor);
-
-            SlashSettings wave = game.SettingsFor(SwordMove.Wave);
-            float range = Slider(FullRow(rect, 318), "剑气射程", wave.WaveRange, 2f, 12f, .1f, Distance(wave.WaveRange));
-            float speed = Slider(FullRow(rect, 358), "剑气速度", wave.WaveSpeed, 4f, 24f, .5f, $"{wave.WaveSpeed:0.#} m/s");
-            if (!Mathf.Approximately(range, wave.WaveRange) || !Mathf.Approximately(speed, wave.WaveSpeed))
-            {
-                wave.WaveRange = range;
-                wave.WaveSpeed = speed;
-                game.SetMoveSettings(SwordMove.Wave, wave);
-            }
-
-            Text(At(rect, 15, 400, TuningContent, 18), "发射时锁定射程和速度，飞到目标才结算。", small, Muted);
-            Text(At(rect, 15, 422, TuningContent, 18), "冲刺距离是全局设置，剑气两项只作用于第 4 招。", small, Muted);
+            Text(At(rect, 15, 225, TuningContent, 19), $"{DashKey} 瞬移 · 消耗 {PracticeGame.DashCost:0} 耐力", label, Muted);
+            Text(At(rect, 15, 251, TuningContent, 19),
+                $"本次 {Distance(game.LastDashDistance)} · 最远 {Distance(game.BestDashDistance)}", label, Cyan);
         }
 
         private void DrawTimeline(Rect rect, SwordMove move, SlashSettings settings)
@@ -843,11 +970,15 @@ namespace BladeLab
                     && Mathf.Approximately(active.CancelWindowEnd, selected.CancelWindowEnd));
         }
 
-        private void ScrubTimeline(Rect bounds, float duration)
+        private void ScrubTimeline(Rect bounds, float duration, bool roll = false)
         {
             if (!tuningOpen)
                 return;
 
+            int adjustment = ConsumePadAdjustment(bounds);
+            if (adjustment != 0)
+                SeekTimeline(Mathf.Clamp((game.IsPosePreview ? game.PreviewTime : 0f) +
+                    adjustment * PracticeGame.StepSeconds, 0f, duration), roll);
             int id = GUIUtility.GetControlID(ScrubControlHint, FocusType.Passive, bounds);
             Event input = Event.current;
             switch (input.GetTypeForControl(id))
@@ -855,11 +986,11 @@ namespace BladeLab
                 case EventType.MouseDown when input.button == 0 && bounds.Contains(input.mousePosition):
                     capturedScrubId = id;
                     GUIUtility.hotControl = id;
-                    game.BeginPosePreview(Mathf.InverseLerp(bounds.xMin, bounds.xMax, input.mousePosition.x) * duration);
+                    SeekTimeline(Mathf.InverseLerp(bounds.xMin, bounds.xMax, input.mousePosition.x) * duration, roll);
                     input.Use();
                     break;
                 case EventType.MouseDrag when GUIUtility.hotControl == id:
-                    game.BeginPosePreview(Mathf.InverseLerp(bounds.xMin, bounds.xMax, input.mousePosition.x) * duration);
+                    SeekTimeline(Mathf.InverseLerp(bounds.xMin, bounds.xMax, input.mousePosition.x) * duration, roll);
                     input.Use();
                     break;
                 case EventType.MouseUp when GUIUtility.hotControl == id && input.button == 0:
@@ -879,13 +1010,19 @@ namespace BladeLab
             capturedScrubId = 0;
         }
 
-        private void JumpTo(Rect rect, int column, float y, string name, float time, Color accent, bool enabled = true)
+        private void SeekTimeline(float time, bool roll)
+        {
+            if (roll) game.BeginRollPreview(time);
+            else game.BeginPosePreview(time);
+        }
+
+        private void JumpTo(Rect rect, int column, float y, string name, float time, Color accent, bool enabled = true, bool roll = false)
         {
             Rect button = At(rect, 15 + 105f * column, y, 102f, 23f);
             string content = enabled ? $"{name} {Milliseconds(time)}" : name + " —";
-            bool selected = enabled && game.IsPosePreview && Mathf.Abs(game.PreviewTime - time) < .0005f;
+            bool selected = enabled && game.IsPosePreview && game.IsRollPreview == roll && Mathf.Abs(game.PreviewTime - time) < .0005f;
             if (Button(button, content, selected, enabled, markerLabel))
-                game.BeginPosePreview(time);
+                SeekTimeline(time, roll);
             if (enabled)
                 Fill(new Rect(button.x + 1f, button.y + 5f, 2f, button.height - 10f), accent);
         }
@@ -893,84 +1030,7 @@ namespace BladeLab
         private static float TimeToX(Rect bounds, float time, float duration)
             => bounds.x + bounds.width * Mathf.Clamp01(time / duration);
 
-        private void DrawPlayback(Rect rect, SwordMove move, SlashSettings settings)
-        {
-            string testLabel = move == SwordMove.Spin
-                ? $"试这一招  ▶  耐力 {game.SpinPreviewStamina:0.#}"
-                : game.SwordPreviewCharge01 > 0f ? $"试这一招  ▶  蓄力 {game.SwordPreviewCharge01:P0}" : "试这一招  ▶";
-            if (Button(At(rect, 15, 457, 197, 33), testLabel, true))
-            {
-                ReleaseScrub();
-                game.TestSelectedMove();
-            }
-            if (Button(At(rect, 220, 457, 107, 33), "退出预览", false, game.IsPosePreview))
-                game.EndPosePreview();
 
-            bool preview = game.IsPosePreview;
-            if (Button(At(rect, 15, 501, 53, 27), "1×", game.Speed == 1f))
-                game.Speed = 1f;
-            if (Button(At(rect, 74, 501, 61, 27), "0.25×", game.Speed == .25f))
-                game.Speed = .25f;
-            if (Button(At(rect, 141, 501, 106, 27), game.Paused || preview ? "继续  P" : "暂停  P", game.Paused || preview))
-            {
-                game.EndPosePreview();
-                game.Paused = !preview && !game.Paused;
-            }
-            if (Button(At(rect, 253, 501, 74, 27), "单步  .", false, game.Paused || preview))
-                game.Step();
-
-            if (Button(At(rect, 15, 539, 92, 27), "打断  H"))
-            {
-                game.EndPosePreview();
-                game.Interrupt();
-            }
-            if (Button(At(rect, 113, 539, 92, 27), "重置  R"))
-            {
-                game.EndPosePreview();
-                game.ResetTrial();
-            }
-            if (Button(At(rect, 211, 539, 116, 27), game.ShowSector ? "判定范围  开" : "判定范围  关", game.ShowSector))
-                game.ShowSector = !game.ShowSector;
-
-            bool canPlace = !game.IsCasting && !game.IsCharging && !game.MonstersEnabled && !preview;
-            SwordFootprint testFootprint = SwordMoves.Footprint(move, settings, move == SwordMove.Spin ? 1f : game.SwordPreviewCharge01);
-            Text(At(rect, 15, 577, 69, 29), "木桩站位", small, Muted);
-            if (Button(At(rect, 87, 577, 76, 29), "内侧", false, canPlace))
-                game.PositionDummy(testFootprint.Reach * .65f, 0f);
-            if (Button(At(rect, 169, 577, 76, 29), "过远", false, canPlace))
-                game.PositionDummy(testFootprint.Reach + (move == SwordMove.Thrust ? 0f : Mathf.Max(0f, testFootprint.Step)) + .75f, 0f);
-            if (Button(At(rect, 251, 577, 76, 29), move == SwordMove.Spin ? "后方" : "偏侧", false, canPlace))
-                PositionOutsideFootprint(move, testFootprint);
-
-            Fill(At(rect, 15, 619, TuningContent, 1), BorderColor);
-            if (Button(At(rect, 15, 631, 153, 29), "保存到本机"))
-            {
-                game.SaveSettings();
-                ShowFeedback("已保存剑招、枪械与移动参数。");
-            }
-
-            bool restoringMotor = page == TuningPage.Movement && movementPage != MovementPage.Attack;
-            if (Button(At(rect, 174, 631, 153, 29), restoringMotor ? "恢复移动" : "恢复本招"))
-            {
-                if (restoringMotor)
-                {
-                    ApplyMotionSettings(MovementSettings.Default);
-                    ShowFeedback("已恢复移动初始值。");
-                }
-                else
-                {
-                    game.RestoreDefaults();
-                    ShowFeedback($"已恢复{SwordMoves.Label(game.SelectedMove)}的初始值。");
-                }
-            }
-
-            string note = Time.unscaledTime < feedbackUntil ? feedbackMessage
-                : move == SwordMove.Spin ? "试招使用时间轴的起转耐力。"
-                : game.IsPosePreview ? "只预览姿势。单步推进 1/60 秒。"
-                : game.IsCasting || game.IsCharging ? "当前动作沿用起手参数，新数值从下次生效。"
-                : "试招从 0 开始。拖时间轴可单独看姿势。";
-            Text(At(rect, 15, 675, TuningContent, 18), note, small, Muted);
-        }
 
         private static Rect FullRow(Rect panel, float y) => At(panel, 15, y, TuningContent, 35);
 
@@ -994,7 +1054,7 @@ namespace BladeLab
             Rect track = At(row, 0, 20, row.width, 14);
             float nextValue = GUI.HorizontalSlider(track, value, min, max, sliderTrack, sliderThumb);
             if (Mathf.Approximately(nextValue, value))
-                return value;
+                return NudgeSlider(row, value, min, max, increment);
             if (nextValue == min || nextValue == max)
                 return nextValue;
 
@@ -1014,7 +1074,7 @@ namespace BladeLab
             Fill(new Rect(middle - halfSpan, line, halfSpan, 1f), GUI.enabled ? Amber : BorderColor);
             Fill(new Rect(middle, line, halfSpan, 1f), GUI.enabled ? Cyan : BorderColor);
             Fill(new Rect(middle - .5f, line - 4f, 1f, 7f), GUI.enabled ? TextColor : Muted);
-            if (Mathf.Approximately(next, thumb)) return value;
+            if (Mathf.Approximately(next, thumb)) return NudgeSlider(row, value, -limit, limit, increment);
 
             float metres = Mathf.Sign(next) * next * next * limit;
             return Mathf.Clamp(Mathf.Round(metres / increment) * increment, -limit, limit);
@@ -1022,6 +1082,12 @@ namespace BladeLab
 
         private bool Button(Rect bounds, string content, bool selected = false, bool enabled = true, GUIStyle contentStyle = null)
         {
+            bool padPress = enabled && RegisterPadWidget(bounds, WidgetKind.Button) && activatePadButton;
+            if (padPress)
+            {
+                activatePadButton = false;
+                GUI.changed = true;
+            }
             bool hover = enabled && bounds.Contains(Event.current.mousePosition);
             Fill(bounds, selected && enabled ? Cyan : BorderColor);
             Fill(new Rect(bounds.x + 1, bounds.y + 1, bounds.width - 2, bounds.height - 2),
@@ -1032,7 +1098,7 @@ namespace BladeLab
             GUI.enabled = wasEnabled && enabled;
             bool pressed = GUI.Button(bounds, GUIContent.none, GUIStyle.none);
             GUI.enabled = wasEnabled;
-            return pressed;
+            return pressed || padPress;
         }
 
         private void ShowFeedback(string message)
@@ -1118,6 +1184,7 @@ namespace BladeLab
         private void OnDisable()
         {
             ReleaseScrub();
+            EndPadTuning();
             if (game != null)
                 game.EndPosePreview();
         }
@@ -1125,7 +1192,10 @@ namespace BladeLab
         private void OnApplicationFocus(bool focused)
         {
             if (!focused)
+            {
                 ReleaseScrub();
+                EndPadTuning();
+            }
         }
 
         private void OnDestroy()

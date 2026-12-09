@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem.Controls;
 using UnityEngine.Rendering;
 
 namespace BladeLab
@@ -56,14 +57,34 @@ namespace BladeLab
         public GunAimSample LastGunShotAim { get; private set; }
         public GunAimSample CurrentGunAim => SelectedGun == GunKind.None || fighter == null ? default
             : HasLastGunShotAim && CurrentGunHandling.Time == LastGunShotAim.Time ? LastGunShotAim
-            : SampleGunAim(SelectedGun, SelectedGunSettings, CurrentGunHandling, fighter.position, ResolveGunAim(),
+            : SampleLiveGunAim();
+
+        private GunAimSample SampleLiveGunAim()
+        {
+            GunSettings tuning = SelectedGunSettings;
+            Vector3 target = ResolveGunAim();
+            GunAimSample aim = SampleGunAim(SelectedGun, tuning, CurrentGunHandling, fighter.position, target,
                 GunLocalVelocity(motorVelocity), GunLocalVelocity(gunActiveAcceleration), GaitPhase);
+            AirFlipPose flip = CurrentAirFlip;
+            if (!flip.Active) return aim;
+
+            // Carry the grip around with the body. The weapon remains aimed along its firing axis.
+            Quaternion barrel = Quaternion.LookRotation(aim.Axis, Mathf.Abs(aim.Axis.y) > .99f ? Vector3.right : Vector3.up);
+            Vector3 offset = barrel * fighterArt.GunGripToMuzzle(SelectedGun);
+            Vector3 wrist = fighter.InverseTransformPoint(aim.MuzzlePosition - offset);
+            Vector3 muzzle = fighter.TransformPoint(flip.Point(wrist)) + offset;
+            Vector3 toCursor = Ground(target - muzzle);
+            float error = toCursor.sqrMagnitude > AimDeadZone * AimDeadZone
+                ? Vector3.SignedAngle(toCursor, aim.GroundDirection, Vector3.up) : 0f;
+            return new GunAimSample(aim.Time, error, aim.Heat, new GunTrajectory(muzzle, aim.GroundDirection, tuning.Range, tuning.ArcHeight));
+        }
 
         public void SelectGun(GunKind gun)
         {
             if (gun < GunKind.None || gun > GunKind.MachineGun || gun == SelectedGun)
                 return;
 
+            ForgetSwordInput();
             CancelGunTrial();
             if (fighter != null)
                 EndPosePreview();
@@ -82,6 +103,13 @@ namespace BladeLab
                 fighterArt.ResetGunFootwork();
                 Pose(lastMoveAmount, 0f);
             }
+        }
+
+        internal bool TestGunShot()
+        {
+            EndPosePreview();
+            Paused = false;
+            return TryFireGun(MonstersEnabled ? ResolveGunAim() : Ground(dummy.position));
         }
 
         public bool TryFireGun(Vector3 worldAimPoint)
@@ -169,43 +197,32 @@ namespace BladeLab
             AddEvent($"{GunKinds.Label(SelectedGun)}换弹 · {Milliseconds(ReloadTotal)} ms");
         }
 
-        private void ReadGunPointers(bool onField, bool hasAim, Vector3 aim)
+        private void ReadGunPointers(ButtonControl fire, ButtonControl aimButton, bool allowed, bool hasAim, Vector3 aim)
         {
-            if (!Input.GetMouseButton(0))
+            if (!Held(fire))
                 gunPointerCapture = false;
-            if (Input.GetMouseButtonDown(0))
-                gunPointerCapture = onField && !Paused;
-            if (!Input.GetMouseButton(1))
+            if (Pressed(fire))
+                gunPointerCapture = allowed && !Paused;
+            if (!Held(aimButton))
                 gunAimCapture = false;
-            if (Input.GetMouseButtonDown(1))
-                gunAimCapture = onField;
-            gunAimHeld = gunAimCapture && Input.GetMouseButton(1);
-            if (!onField && Input.GetMouseButtonUp(1))
-                gunPointerCapture = gunTriggerHeld = false;
+            if (Pressed(aimButton))
+                gunAimCapture = allowed && !Paused;
+            gunAimHeld = gunAimCapture && Held(aimButton);
 
             if (hasAim)
             {
                 gunAimPoint = Ground(fighter.position) + aim;
                 gunHasAimPoint = true;
             }
-            if (!Input.GetKey(KeyCode.Q) && !(onField && gunPointerCapture && Input.GetMouseButton(0)))
+            if (Paused || !allowed || !gunPointerCapture || !Held(fire))
                 gunTriggerHeld = false;
         }
 
-        private void ReadGunInput(bool onField)
+        private void ReadGunInput(ButtonControl fire, bool allowed, bool reload)
         {
-            if (Paused)
-            {
-                gunTriggerHeld = false;
-                return;
-            }
-
-            if (Input.GetKeyDown(KeyCode.F))
-                TryReloadGun();
-            bool held = Input.GetKey(KeyCode.Q) || onField && gunPointerCapture && Input.GetMouseButton(0);
-            bool pressed = Input.GetKeyDown(KeyCode.Q) || onField && gunPointerCapture && Input.GetMouseButtonDown(0);
-            gunTriggerHeld = held;
-            if (pressed) TryFireGun(ResolveGunAim());
+            if (reload) TryReloadGun();
+            gunTriggerHeld = allowed && gunPointerCapture && Held(fire);
+            if (allowed && gunPointerCapture && Pressed(fire)) TryFireGun(ResolveGunAim());
             else TryFireHeldGun();
         }
 
@@ -289,7 +306,7 @@ namespace BladeLab
 
         private void UpdateGunPreview()
         {
-            bool visible = IsGunAiming && !IsReloading && !IsPosePreview && PlayerHealth > 0 && !IsStunned;
+            bool visible = IsGunAiming && !IsReloading && !IsPosePreview && PlayerHealth > 0 && !IsStunned && !IsRolling;
             if (!visible)
             {
                 if (gunPreview != null) gunPreview.enabled = false;

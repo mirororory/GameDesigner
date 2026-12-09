@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace BladeLab
 {
-    public enum FighterAction { Free, Charging, FullyCharged, Windup, Recovery, HitStun, Down, Spinning }
+    public enum FighterAction { Free, Charging, FullyCharged, Windup, Recovery, HitStun, Down, Spinning, Rolling }
     public enum PreviewGait { Standing, SideWalk, SideRun }
 
     public sealed partial class PracticeGame
@@ -53,7 +53,7 @@ namespace BladeLab
                 return;
             }
             // Commit the blade direction during its short contact beat; movement input remains independent.
-            if (PlayerHealth > 0 && !IsStunned && !IsSpinActive
+            if (PlayerHealth > 0 && !IsStunned && !IsSpinActive && !IsRolling
                 && (!IsCasting || Elapsed < StrikeStart || Elapsed >= StrikeEnd))
                 Face(aim);
         }
@@ -65,9 +65,11 @@ namespace BladeLab
             Advance(dt, movement, false, sprint);
         }
 
-        public bool RequestAttack(Vector3 direction)
+        public bool RequestAttack(Vector3 direction) => RequestAttack(direction, SelectedMove);
+
+        private bool RequestAttack(Vector3 direction, SwordMove move)
         {
-            if (TryCast(direction))
+            if (TryStartMove(direction, move))
             {
                 attackBuffer = 0f;
                 return true;
@@ -75,7 +77,7 @@ namespace BladeLab
             if (IsCasting && !IsPosePreview && PlayerHealth > 0)
             {
                 bufferedAim = direction;
-                bufferedMove = SelectedMove;
+                bufferedMove = move;
                 attackBuffer = BufferDuration;
             }
             return false;
@@ -114,6 +116,7 @@ namespace BladeLab
 
         private void ClearBufferedInput()
         {
+            ForgetSwordInput();
             CancelJumpHold();
             attackBuffer = jumpBuffer = 0f;
         }

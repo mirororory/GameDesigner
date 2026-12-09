@@ -2,6 +2,8 @@ using System;
 using System.Collections;
 using System.IO;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 
 namespace BladeLab
 {
@@ -259,6 +261,8 @@ namespace BladeLab
                     "Distant target and overhead HP bar remain inside the playable camera area");
                 VerifyEncounterIntegration(game);
                 SlimeVerification.Run(game, Check);
+                RollVerification.Run(game, Check);
+                ControlsVerification.Run(game, FindObjectOfType<FighterArt>().transform, Check);
                 MoveTuningVerification.Run(game, Check);
                 MotorVerification.Run(game, Check);
                 SpinVerification.Run(game, Check);
@@ -362,7 +366,44 @@ namespace BladeLab
             bool record = Array.IndexOf(Environment.GetCommandLineArgs(), "-motionFrames") >= 0;
             var hero = FindObjectOfType<FighterArt>().transform;
             var hud = FindObjectOfType<PracticeHud>();
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-tuningRefresh") >= 0)
+            {
+                var refresh = ReviewTuningRefresh(game, hud, hero);
+                while (refresh.MoveNext()) yield return refresh.Current;
+            }
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-controlGuide") >= 0)
+            {
+                game.SetMonstersEnabled(true);
+                game.SetControlsOpen(true);
+                yield return new WaitForEndOfFrame();
+                Capture("Controls.png");
+                game.SetControlsOpen(false);
+                game.SetMonstersEnabled(false);
+            }
             MoveTuningVerification.UseDefaults(game);
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-rollTimelinePanel") >= 0)
+            {
+                game.SetMonstersEnabled(true);
+                game.MotionSettings = MovementSettings.Default;
+                game.Simulate(.55f, Vector3.zero);
+                hud.OpenRollTuning();
+                game.BeginRollPreview(.20f);
+                yield return new WaitForEndOfFrame();
+                Check(game.IsRollPreview && game.MonstersEnabled, "The roll timeline is visible in the live slime range");
+                Capture("RollTimeline.png");
+                hud.SetTuningOpen(false);
+                game.SetMonstersEnabled(false);
+            }
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-rollFrames") >= 0)
+            {
+                var take = RecordGroundRolls(game, hero, hud);
+                while (take.MoveNext()) yield return take.Current;
+            }
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-airFlipFrames") >= 0)
+            {
+                var take = RecordAirFlip(game, hero, hud);
+                while (take.MoveNext()) yield return take.Current;
+            }
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-jumpPanel") >= 0)
             {
                 game.MotionSettings = MovementSettings.Default;
@@ -391,7 +432,7 @@ namespace BladeLab
                 yield return new WaitForEndOfFrame();
                 var fighterArt = hero.GetComponent<FighterArt>();
                 Vector3 previewCenter = game.PracticeCamera.WorldToViewportPoint(
-                    fighterArt.SwordPreviewFeet + hero.forward * .38f + Vector3.up * .95f);
+                    fighterArt.PreviewFeet + hero.forward * .38f + Vector3.up * .95f);
                 Check(Mathf.Abs(previewCenter.x - .5f) < .01f && Mathf.Abs(previewCenter.y - .5f) < .01f,
                     "Camera frames the visible thrust pose after forward travel on the timeline");
                 Capture("SwordTravel.png");
@@ -527,6 +568,96 @@ namespace BladeLab
             }
         }
 
+        private IEnumerator ReviewTuningRefresh(PracticeGame game, PracticeHud hud, Transform hero)
+        {
+            MoveTuningVerification.UseDefaults(game);
+            game.SetMonstersEnabled(true);
+            game.SelectMove(SwordMove.Horizontal);
+            hud.SetTuningOpen(false);
+            game.SetMouseSwordControls(false, false);
+            yield return new WaitForEndOfFrame();
+            Capture("CombatKeyboard.png");
+            game.SetMouseSwordControls(true, false);
+            yield return new WaitForEndOfFrame();
+            Capture("CombatMouse.png");
+            game.SetMouseSwordControls(false, false);
+            hud.OpenSwordTuning();
+            yield return new WaitForEndOfFrame();
+            Capture("SwordRefresh.png");
+            game.SelectGun(GunKind.Pistol);
+            hud.OpenGunParameters();
+            yield return new WaitForEndOfFrame();
+            Capture("GunParametersRefresh.png");
+            game.SelectGun(GunKind.MachineGun);
+            hud.OpenTravelTuning();
+            yield return new WaitForEndOfFrame();
+            Capture("GunRefresh.png");
+            hud.OpenGunTimeline();
+            var options = game.GunPreviewOptions;
+            options.Gait = GunPreviewGait.SideWalk;
+            options.Mode = GunPreviewMode.Burst;
+            options.Aim = true;
+            options.StartAmmo = 6;
+            game.ConfigureGunPreview(options);
+            game.BeginPosePreview(game.GunPreviewShotTimes[game.GunPreviewShotTimes.Count - 1]);
+            yield return new WaitForEndOfFrame();
+            Capture("GunTimelineRefresh.png");
+
+            hud.OpenMovementTuning();
+            var pad = InputSystem.AddDevice<Gamepad>();
+            try
+            {
+                game.Paused = false;
+                Vector3 origin = hero.position;
+                var sequence = new[]
+                {
+                    GamepadButton.RightStick, GamepadButton.DpadDown, GamepadButton.South,
+                    GamepadButton.DpadDown, GamepadButton.South, GamepadButton.DpadRight
+                };
+                foreach (var control in sequence)
+                {
+                    InputSystem.QueueStateEvent(pad, new GamepadState { leftStick = Vector2.right }.WithButton(control));
+                    yield return null;
+                    yield return new WaitForEndOfFrame();
+                    InputSystem.QueueStateEvent(pad, new GamepadState());
+                    yield return null;
+                    yield return new WaitForEndOfFrame();
+                }
+                Check(game.IsRollPreview && Mathf.Abs(game.PreviewTime - PracticeGame.StepSeconds) < .0001f
+                    && hero.position == origin && !game.IsAirborne && !game.IsRolling && game.SelectedGun == GunKind.MachineGun,
+                    "In the actual Windows HUD R3, D-pad and confirm reach the roll timeline, step a frame and gate gameplay while keeping the gun");
+                Capture("RollPadFocus.png");
+                InputSystem.QueueStateEvent(pad, new GamepadState(GamepadButton.DpadRight));
+                yield return new WaitForSecondsRealtime(.58f);
+                Check(game.IsRollPreview && game.PreviewTime >= 4f * PracticeGame.StepSeconds - .0001f,
+                    "Holding a gamepad direction repeats timeline steps without leaking weapon or movement input");
+                InputSystem.QueueStateEvent(pad, new GamepadState());
+                yield return null;
+                for (int i = 0; i < 2; i++)
+                {
+                    InputSystem.QueueStateEvent(pad, new GamepadState(GamepadButton.East));
+                    yield return null;
+                    yield return new WaitForEndOfFrame();
+                    InputSystem.QueueStateEvent(pad, new GamepadState());
+                    yield return null;
+                    yield return new WaitForEndOfFrame();
+                }
+                Check(!game.IsPosePreview && !game.IsRolling && game.SelectedGun == GunKind.MachineGun,
+                    "Gamepad Back leaves editing and preview without starting a live roll");
+                hud.SetTuningOpen(false);
+                yield return new WaitForEndOfFrame();
+                Capture("CombatGamepad.png");
+            }
+            finally
+            {
+                if (pad.added) InputSystem.RemoveDevice(pad);
+                hud.SetTuningOpen(false);
+                game.SelectMove(SwordMove.Horizontal);
+                game.SetMonstersEnabled(false);
+                game.Paused = true;
+            }
+        }
+
         private void CaptureHeroFrame(Camera camera, Transform hero, string name)
         {
             Vector3 center = camera.WorldToScreenPoint(hero.position + Vector3.up * .95f + hero.forward * .35f);
@@ -539,6 +670,117 @@ namespace BladeLab
             image.Apply();
             File.WriteAllBytes(Path.Combine(output, "Motion", name), image.EncodeToPNG());
             Destroy(image);
+        }
+
+        private IEnumerator RecordAirFlip(PracticeGame game, Transform hero, PracticeHud hud)
+        {
+            var scene = FindObjectOfType<PracticeScene>();
+            Camera camera = game.PracticeCamera;
+            Vector3 cameraPosition = camera.transform.position;
+            float size = camera.orthographicSize;
+            bool sectors = game.ShowSector;
+            game.SetMonstersEnabled(false);
+            game.SelectMove(SwordMove.Horizontal);
+            game.MotionSettings = MovementSettings.Default;
+            game.ResetTrial();
+            game.PositionDummy(10f, 0f);
+            game.ShowSector = false;
+            game.SendMessage("UpdateSector");
+            game.enabled = scene.enabled = hud.enabled = false;
+            Directory.CreateDirectory(Path.Combine(output, "AirFlip"));
+            try
+            {
+                Vector3 heading = new Vector3(.90f, 0f, .44f).normalized;
+                Vector3 focus = hero.position + heading * .85f + Vector3.up * .98f;
+                camera.transform.position = focus - camera.transform.forward * 13f;
+                camera.orthographicSize = 2.25f;
+                for (int frame = 0; frame < 81; frame++)
+                {
+                    Vector3 movement = frame < 43 ? heading * .57f : Vector3.zero;
+                    if (frame == 5) game.PressJump(movement);
+                    if (frame == 8) game.ReleaseJump(movement);
+                    if (frame == 28) game.PressJump(movement);
+                    if (frame == 31) game.ReleaseJump(movement);
+                    game.SimulateAimed(1f / 60f, movement, heading);
+                    if (frame == 28)
+                        Check(game.IsAirborne && !game.CanDoubleJump && game.VerticalVelocity > 0f,
+                            "The recorded keyboard sequence starts the second aerial launch");
+                    yield return new WaitForEndOfFrame();
+                    Capture($"AirFlip/{frame:D3}.png");
+                }
+            }
+            finally
+            {
+                game.enabled = scene.enabled = hud.enabled = true;
+                camera.transform.position = cameraPosition;
+                camera.orthographicSize = size;
+                game.ShowSector = sectors;
+                game.ResetTrial();
+            }
+        }
+
+        private IEnumerator RecordGroundRolls(PracticeGame game, Transform hero, PracticeHud hud)
+        {
+            var scene = FindObjectOfType<PracticeScene>();
+            Camera camera = game.PracticeCamera;
+            Vector3 cameraPosition = camera.transform.position;
+            float size = camera.orthographicSize;
+            bool sectors = game.ShowSector;
+            string settings = game.ExportSettingsJson();
+            Directory.CreateDirectory(Path.Combine(output, "Roll"));
+            game.enabled = scene.enabled = false;
+            game.MotionSettings = MovementSettings.Default;
+            try
+            {
+                game.SetMonstersEnabled(false);
+                game.SelectMove(SwordMove.Horizontal);
+                game.Paused = false;
+                game.ResetTrial();
+                game.PositionDummy(10f, 0f);
+                game.ShowSector = false;
+                game.SendMessage("UpdateSector");
+                hud.OpenRollTuning();
+                game.TryRoll(Vector3.left);
+                game.Simulate(.20f, Vector3.zero);
+                yield return new WaitForEndOfFrame();
+                Capture("RollPanel.png");
+                hud.SetTuningOpen(false);
+                hud.enabled = false;
+
+                using var log = new StreamWriter(Path.Combine(output, "Roll", "frames.csv"));
+                log.WriteLine("enemy,frame,rolling,protected,avoided,health");
+                for (int enemy = 0; enemy < 2; enemy++)
+                {
+                    int contact = RollVerification.FindContact(game, enemy);
+                    RollVerification.SetupEnemy(game, enemy);
+                    for (int i = 0; i < contact - 66; i++) game.Simulate(RollVerification.Step, Vector3.zero);
+                    Vector3 direction = -game.Encounter[enemy].AttackForward;
+                    Vector3 focus = hero.position + direction * 1.65f + Vector3.up * .54f;
+                    camera.transform.position = focus - camera.transform.forward * 13f;
+                    camera.orthographicSize = 2.6f;
+                    for (int frame = 0; frame < 62; frame++)
+                    {
+                        if (frame == 18) Check(game.TryRoll(direction), "The recorded defender rolls into the locked attack path");
+                        game.Simulate(1f / 60f, Vector3.zero);
+                        log.WriteLine($"{enemy},{frame},{(game.IsRolling ? 1 : 0)},{(game.RollInvulnerable ? 1 : 0)},{game.RollAvoidedHits},{game.PlayerHealth}");
+                        yield return new WaitForEndOfFrame();
+                        Capture($"Roll/{enemy}-{frame:D3}.png");
+                    }
+                    Check(game.PlayerHealth == 100 && game.RollAvoidedHits == 1,
+                        $"The recorded full-distance roll dodges a real {game.Encounter[enemy].Kind} attack on the moving path");
+                }
+            }
+            finally
+            {
+                game.enabled = scene.enabled = hud.enabled = true;
+                camera.transform.position = cameraPosition;
+                camera.orthographicSize = size;
+                game.ShowSector = sectors;
+                game.ImportSettingsJson(settings);
+                game.SetMonstersEnabled(false);
+                game.ResetTrial();
+                game.Paused = true;
+            }
         }
 
         private static void VerifyMobility(PracticeGame game)

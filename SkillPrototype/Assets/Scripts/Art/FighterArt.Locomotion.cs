@@ -132,9 +132,11 @@ namespace BladeLab
             }
             if (airborne)
             {
-                float launch = 1f - Ease(jumpProgress / 0.19f);
+                float posePhase = secondJumpPose
+                    ? Mathf.Lerp(flipTakeoffPhase, Mathf.Max(.19f, jumpProgress), Ease(airFlip.Progress / .26f)) : jumpProgress;
+                float launch = 1f - Ease(posePhase / 0.19f);
                 tuck = Ease(jumpHeight / 0.64f);
-                float reach = Ease((jumpProgress - 0.55f) / 0.36f);
+                float reach = Ease((posePhase - 0.55f) / 0.36f);
                 // The straight jump keeps both feet near the hips. Travel widens the split.
                 Vector3 lead = direction * moving * (0.22f + reach * 0.1f);
                 leftFoot = leftBase + lead + Vector3.up * (tuck * 0.23f);
@@ -145,6 +147,16 @@ namespace BladeLab
                 leanPitch = travel.y * moving * (9f + tuck * 17f) - launch * 7f;
                 leanRoll = -travel.x * moving * (10f + tuck * 16f);
                 offhand = OffhandRest + Vector3.up * (0.28f * tuck) - direction * (0.12f * moving);
+                if (secondJumpPose)
+                {
+                    float reachGround = Ease((jumpProgress - .77f) / .23f);
+                    leftFoot = Vector3.Lerp(leftFoot, leftBase - Vector3.right * .045f, reachGround);
+                    rightFoot = Vector3.Lerp(rightFoot, rightBase + Vector3.right * .045f, reachGround);
+                    leftToe *= 1f - reachGround;
+                    rightToe *= 1f - reachGround;
+                    hips = Vector3.Lerp(hips, Vector3.down * .135f, reachGround);
+                    leanPitch = Mathf.Lerp(leanPitch, -12f, reachGround);
+                }
             }
 
             var sword = new SwordPose(Rest.Yaw + stride * 12f + run * 40f + travel.x * moving * 9f,
@@ -318,7 +330,7 @@ namespace BladeLab
         internal Vector3 SampleWaveRelease(Vector3 worldShift = default)
         {
             float recoil = HurtPoseWeight(1f - hitRemaining);
-            return transform.TransformPoint(WaveReleaseTip + SwordWristRecoil(recoil)) + worldShift;
+            return transform.TransformPoint(airFlip.Point(WaveReleaseTip + SwordWristRecoil(recoil))) + worldShift;
         }
     }
 }

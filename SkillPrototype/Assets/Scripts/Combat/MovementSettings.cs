@@ -33,6 +33,7 @@ namespace BladeLab
         [Range(MinDoubleJumpWindow, MaxDoubleJumpWindow)] public float DoubleJumpWindow;
         [Range(MinJumpChargeSeconds, MaxJumpChargeSeconds)] public float JumpChargeSeconds;
         [Range(MinChargedJumpApex, MaxChargedJumpApex)] public float ChargedJumpApex;
+        public RollSettings Roll;
 
         public float RiseSeconds => Mathf.Sqrt(2f * JumpApex / RiseGravity);
         public float FallSeconds => Mathf.Sqrt(2f * JumpApex / FallGravity);
@@ -81,7 +82,8 @@ namespace BladeLab
             DoubleJumpApex = .75f,
             DoubleJumpWindow = .50f,
             JumpChargeSeconds = .80f,
-            ChargedJumpApex = 1.90f
+            ChargedJumpApex = 1.90f,
+            Roll = RollSettings.Default
         };
 
         public MovementSettings Clamped()
@@ -108,7 +110,8 @@ namespace BladeLab
                 DoubleJumpApex = NewJumpField(DoubleJumpApex, MinDoubleJumpApex, MaxDoubleJumpApex, defaults.DoubleJumpApex),
                 DoubleJumpWindow = NewJumpField(DoubleJumpWindow, MinDoubleJumpWindow, MaxDoubleJumpWindow, defaults.DoubleJumpWindow),
                 JumpChargeSeconds = NewJumpField(JumpChargeSeconds, MinJumpChargeSeconds, MaxJumpChargeSeconds, defaults.JumpChargeSeconds),
-                ChargedJumpApex = NewJumpField(ChargedJumpApex, MinChargedJumpApex, MaxChargedJumpApex, defaults.ChargedJumpApex)
+                ChargedJumpApex = NewJumpField(ChargedJumpApex, MinChargedJumpApex, MaxChargedJumpApex, defaults.ChargedJumpApex),
+                Roll = Roll.Clamped()
             };
         }
 
@@ -130,6 +133,35 @@ namespace BladeLab
         Rise,
         Fall,
         Landing,
-        Dash
+        Dash,
+        Roll
+    }
+
+    [Serializable]
+    public struct RollSettings
+    {
+        public float Distance, Duration, InvulnerableFrom, InvulnerableUntil, StaminaCost;
+        public bool HasInvulnerability => InvulnerableUntil > InvulnerableFrom;
+        public bool ProtectsAt(float seconds) => seconds >= InvulnerableFrom && seconds < InvulnerableUntil;
+        public static RollSettings Default => new RollSettings
+        {
+            Distance = 2.60f, Duration = .46f, InvulnerableFrom = .05f, InvulnerableUntil = .27f, StaminaCost = 16f
+        };
+
+        internal RollSettings Clamped()
+        {
+            if (Duration == 0f) return Default; // Older movement presets do not contain roll settings.
+            RollSettings preset = Default;
+            float duration = SlashSettings.ClampFinite(Duration, .24f, 1f, preset.Duration);
+            float end = SlashSettings.ClampFinite(InvulnerableUntil, 0f, duration, Mathf.Min(duration, preset.InvulnerableUntil));
+            return new RollSettings
+            {
+                Distance = SlashSettings.ClampFinite(Distance, .25f, 5f, preset.Distance),
+                Duration = duration,
+                InvulnerableFrom = SlashSettings.ClampFinite(InvulnerableFrom, 0f, end, Mathf.Min(end, preset.InvulnerableFrom)),
+                InvulnerableUntil = end,
+                StaminaCost = SlashSettings.ClampFinite(StaminaCost, 0f, 50f, preset.StaminaCost)
+            };
+        }
     }
 }
