@@ -69,6 +69,13 @@ namespace BladeLab.Editor
             var old = orbit; orbit = previousOrbit; previousOrbit = old;
             cameraAngle = -1; cameraPan = Vector3.zero; focusJoint = false;
         }
+        internal void FrameScene(bool useSelection)
+        {
+            focusJoint = useSelection && (ActiveAttachment != null || poseControl >= 0);
+            zoom = focusJoint ? .65f : 1f;
+            cameraPan = Vector3.zero;
+            cameraAngle = -1;
+        }
         private bool focusJoint;
         private RigAdjustment poseDragValue;
         private Plane poseDragPlane;
@@ -86,9 +93,9 @@ namespace BladeLab.Editor
         private Rect previousRect = new Rect(0f, 0f, 300f, 210f);
         private Quaternion orbit = PresetRotation(0);
         private Vector3 cameraPan;
-        internal Rect InputLocalClip;
+        internal Rect InputLocalClip, SceneToolsClip;
         private bool PointerInViewClip => InputLocalClip.width <= 0 || InputLocalClip.Contains(Event.current.mousePosition);
-        private bool PointerVisible => PointerInViewClip &&
+        private bool PointerVisible => PointerInViewClip && !SceneToolsClip.Contains(Event.current.mousePosition) &&
             (Event.current.type == EventType.ScrollWheel || !navigationPanel.Contains(Event.current.mousePosition));
         internal Vector3 CameraPanForCheck => cameraPan;
         private Rect localViewForInputCheck;
@@ -280,7 +287,7 @@ namespace BladeLab.Editor
                     DrawHandle(pos, Color.cyan, true, DropSocket switch { VisualSocket.RightHand => "挂到右手", VisualSocket.LeftHand => "挂到左手", VisualSocket.Head => "挂到头部", VisualSocket.Body => "挂到身体", _ => "放置道具" });
                 }
                 if (Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.F && !EditorGUIUtility.editingTextField)
-                { focusJoint = true; zoom = .65f; cameraPan = Vector3.zero; Event.current.Use(); }
+                { FrameScene(!Event.current.shift); Event.current.Use(); }
             }
             if (!trajectoryEditing && !collisionEditing)
             {
@@ -898,7 +905,9 @@ namespace BladeLab.Editor
                 }
             }
             Quaternion rotation = orbit;
-            Vector3 center = (focusJoint && poseControl >= 0 ? (ActiveAttachment != null ? TransformFor(ActiveAttachment)?.position : null) ?? fighter.ControlPosition(poseControl) : bounds.center) + cameraPan;
+            Vector3? selectionCenter = ActiveAttachment != null ? TransformFor(ActiveAttachment)?.position :
+                poseControl >= 0 ? fighter.ControlPosition(poseControl) : null;
+            Vector3 center = (focusJoint ? selectionCenter ?? bounds.center : bounds.center) + cameraPan;
             camera.transform.SetPositionAndRotation(center + rotation * Vector3.back * 35f, rotation);
             camera.transform.position += game.CameraShake;
             camera.aspect = view.width / view.height;

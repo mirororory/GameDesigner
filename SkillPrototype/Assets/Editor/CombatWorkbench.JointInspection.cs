@@ -29,8 +29,8 @@ namespace BladeLab.Editor
         private void StepTimelineFrame(int step)
         {
             StopPlayback();
-            seconds = TimelineSeek(JointInspectionActive
-                ? (ActionVisuals.Frame(seconds) + step) / 60f : seconds + step / 60f);
+            seconds = TimelineSeek((ActionVisuals.Frame(seconds) + step) / 60f);
+            RevealTimelineTime(seconds);
         }
 
         private void SetInspectionRange(int first, int end)
@@ -66,13 +66,15 @@ namespace BladeLab.Editor
 
         private void DrawJointInspectionRange()
         {
-            using (new EditorGUILayout.HorizontalScope())
+            using (new EditorGUILayout.HorizontalScope(WorkbenchChrome.Bar))
             {
                 int first = ActionVisuals.Frame(loopFrom);
                 int end = loopUntil > loopFrom ? ActionVisuals.Frame(loopUntil) : LastTimelineFrame;
+                GUILayout.Label(new GUIContent("循环帧", "首帧包含在循环内，终点是首次不播放的帧"), WorkbenchChrome.Hint, GUILayout.Width(48f));
                 EditorGUI.BeginChangeCheck();
-                int nextFirst = EditorGUILayout.DelayedIntField(new GUIContent("循环首帧", "包含此帧"), first, WorkbenchChrome.Number);
-                int nextEnd = EditorGUILayout.DelayedIntField(new GUIContent("循环终点", "首次不播放的帧"), end, WorkbenchChrome.Number);
+                int nextFirst = EditorGUILayout.DelayedIntField(first, WorkbenchChrome.Field, GUILayout.Width(58f));
+                GUILayout.Label("到", WorkbenchChrome.Hint, GUILayout.Width(14f));
+                int nextEnd = EditorGUILayout.DelayedIntField(end, WorkbenchChrome.Field, GUILayout.Width(58f));
                 if (EditorGUI.EndChangeCheck())
                 {
                     SetInspectionRange(nextFirst, nextEnd);

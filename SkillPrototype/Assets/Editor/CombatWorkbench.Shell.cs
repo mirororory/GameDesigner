@@ -29,7 +29,6 @@ namespace BladeLab.Editor
         private LevelEditorWindow levelPanel;
         private WorkbenchAssistantWindow assistantPanel;
         private Vector2 skillSetupScroll;
-        private bool graphHasKeyboard;
         private float graphPaneWidth, graphPaneWidthHint;
         [SerializeField] private List<NavigationPoint> back = new List<NavigationPoint>();
         [SerializeField] private List<NavigationPoint> forward = new List<NavigationPoint>();
@@ -60,7 +59,6 @@ namespace BladeLab.Editor
         private bool CompactShell => FloatShellContentWidth < 650f;
         internal bool IsLevelPanelVisible => page == LevelPage;
         internal WorkbenchGraph ActiveGraph => GraphEditor.Asset;
-        private bool GraphOwnsShortcuts => floatFocus == FloatTool.Graph && graphHasKeyboard;
 
         private void RememberTimelineSelection()
         {
@@ -205,7 +203,6 @@ namespace BladeLab.Editor
             OpenFloatingTool(PrimaryFloatingTool(next), keepOpen: false);
             floatOpenOnCompact = false;
             if (page == LevelPage) SceneView.RepaintAll();
-            graphHasKeyboard = false;
             if (Event.current != null) GUI.FocusControl(null);
             Repaint();
         }
@@ -347,6 +344,7 @@ namespace BladeLab.Editor
         {
             if (editControl != joint || selectedObjectId != null || selectedItems.Count > 0) RecordNavigation();
             pendingViewportObject = null;
+            sceneSelectionOnly = false;
             scaleObject = false;
             editControls = true;
             pickAttachmentPivot = false;

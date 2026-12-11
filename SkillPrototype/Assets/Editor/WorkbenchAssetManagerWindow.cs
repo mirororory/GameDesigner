@@ -28,10 +28,11 @@ namespace BladeLab.Editor
         private Vector2 browseScroll, navScroll, detailScroll;
         private int catalogVersion = -1;
         private bool dirty = true;
-        private string anchor, status;
+        private string anchor, status, previewClickItem;
         private CombatWorkbench host;
         private bool standaloneVerification, standalonePreview, redirectScheduled, narrowNavigation;
         private float panelWidth;
+        private Vector2 assetBrowserSize;
         private Rect verificationBrowser;
 
         [MenuItem("Blade Lab/资产管理器", false, 2)]
@@ -39,7 +40,6 @@ namespace BladeLab.Editor
 
         internal void Attach(CombatWorkbench owner) { host = owner; }
         private new void Repaint() { if (host) host.Repaint(); else base.Repaint(); }
-        internal bool AssetPreviewEnabled => host ? host.AssetPreviewEnabled : showPreview;
         private bool AssetPreviewVisible => host ? host.AssetPreviewVisible : showPreview;
         internal void SuspendPreview() => ReleasePreview();
 
@@ -85,6 +85,7 @@ namespace BladeLab.Editor
 
         private void OnDisable()
         {
+            CloseAssetFilters();
             WorkbenchExternalAssets.Changed -= Invalidate;
             WorkbenchAssetCatalog.Changed -= Invalidate;
             WorkbenchAssetOrganization.Changed -= Invalidate;
@@ -118,7 +119,9 @@ namespace BladeLab.Editor
 
         internal void DrawPanel(Vector2 size)
         {
+            if (Event.current.type == EventType.MouseDown) CloseAssetFilters();
             panelWidth = size.x;
+            assetBrowserSize = size;
             if (staged != null) { DrawImportReview(); return; }
             Rebuild();
             bool wide = size.x >= 785f;
@@ -172,7 +175,7 @@ namespace BladeLab.Editor
             {
                 using var tools = new EditorGUILayout.HorizontalScope(WorkbenchChrome.Bar);
                 if (GUILayout.Button("入库…", WorkbenchChrome.Primary)) BrowseImport();
-                if (GUILayout.Button("筛选", WorkbenchChrome.Button)) ShowCompactFilters();
+                DrawFilterButton();
                 if (!compact) DrawResultView();
                 GUILayout.FlexibleSpace();
                 if (GUILayout.Button("更多", WorkbenchChrome.Button)) ShowBrowserCommands();
@@ -180,16 +183,7 @@ namespace BladeLab.Editor
             }
             using (new EditorGUILayout.HorizontalScope(WorkbenchChrome.Bar))
             {
-                var options = new[] { "全部类型" }.Concat(types).ToArray();
-                int previous = Array.IndexOf(types, type) + 1;
-                EditorGUI.BeginChangeCheck();
-                int picked = WorkbenchChrome.Popup(previous, options, GUILayout.MinWidth(85), GUILayout.MaxWidth(138));
-                state = WorkbenchChrome.Popup(state, States, GUILayout.MinWidth(95));
-                sort = WorkbenchChrome.Popup(sort, Sorts, GUILayout.MinWidth(80));
-                if (EditorGUI.EndChangeCheck()) { type = picked <= 0 ? "" : types[picked - 1]; dirty = true; browseScroll = Vector2.zero; }
-                string label = string.IsNullOrEmpty(directory) ? "全部目录" : directory;
-                var folder = new GUIContent(label, "选择目录，包含子目录");
-                if (WorkbenchChrome.DropDown(WorkbenchChrome.DropDownRect(folder, GUILayout.MaxWidth(195)), folder)) ShowDirectories();
+                DrawFilterButton();
                 GUILayout.FlexibleSpace();
                 DrawResultView();
                 var organize = new GUIContent("整理", "收藏、归档、移动及回收站操作");
@@ -213,33 +207,15 @@ namespace BladeLab.Editor
             menu.ShowAsContext();
         }
 
-        private void ShowCompactFilters()
-        {
-            var menu = new GenericMenu();
-            menu.AddItem(new GUIContent("目录…"), false, ShowDirectories);
-            foreach (var item in new[] { "" }.Concat(types))
-                menu.AddItem(new GUIContent("类型/" + (item.Length == 0 ? "全部类型" : item)), item == type,
-                    () => { type = item; ApplyFilters(); });
-            for (int index = 0; index < States.Length; index++)
-            {
-                int option = index;
-                menu.AddItem(new GUIContent("状态/" + States[index]), index == state, () => { state = option; ApplyFilters(); });
-            }
-            for (int index = 0; index < Sorts.Length; index++)
-            {
-                int option = index;
-                menu.AddItem(new GUIContent("排序/" + Sorts[index]), index == sort, () => { sort = option; ApplyFilters(); });
-            }
-            menu.ShowAsContext();
-        }
-
         private void ApplyFilters() { browseScroll = Vector2.zero; Invalidate(); }
 
         private void DrawNavigation(Rect area)
         {
-            GUILayout.BeginArea(area, WorkbenchChrome.Panel);
-            using (var scroll = new EditorGUILayout.ScrollViewScope(navScroll))
+            using var clip = new GUI.GroupScope(area);
+            GUILayout.BeginArea(new Rect(Vector2.zero, area.size), WorkbenchChrome.Panel);
+            try
             {
+                using var scroll = new EditorGUILayout.ScrollViewScope(navScroll);
                 navScroll = scroll.scrollPosition;
                 foreach (string section in Sections) DrawNavEntry(section, scope == section && collectionId == null, () => Navigate(section));
                 EditorGUILayout.Space(8);
@@ -259,7 +235,7 @@ namespace BladeLab.Editor
                 }
                 if (GUILayout.Button("新建集合…", WorkbenchChrome.Secondary, GUILayout.ExpandWidth(true))) CreateCollection(false);
             }
-            GUILayout.EndArea();
+            finally { GUILayout.EndArea(); }
         }
 
         private static void DrawNavEntry(string title, bool selected, Action open, Action menu = null)
@@ -339,6 +315,7 @@ namespace BladeLab.Editor
 
         private void DrawResults(Rect area, bool drawGrid)
         {
+            if (Event.current.type == EventType.MouseDrag && Event.current.button == 0) previewClickItem = null;
             float pitch = drawGrid ? CardHeight : ListHeight;
             int columns = drawGrid ? Mathf.Max(1, (int)(area.width - 17) / 114) : 1;
             float width = Mathf.Max(56, (area.width - 17) / columns);
@@ -362,6 +339,7 @@ namespace BladeLab.Editor
             bool selected = selection.Contains(item.Id);
             if (input.type == EventType.Repaint)
             {
+                if (host) host.CaptureAssetPreviewRowForCheck(rect);
                 (drawGrid ? WorkbenchChrome.Card : WorkbenchChrome.Row).Draw(rect, GUIContent.none, rect.Contains(input.mousePosition), false, selected, false);
                 if (selected) EditorGUI.DrawRect(new Rect(rect.x + 1, rect.y + 5, 2, rect.height - 10), WorkbenchChrome.Accent);
                 Texture icon = Thumbnail(item, drawGrid);
@@ -375,8 +353,15 @@ namespace BladeLab.Editor
             if (!rect.Contains(input.mousePosition)) return;
             if (input.type == EventType.MouseDown && input.button == 0)
             {
-                Pick(item, input.control || input.command, input.shift);
+                previewClickItem = item.Id;
+                Pick(item, input.control || input.command, input.shift, openPreview: false);
                 GUI.FocusControl(null);
+                input.Use();
+            }
+            else if (input.type == EventType.MouseUp && input.button == 0 && previewClickItem == item.Id)
+            {
+                previewClickItem = null;
+                OpenSelectedPreview();
                 input.Use();
             }
             if (input.type == EventType.ContextClick)
@@ -397,7 +382,7 @@ namespace BladeLab.Editor
             input.Use();
         }
 
-        private void Pick(WorkbenchAssetItem item, bool toggle, bool range)
+        private void Pick(WorkbenchAssetItem item, bool toggle, bool range, bool openPreview = true)
         {
             if (!toggle) selection.Clear();
             int first = range ? Array.FindIndex(results, candidate => candidate.Id == anchor) : -1;
@@ -417,13 +402,20 @@ namespace BladeLab.Editor
                 referenceItem = null;
             }
             primary = next;
-            if (changed && primary != null && host && AssetPreviewEnabled) host.ShowAssetPreview();
+            if (openPreview) OpenSelectedPreview();
             if (primary == item.Id && !range)
             {
                 if (item.External) WorkbenchLocalAssetStore.instance.Remember(item.Id);
                 else if (item.Asset) CombatWorkbench.UpdateAssetHistory("recent", item.Asset, true);
             }
             Repaint();
+        }
+
+        private void OpenSelectedPreview()
+        {
+            if (primary == null) return;
+            if (host) host.ShowAssetPreview();
+            else showPreview = true;
         }
 
         private void HandleKeyboard()
@@ -473,6 +465,14 @@ namespace BladeLab.Editor
                 if (!string.IsNullOrEmpty(status))
                     GUILayout.Label(new GUIContent(status, status), WorkbenchChrome.Hint, GUILayout.MaxWidth(panelWidth * .54f));
             }
+        }
+
+        internal void FilterBrowserForPreviewCheck(string name)
+        {
+            Navigate(Project);
+            grid = false;
+            query = "name:" + name;
+            Rebuild();
         }
 
         internal static void VerifySurface()

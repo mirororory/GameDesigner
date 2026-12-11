@@ -25,7 +25,6 @@ namespace BladeLab.Editor
         {
             public List<FloatPlacement> Placements = new List<FloatPlacement>();
             public List<FloatTool> LayerOrder = new List<FloatTool>();
-            public bool SuppressAssetPreview;
         }
 
         private struct FloatFrame
@@ -258,6 +257,7 @@ namespace BladeLab.Editor
             if (!floatFrames.Exists(frame => frame.Tool == floatFocus && !frame.Collapsed) &&
                 floatFocus != FloatTool.Shell && floatFocus != FloatTool.Footer && floatFocus != FloatTool.Recovery)
                 floatFocus = ScenePanelVisible ? FloatTool.Scene : FloatTool.None;
+            if (!ScenePanelVisible) hoveredSceneTool = null;
             if (previewWasVisible && !AssetPreviewInFrame) SuspendAssetPreviewContent();
         }
 
@@ -281,6 +281,8 @@ namespace BladeLab.Editor
         }
 
         private float CompactToolHeight => Mathf.Min(252f, floatBounds.height * .46f);
+        private float CompactTimelineHeight => Mathf.Clamp(floatBounds.height * .56f, 125f, 315f);
+        private float DefaultTimelineHeight => Mathf.Clamp(floatBounds.height * .43f, 238f, 370f);
 
         private Rect DefaultSceneRect(bool compact, FloatTool primary, FloatTool single, float sidebar)
         {
@@ -289,7 +291,8 @@ namespace BladeLab.Editor
             if (compact)
             {
                 if (UsesDefaultPlacement(single, primary))
-                    rect.yMax -= (FloatState(single).Collapsed ? FloatHeader : Mathf.Max(125f, CompactToolHeight)) + FloatMargin;
+                    rect.yMax -= (FloatState(single).Collapsed ? FloatHeader :
+                        single == FloatTool.Timeline ? CompactTimelineHeight : Mathf.Max(125f, CompactToolHeight)) + FloatMargin;
                 return FitDefaultSceneSize(rect, compact);
             }
             if (UsesDefaultPlacement(FloatTool.Assets, primary)) rect.xMin += sidebar + FloatMargin;
@@ -305,7 +308,7 @@ namespace BladeLab.Editor
                 rect.xMax -= Mathf.Min(width + FloatMargin, rect.width - 270f);
             }
             if (UsesDefaultPlacement(FloatTool.Timeline, primary))
-                rect.yMax -= (FloatState(FloatTool.Timeline).Collapsed ? FloatHeader : 260f) + FloatMargin;
+                rect.yMax -= (FloatState(FloatTool.Timeline).Collapsed ? FloatHeader : DefaultTimelineHeight) + FloatMargin;
             return FitDefaultSceneSize(rect, compact);
         }
 
@@ -338,10 +341,8 @@ namespace BladeLab.Editor
                 return DefaultAssetPreviewRect(state, compact);
             if (state.Tool == FloatTool.Timeline)
             {
-                float width = compact ? area.width : Mathf.Max(396f, area.width - 2f * (sidebar + FloatMargin));
-                float timelineHeight = compact ? Mathf.Min(252f, area.height * .57f) : 260f;
-                if (compact && state.Tool == single && UsesDefaultPlacement(FloatTool.Scene, primary) && !FloatState(FloatTool.Scene).Collapsed)
-                    timelineHeight = Mathf.Max(125f, CompactToolHeight);
+                float width = compact ? area.width : Mathf.Min(area.width, Mathf.Clamp(area.width * .84f, 780f, 1360f));
+                float timelineHeight = compact ? CompactTimelineHeight : DefaultTimelineHeight;
                 var timeline = FitFloatingRect(new Rect(area.center.x - width * .5f, area.y, width, timelineHeight), area, state.Collapsed);
                 timeline.y = area.yMax - timeline.height;
                 return timeline;
@@ -357,6 +358,13 @@ namespace BladeLab.Editor
                 FloatTool.Issues => new Rect(area.xMax - 505f, area.yMax - 245f, 505f, 245f),
                 _ => new Rect(area.xMax - area.width * .43f, area.y, area.width * .43f, height)
             };
+            if (!compact && UsesDefaultPlacement(FloatTool.Timeline, primary) &&
+                !state.CenterOnOpen && (state.Tool == FloatTool.Assets || state.Tool == FloatTool.Parameters))
+            {
+                float bottom = area.yMax - (FloatState(FloatTool.Timeline).Collapsed ? FloatHeader : DefaultTimelineHeight) - FloatMargin;
+                rect.y = area.y;
+                rect.height = Mathf.Min(rect.height, bottom - rect.y);
+            }
             if (compact)
             {
                 if (state.Tool == FloatTool.Assets)
@@ -532,15 +540,23 @@ namespace BladeLab.Editor
             }
         }
 
+        private static bool floatInputSuppressed;
+
         private static void RouteFloatInput(Event input, bool route, Action draw)
         {
             // After a control consumes the event, GUILayout stops reading its cached groups.
             // Every following panel must stay in that same pass, including the covered panels.
             if (route || input.type == EventType.Used) { draw(); return; }
             var muted = new Event(input) { type = EventType.Ignore, mousePosition = new Vector2(-10000f, -10000f) };
+            bool wasSuppressed = floatInputSuppressed;
+            floatInputSuppressed = true;
             Event.current = muted;
             try { draw(); }
-            finally { Event.current = input; }
+            finally
+            {
+                Event.current = input;
+                floatInputSuppressed = wasSuppressed;
+            }
         }
 
         private void DrawFloatingWorkspace()
@@ -548,13 +564,15 @@ namespace BladeLab.Editor
             EnsureDraft();
             guiOrigin = GUIUtility.GUIToScreenPoint(Vector2.zero);
             var input = Event.current;
+            // IMGUI controls may consume the release while drawing the panel contents.
+            bool finishPointerPress = input.type == EventType.MouseUp || input.type == EventType.Ignore;
             if (input.type == EventType.Layout || floatBounds.width == 0) BuildFloatingFrame();
             var hover = HitFloatingTool(input.mousePosition);
             if (input.type == EventType.MouseDown)
             {
+                if (assetManager) assetManager.CloseAssetFilters();
                 floatPressed = true;
                 floatPressedTool = hover;
-                graphHasKeyboard = hover == FloatTool.Graph;
                 if (floatFocus != hover) GUI.FocusControl(null);
                 floatFocus = hover;
                 Repaint();
@@ -573,16 +591,14 @@ namespace BladeLab.Editor
                 RouteFloatInput(input, RoutesTo(frame.Tool), () => DrawFloatingPanel(frame));
             DrawFloatingBars(input, RoutesTo);
             RouteFloatInput(input, RoutesTo(FloatTool.Footer), () => DrawFloatingArea(FloatFooterRect, DrawFloatingFooter));
-            if (input.rawType == EventType.MouseUp || input.type == EventType.Ignore)
+            FinishAssetPreviewRowCaptureForCheck();
+            if (finishPointerPress)
             {
-                if (floatPressed && floatFocus == floatPressedTool && BringForward(floatPressedTool))
-                    SaveFloatLayout();
+                bool raised = floatPressed && floatFocus == floatPressedTool && BringForward(floatPressedTool);
+                if (CompleteAssetPreviewPress() || raised) SaveFloatLayout();
                 floatPressed = false;
                 Repaint();
             }
-            if (floatFocus != FloatTool.Assets && floatFocus != FloatTool.AssetPreview && floatFocus != FloatTool.Parameters && floatFocus != FloatTool.Level &&
-                floatFocus != FloatTool.Assistant && floatFocus != FloatTool.Petri && floatFocus != FloatTool.Trial)
-                Shortcuts();
         }
 
         private static void DrawFloatingArea(Rect rect, Action content)
@@ -596,6 +612,8 @@ namespace BladeLab.Editor
         {
             var rect = frame.Rect;
             var tool = frame.Tool;
+            if (tool == FloatTool.AssetPreview && Event.current.type == EventType.Repaint)
+                assetPreviewScreenBounds = WorkbenchChrome.ScreenBounds(rect);
             var header = FloatHeaderRect(rect);
             WorkbenchChrome.PaintFloatingSurface(rect, floatFocus == tool);
             WorkbenchChrome.Paint(new Rect(header.x + 6f, header.yMax - 1f, header.width - 12f, 1f), WorkbenchChrome.Divider);

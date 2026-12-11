@@ -19,6 +19,10 @@ namespace BladeLab.Editor
         private Texture2D previewImage;
         private string previewKey, temporaryPath, previewMessage, noteId, noteSource, noteLicense, noteApproval;
         private bool ownsAudio, referenceFoldout, detailMetadata;
+        private Vector2 previewScroll;
+        private Rect detailToggleForCheck, detailViewportForCheck, detailFirstRowForCheck;
+        private bool detailFirstRowVisibleForCheck;
+        internal bool DetailsExpandedForCheck => detailMetadata;
         private int previewTicket;
         private string referenceItem;
         private IReadOnlyList<WorkbenchAssetReference> incoming, outgoing;
@@ -128,24 +132,59 @@ namespace BladeLab.Editor
         internal void DrawAssetPreviewPanel(Vector2 size)
         {
             Rebuild();
+            if (staged != null)
+            {
+                GUILayout.Label("完成或取消入库审核后继续预览。", EditorStyles.wordWrappedMiniLabel);
+                return;
+            }
+            if (scope == Recycle || primary == null || !available.TryGetValue(primary, out var item))
+            {
+                GUILayout.Label("从资产管理选择一个素材。", EditorStyles.wordWrappedMiniLabel);
+                return;
+            }
+
             float oldLabelWidth = EditorGUIUtility.labelWidth;
             EditorGUIUtility.labelWidth = 67;
             try
             {
-                using (var scroll = new EditorGUILayout.ScrollViewScope(detailScroll))
+                DrawPreviewHeader(item);
+                bool showDetails = detailMetadata;
+                var toggle = EditorGUILayout.GetControlRect(false, WorkbenchChrome.ControlHeight);
+                if (standaloneVerification && Event.current.type == EventType.Repaint) detailToggleForCheck = toggle;
+                if (host) host.CaptureAssetPreviewRowForCheck(toggle, details: true);
+                var label = new GUIContent(showDetails ? "▾  资产详情" : "▸  资产详情", "显示或收起资产详情");
+                detailMetadata = GUI.Toggle(toggle, showDetails, label, WorkbenchChrome.Row);
+                if (detailMetadata != showDetails)
+                {
+                    detailScroll = Vector2.zero;
+                    Repaint();
+                }
+                if (!showDetails)
+                {
+                    using var scroll = new EditorGUILayout.ScrollViewScope(previewScroll, GUILayout.ExpandHeight(true));
+                    previewScroll = scroll.scrollPosition;
+                    DrawPreview(item, Mathf.Max(46f, size.y - 61f));
+                    return;
+                }
+
+                if (size.y >= 300f) DrawPreview(item, Mathf.Min(106f, (size.y - 100f) * .38f));
+                using (var scroll = new EditorGUILayout.ScrollViewScope(detailScroll, GUILayout.ExpandHeight(true)))
                 {
                     detailScroll = scroll.scrollPosition;
-                    if (staged != null)
-                        GUILayout.Label("完成或取消入库审核后继续预览。", EditorStyles.wordWrappedMiniLabel);
-                    else if (scope == Recycle || primary == null || !available.TryGetValue(primary, out var item))
-                        GUILayout.Label("从资产管理选择一个素材。", EditorStyles.wordWrappedMiniLabel);
-                    else DrawDetails(item, Mathf.Max(46f, size.y - 59f));
+                    DrawAssetMetadata(item);
+                }
+                if (standaloneVerification && Event.current.type == EventType.Repaint)
+                {
+                    detailViewportForCheck = GUILayoutUtility.GetLastRect();
+                    var viewport = WorkbenchChrome.ScreenBounds(detailViewportForCheck);
+                    detailFirstRowVisibleForCheck = viewport.yMin <= detailFirstRowForCheck.yMin + .25f &&
+                        viewport.yMax >= detailFirstRowForCheck.yMax - .25f;
                 }
             }
             finally { EditorGUIUtility.labelWidth = oldLabelWidth; }
         }
 
-        private void DrawDetails(WorkbenchAssetItem item, float previewHeight)
+        private void DrawPreviewHeader(WorkbenchAssetItem item)
         {
             using (new EditorGUILayout.HorizontalScope())
             {
@@ -167,12 +206,16 @@ namespace BladeLab.Editor
                     if (GUILayout.Button(open, WorkbenchChrome.Small)) CombatWorkbench.OpenAssetFromManager(item.Asset);
                 }
             }
-            DrawPreview(item, previewHeight);
-            detailMetadata = EditorGUILayout.Foldout(detailMetadata, "资产详情", true, WorkbenchChrome.Foldout);
-            if (!detailMetadata) return;
+        }
 
+        private void DrawAssetMetadata(WorkbenchAssetItem item)
+        {
             GUILayout.Label(item.Type + " · " + Source(item), EditorStyles.miniLabel);
+            if (standaloneVerification && Event.current.type == EventType.Repaint)
+                detailFirstRowForCheck = WorkbenchChrome.ScreenBounds(GUILayoutUtility.GetLastRect());
             GUILayout.Label(item.Path, EditorStyles.wordWrappedMiniLabel);
+            if (standaloneVerification && Event.current.type == EventType.Repaint)
+                detailFirstRowForCheck.yMax = WorkbenchChrome.ScreenBounds(GUILayoutUtility.GetLastRect()).yMax;
             if (item.External)
             {
                 GUILayout.Label($"{EditorUtility.FormatBytes(item.Size)} · {State(item)}", EditorStyles.miniLabel);
@@ -206,6 +249,61 @@ namespace BladeLab.Editor
             DrawNotes(item);
         }
 
+        public static void VerifyAssetDetailsPanel()
+        {
+            var window = CreateInstance<WorkbenchAssetManagerWindow>();
+            try
+            {
+                window.standaloneVerification = window.standalonePreview = true;
+                window.ShowUtility();
+                window.position = new Rect(35f, 35f, 285f, 160f);
+                window.Navigate(Project);
+                window.query = "name:BehaviorTree";
+                window.Rebuild();
+                var item = window.results.FirstOrDefault(candidate => candidate.Asset is WorkbenchGraph);
+                if (item == null) throw new InvalidOperationException("The asset details check needs the BehaviorTree fixture.");
+                window.Pick(item, false, false);
+                Paint();
+                ClickDetails();
+                if (!window.detailMetadata || !window.detailFirstRowVisibleForCheck || window.detailViewportForCheck.height < 50f)
+                    throw new InvalidOperationException("Opening details must show the asset type and path inside the short asset preview.");
+
+                Rect detailsToggle = window.detailToggleForCheck;
+                window.SendEvent(new Event { type = EventType.ScrollWheel, mousePosition = window.detailViewportForCheck.center,
+                    delta = new Vector2(0f, 4f) });
+                Paint();
+                if (window.detailScroll.y <= 0f || window.detailToggleForCheck != detailsToggle)
+                    throw new InvalidOperationException("The metadata pane must scroll while its disclosure row stays visible.");
+                ClickDetails();
+                if (window.detailMetadata || window.previewAsset != item.Asset)
+                    throw new InvalidOperationException("Collapsing metadata must restore the selected graph preview.");
+
+                window.position = new Rect(35f, 35f, 355f, 370f);
+                Paint();
+                ClickDetails();
+                if (!window.detailFirstRowVisibleForCheck || window.detailViewportForCheck.y <= window.detailToggleForCheck.yMax + 50f)
+                    throw new InvalidOperationException("A taller panel must show the graph preview and the first metadata row together.");
+                Debug.Log("WORKBENCH ASSET DETAILS VERIFIED · actual clicks, visible metadata in a short pane, independent scrolling and combined preview in a taller pane");
+            }
+            finally { if (window) window.Close(); }
+
+            void Paint()
+            {
+                window.SendEvent(new Event { type = EventType.Layout });
+                window.SendEvent(new Event { type = EventType.Repaint });
+            }
+
+            void ClickDetails()
+            {
+                var toggle = window.detailToggleForCheck;
+                var pointer = new Vector2(toggle.xMax - 12f, toggle.center.y);
+                window.SendEvent(new Event { type = EventType.MouseDown, mousePosition = pointer, button = 0 });
+                window.SendEvent(new Event { type = EventType.MouseUp, mousePosition = pointer, button = 0 });
+                Paint();
+                Paint();
+            }
+        }
+
         private void EnsurePreview(WorkbenchAssetItem item)
         {
             string key = PreviewKey(item);
@@ -213,6 +311,7 @@ namespace BladeLab.Editor
             {
                 ReleasePreview();
                 previewKey = key;
+                previewScroll = Vector2.zero;
                 if (item.External)
                 {
                     int ticket = previewTicket;
@@ -276,7 +375,7 @@ namespace BladeLab.Editor
             if (!string.IsNullOrEmpty(previewMessage)) GUILayout.Label(previewMessage, EditorStyles.wordWrappedMiniLabel);
         }
 
-        private static void DrawGraphPreview(WorkbenchGraph graph, Rect area)
+        internal static void DrawGraphPreview(WorkbenchGraph graph, Rect area)
         {
             if (Event.current.type != EventType.Repaint) return;
             WorkbenchChrome.Paint(area, WorkbenchChrome.Recess);

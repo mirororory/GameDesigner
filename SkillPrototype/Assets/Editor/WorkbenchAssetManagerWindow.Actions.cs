@@ -32,10 +32,8 @@ namespace BladeLab.Editor
             menu.ShowAsContext();
         }
 
-        private void ShowDirectories()
+        private string[] FilterDirectories()
         {
-            var menu = new GenericMenu();
-            menu.AddItem(new GUIContent("全部目录"), string.IsNullOrEmpty(directory), () => SetDirectory(""));
             var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var item in available.Values)
             {
@@ -47,12 +45,8 @@ namespace BladeLab.Editor
                     paths.Add(path);
                 }
             }
-            foreach (string path in paths.OrderBy(value => value, StringComparer.OrdinalIgnoreCase))
-                menu.AddItem(new GUIContent(path + "/（此目录及子目录）"), path == directory, () => SetDirectory(path));
-            menu.ShowAsContext();
+            return paths.OrderBy(value => value, StringComparer.OrdinalIgnoreCase).ToArray();
         }
-
-        private void SetDirectory(string path) { directory = path; browseScroll = Vector2.zero; Invalidate(); }
 
         private void CreateCollection(bool smart)
         {

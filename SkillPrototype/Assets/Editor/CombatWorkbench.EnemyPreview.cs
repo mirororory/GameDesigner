@@ -22,10 +22,17 @@ namespace BladeLab.Editor
         private readonly Vector3[] path = new Vector3[33];
         private readonly Vector3[] landing = new Vector3[41];
 
-        internal void Draw(Rect rect, CombatPresentation presentation)
+        internal void FrameScene()
+        {
+            yaw = -12f;
+            pitch = 17f;
+            distance = 4.2f;
+        }
+
+        internal void Draw(Rect rect, CombatPresentation presentation, Rect toolRail = default)
         {
             if (rect.width < 8 || rect.height < 8 || !presentation) return;
-            CameraInput(rect);
+            CameraInput(rect, toolRail);
             if (Event.current.type != EventType.Repaint || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return;
             SlimeKind selected = WorkbenchPresentation.SelectedEnemyKind;
             EnemyArchetype model = FindModel(selected);
@@ -90,11 +97,12 @@ namespace BladeLab.Editor
             return new Vector3(rect.x + uv.x * rect.width, rect.yMax - uv.y * rect.height);
         }
 
-        private void CameraInput(Rect rect)
+        private void CameraInput(Rect rect, Rect toolRail)
         {
             var e = Event.current;
             int id = GUIUtility.GetControlID("BladeLab.EnemyCamera".GetHashCode(), FocusType.Passive);
-            if (e.type == EventType.MouseDown && rect.Contains(e.mousePosition) && (e.button == 1 || e.button == 2))
+            bool inside = rect.Contains(e.mousePosition) && !toolRail.Contains(e.mousePosition);
+            if (e.type == EventType.MouseDown && inside && (e.button == 1 || e.button == 2))
             {
                 GUIUtility.hotControl = id;
                 e.Use();
@@ -110,7 +118,7 @@ namespace BladeLab.Editor
                 GUIUtility.hotControl = 0;
                 e.Use();
             }
-            else if (e.type == EventType.ScrollWheel && rect.Contains(e.mousePosition))
+            else if (e.type == EventType.ScrollWheel && inside)
             {
                 distance = Mathf.Clamp(distance * Mathf.Exp(.07f * e.delta.y), 2.1f, 9f);
                 e.Use();

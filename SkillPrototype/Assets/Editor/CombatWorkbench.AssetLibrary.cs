@@ -150,21 +150,17 @@ namespace BladeLab.Editor
                 foreach (var asset in libraryItems)
                 {
                     Rect row = GUILayoutUtility.GetRect(40, 23, GUILayout.ExpandWidth(true));
+                    CaptureAssetPreviewRowForCheck(row);
                     HandleDrop(row, null, seconds, false);
-                    if (row.Contains(Event.current.mousePosition) && Event.current.type == EventType.MouseDown &&
-                        Event.current.button == 0 && Event.current.clickCount == 2)
-                    {
-                        Event.current.Use();
-                        OpenReference(asset);
-                    }
                     if (row.Contains(Event.current.mousePosition) && Event.current.type == EventType.MouseDrag && Event.current.button == 0)
                     {
                         DragAndDrop.PrepareStartDrag(); DragAndDrop.objectReferences = new[] { asset }; DragAndDrop.StartDrag(asset.name); Event.current.Use();
                     }
-                    if (GUI.Toggle(row, asset == librarySelection, new GUIContent(asset.name, AssetPreview.GetMiniThumbnail(asset), AssetDatabase.GetAssetPath(asset)), WorkbenchChrome.Row) && librarySelection != asset)
+                    bool selected = asset == librarySelection;
+                    if (GUI.Toggle(row, selected, new GUIContent(asset.name, AssetPreview.GetMiniThumbnail(asset), AssetDatabase.GetAssetPath(asset)), WorkbenchChrome.Row) != selected)
                     {
                         SelectAsset(asset);
-                        if (AssetPreviewEnabled) ShowAssetPreview();
+                        ShowAssetPreview();
                     }
                     if (row.Contains(Event.current.mousePosition) && Event.current.type == EventType.ContextClick)
                     { SelectAsset(asset); AssetMenu(asset); Event.current.Use(); }
@@ -199,11 +195,23 @@ namespace BladeLab.Editor
             if (librarySelection && !(librarySelection is GameObject effectPrefab && IsEffectPrefab(effectPrefab)))
             {
                 GUILayout.Label(librarySelection.name, EditorStyles.boldLabel);
-                if (!assetPreview) assetPreview = UnityEditor.Editor.CreateEditor(librarySelection);
-                if (!DrawRegisteredAssetPreview(librarySelection) && assetPreview && assetPreview.HasPreviewGUI())
-                    assetPreview.OnInteractivePreviewGUI(GUILayoutUtility.GetRect(60, 96, GUILayout.ExpandWidth(true)), WorkbenchChrome.Panel);
+                if (!DrawRegisteredAssetPreview(librarySelection))
+                {
+                    if (librarySelection is WorkbenchGraph graph)
+                        WorkbenchAssetManagerWindow.DrawGraphPreview(graph, GUILayoutUtility.GetRect(60,
+                            Mathf.Max(50f, floatingBodySize.y - 60f), GUILayout.ExpandWidth(true)));
+                    else
+                    {
+                        if (!assetPreview) assetPreview = UnityEditor.Editor.CreateEditor(librarySelection);
+                        if (assetPreview && assetPreview.HasPreviewGUI())
+                            assetPreview.OnInteractivePreviewGUI(GUILayoutUtility.GetRect(60, 96, GUILayout.ExpandWidth(true)), WorkbenchChrome.Panel);
+                    }
+                }
                 using (new EditorGUILayout.HorizontalScope())
                 {
+                    if ((librarySelection is WorkbenchGraph or SkillDefinition or SlashDefinition or LevelLayout or EnemyArchetype or WeaponActionSet or CombatPresentation) &&
+                        GUILayout.Button("打开编辑", WorkbenchChrome.Secondary))
+                        OpenReference(librarySelection);
                     if (GUILayout.Button("添加到…", WorkbenchChrome.Standard)) AssetMenu(librarySelection);
                     if (GUILayout.Button("收藏", WorkbenchChrome.Standard, GUILayout.Width(44))) RememberAsset("favorites", librarySelection, !AssetList("favorites").Contains(AssetToken(librarySelection)));
                 }

@@ -107,8 +107,10 @@ namespace BladeLab.Editor
             if (windows.Length == 0 && (!collisionExpanded || !PlayerCollisionPreview.Enabled)) return;
             Rect line = GUILayoutUtility.GetRect(80f, 20f, GUILayout.ExpandWidth(true));
             var track = new Rect(line.x + left, line.y, Mathf.Max(1f, line.width - left - 8f), line.height);
-            GUI.Label(new Rect(line.x + 4f, line.y, left - 8f, line.height), "玩家受击关闭", EditorStyles.miniLabel);
-            EditorGUI.DrawRect(track, new Color(.13f, .15f, .17f));
+            WorkbenchChrome.Paint(line, WorkbenchChrome.BarColor);
+            GUI.Label(new Rect(line.x + 7f, line.y, left - 12f, line.height),
+                new GUIContent("免受击窗口", "区间内关闭指定的玩家受击部位"), EditorStyles.miniBoldLabel);
+            WorkbenchChrome.Paint(track, WorkbenchChrome.Recess);
             var evt = Event.current;
             if (!baseline && track.Contains(evt.mousePosition) &&
                 (evt.type == EventType.DragUpdated || evt.type == EventType.DragPerform) &&
@@ -130,10 +132,10 @@ namespace BladeLab.Editor
                     float x = (window.Start - viewStart) / length * track.width;
                     float width = Mathf.Max(5f, (window.End - window.Start) / length * track.width);
                     var rect = new Rect(x, 2f, width, 16f);
-                    EditorGUI.DrawRect(rect, !window.Enabled ? Color.gray : window.Id == selectedHurtWindow
-                        ? new Color(.40f, .68f, .48f) : new Color(.24f, .41f, .30f));
-                    var label = new GUIContent($"{ActionVisuals.Frame(window.Start)}f", $"关闭受击 [{ActionVisuals.Frame(window.Start)}, {ActionVisuals.Frame(window.End)})f");
-                    if (!GUI.Button(rect, label, EditorStyles.miniLabel)) continue;
+                    int start = ActionVisuals.Frame(window.Start), end = ActionVisuals.Frame(window.End);
+                    DrawTimelineRange(rect, TrackColors[3], window.Enabled, window.Id == selectedHurtWindow,
+                        width >= 56f ? $"{start}–{end} 帧" : "", $"关闭受击 [{start}, {end}) 帧", false, false);
+                    if (!GUI.Button(rect, GUIContent.none, GUIStyle.none)) continue;
                     selectedHurtWindow = window.Id;
                     collisionExpanded = collisionHurt = jointInspection = true;
                     StopPlayback();

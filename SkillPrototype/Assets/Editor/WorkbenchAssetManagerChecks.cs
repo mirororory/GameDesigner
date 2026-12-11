@@ -18,6 +18,7 @@ namespace BladeLab.Editor
         }
 
         public static void RunBrowserPreview() => WorkbenchAssetManagerWindow.VerifySurface();
+        public static void RunFilterPopup() => WorkbenchAssetManagerWindow.VerifyFilterPopup();
 
         public static void RunRegression()
         {

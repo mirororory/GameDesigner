@@ -9,9 +9,11 @@ namespace BladeLab.Editor
     {
         [SerializeField] private string gameplaySelection;
         private bool gameplayFold;
-        private int gameplayHandle;
-        private float gameplayFixedEnd;
-        private float gameplayGrab;
+        private int gameplayHandle, gameplayUndo = -1;
+        private float gameplayStart, gameplayDuration, gameplayGrab, gameplayOffset;
+        private ActionGameplayEvent gameplayDrag;
+        private UnityEngine.Object gameplayOwner;
+        private Rect gameplayTrackForCheck;
         private SkillDefinition GameplaySkill
         {
             get
@@ -51,13 +53,18 @@ namespace BladeLab.Editor
             var items = GameplayItems;
             if (items.Length == 0) return;
             int index = Mathf.Max(0, Array.FindIndex(items, i => i != null && i.Id == gameplaySelection));
+            EditorGUI.BeginChangeCheck();
             index = WorkbenchChrome.Popup(index, items.Select(i => i?.EventId ?? "缺失事件").ToArray());
+            bool picked = EditorGUI.EndChangeCheck();
             var item = items[index];
             if (item == null) return;
-            if (gameplaySelection != item.Id)
+            if (picked && gameplaySelection != item.Id)
             {
                 RecordNavigation();
                 gameplaySelection = item.Id;
+                targetedTimelineRow = null;
+                selectedItems.Clear();
+                hasSelected = false;
             }
             EditorGUILayout.LabelField(EventOwner(item)==draft ? "来源：动作时间轴" : "来源：技能规则",EditorStyles.miniLabel);
             EditorGUILayout.SelectableLabel(item.Id, EditorStyles.miniLabel, GUILayout.Height(16));
@@ -137,67 +144,139 @@ namespace BladeLab.Editor
         {
             if (!Sword || baseline) return;
             Rect line = GUILayoutUtility.GetRect(80,20,GUILayout.ExpandWidth(true));
-            if (GUI.Button(new Rect(line.x,line.y,left-3,line.height),"玩法事件  ＋",WorkbenchChrome.Small))
+            WorkbenchChrome.Paint(line, WorkbenchChrome.BarColor);
+            GUI.Label(new Rect(line.x + 7f, line.y, left - 36f, line.height), "玩法事件", EditorStyles.miniBoldLabel);
+            if (GUI.Button(new Rect(line.x + left - 26f, line.y, 22f, line.height),
+                new GUIContent("＋", "在当前帧添加玩法事件"), WorkbenchChrome.Small))
             { gameplayFold = true; AddGameplayItem(false); }
             var track = new Rect(line.x+left,line.y,Mathf.Max(1,line.width-left-8),line.height);
-            EditorGUI.DrawRect(track,new Color(.13f,.15f,.17f));
-            var ev = Event.current;
+            if (Event.current.type == EventType.Repaint) gameplayTrackForCheck = track;
+            WorkbenchChrome.Paint(track, WorkbenchChrome.Recess);
+            Event input = Event.current;
+            bool inside = track.Contains(input.mousePosition);
+            int control = GUIUtility.GetControlID(FocusType.Passive, track);
+            float pixelsPerSecond = track.width / length;
+            var items = GameplayItems;
             GUI.BeginGroup(track);
-            float unit = track.width/length;
-            foreach (var item in GameplayItems)
+            try
             {
-                if (item == null) continue;
-                int control = GUIUtility.GetControlID(FocusType.Passive);
-                float start=MarkerStart(item);
-                float x = (start-viewStart)*unit;
-                Rect marker = new Rect(x,2,Mathf.Max(9,item.Duration*unit),16);
-                if (ev.type == EventType.Repaint)
+                foreach (var item in items)
                 {
-                    EditorGUI.DrawRect(marker,!item.Enabled ? Color.gray : item.Id==gameplaySelection ? new Color(.72f,.51f,.2f) : new Color(.25f,.43f,.54f));
-                    GUI.Label(new Rect(x+2,0,Mathf.Max(marker.width,56),18),item.EventId,EditorStyles.miniLabel);
-                }
-                if (ev.type==EventType.MouseDown && ev.button==0 && marker.Contains(ev.mousePosition))
-                {
-                    RecordNavigation();
-                    selectedObjectId = null;
-                    hasSelected = false;
-                    selectedItems.Clear();
-                    if (ev.clickCount == 2)
+                    if (item == null) continue;
+                    bool range = item.Duration > 0f;
+                    float start = (MarkerStart(item) - viewStart) * pixelsPerSecond;
+                    float min = range ? start : start - 4.5f;
+                    float max = min + Mathf.Max(9f, item.Duration * pixelsPerSecond);
+                    if (max <= 0f || min >= track.width) continue;
+                    var marker = Rect.MinMaxRect(Mathf.Max(0f, min), 2f, Mathf.Min(track.width, max), 18f);
+                    bool startVisible = min >= 0f, endVisible = max <= track.width;
+                    if (range)
                     {
-                        gameplaySelection = item.Id;
-                        gameplayFold = true;
-                        seconds = start;
-                        OpenTimelineSelection();
-                        ev.Use();
-                        GUI.EndGroup();
-                        GUIUtility.ExitGUI();
-                        return;
+                        DrawTimelineRange(marker, TrackColors[0], item.Enabled, item.Id == gameplaySelection, item.EventId, item.EventId,
+                            startVisible, endVisible);
+                        AddTrackRangeCursors(marker, startVisible, endVisible);
                     }
-                    GUIUtility.hotControl=control; gameplaySelection=item.Id; gameplayFold=true;
-                    gameplayHandle = item.Duration>0 && ev.mousePosition.x>marker.xMax-4 ? 1 :
-                        item.Duration>0 && ev.mousePosition.x<marker.x+4 ? -1 : 0;
-                    gameplayFixedEnd=start+item.Duration;
-                    gameplayGrab = ev.mousePosition.x/unit+viewStart-(gameplayHandle==1 ? gameplayFixedEnd : start);
-                    Undo.RegisterCompleteObjectUndo(EventOwner(item),"拖动玩法事件"); StopPlayback(); seconds=start; ev.Use();
-                }
-                if (GUIUtility.hotControl!=control) continue;
-                if (ev.type==EventType.MouseDrag)
-                {
-                    float t=Mathf.Max(0,ev.mousePosition.x/unit+viewStart-gameplayGrab);
-                    if (!ev.shift) t=Mathf.Round(t*60)/60f;
-                    if(gameplayHandle==1) item.Duration=Mathf.Max(1f/60,t-start);
                     else
                     {
-                        if(gameplayHandle<0) t=Mathf.Min(t,gameplayFixedEnd-1f/60);
-                        item.Time=Mathf.Max(0,t-(item.FollowWindup?draft.Data.Get((SwordMove)action).Windup:0));
-                        if(gameplayHandle<0) item.Duration=gameplayFixedEnd-MarkerStart(item);
+                        DrawTimelinePoint(marker, TrackColors[0], item.Enabled, item.Id == gameplaySelection, item.EventId, false);
+                        EditorGUIUtility.AddCursorRect(marker, MouseCursor.MoveArrow);
                     }
-                    seconds=MarkerStart(item)+(gameplayHandle==1?item.Duration:0);
-                    ev.Use(); Repaint();
+                    if (!inside || input.type != EventType.MouseDown || input.button != 0 || !marker.Contains(input.mousePosition))
+                        continue;
+
+                    RecordNavigation();
+                    SelectGameplayWindow(item);
+                    StopPlayback();
+                    if (input.clickCount == 2)
+                    {
+                        OpenTimelineSelection();
+                        input.Use();
+                        GUIUtility.ExitGUI();
+                    }
+                    gameplayDrag = item;
+                    gameplayOwner = EventOwner(item);
+                    gameplayHandle = range ? TrackRangeSide(marker, input.mousePosition.x, startVisible, endVisible) : 0;
+                    gameplayStart = MarkerStart(item);
+                    gameplayDuration = item.Duration;
+                    gameplayOffset = item.FollowWindup ? draft.Data.Get((SwordMove)action).Windup : 0f;
+                    gameplayGrab = input.mousePosition.x;
+                    gameplayUndo = -1;
+                    if (gameplayHandle > 0) seconds = gameplayStart + gameplayDuration;
+                    GUIUtility.hotControl = control;
+                    input.Use();
                 }
-                if(ev.type==EventType.MouseUp){ GUIUtility.hotControl=0; ev.Use(); }
+
+                bool release = input.type == EventType.MouseUp || input.type == EventType.Ignore && !floatInputSuppressed;
+                if (gameplayDrag != null && (GUIUtility.hotControl == control || release && GUIUtility.hotControl == 0))
+                {
+                    if (input.type == EventType.MouseDrag)
+                    {
+                        DragGameplayWindow(input, items, pixelsPerSecond);
+                        input.Use();
+                        Repaint();
+                    }
+                    bool cancel = input.type == EventType.KeyDown && input.keyCode == KeyCode.Escape;
+                    if (cancel || release)
+                    {
+                        if (gameplayUndo >= 0)
+                        {
+                            if (cancel) Undo.RevertAllDownToGroup(gameplayUndo);
+                            else Undo.CollapseUndoOperations(gameplayUndo);
+                        }
+                        if (cancel)
+                        {
+                            seconds = gameplayStart;
+                            SetTrackSnapStatus(null);
+                        }
+                        gameplayDrag = null;
+                        gameplayOwner = null;
+                        gameplayUndo = -1;
+                        GUIUtility.hotControl = 0;
+                        input.Use();
+                    }
+                }
             }
-            GUI.EndGroup();
+            finally { GUI.EndGroup(); }
+        }
+
+        private void DragGameplayWindow(Event input, ActionGameplayEvent[] items, float pixelsPerSecond)
+        {
+            float end = gameplayStart + gameplayDuration;
+            float minimum = gameplayHandle > 0 ? gameplayStart + TrackFrame : Mathf.Max(0f, gameplayOffset);
+            float maximum = gameplayHandle < 0 ? Mathf.Max(minimum, end - TrackFrame) : float.MaxValue;
+            float anchor = gameplayHandle > 0 ? end : gameplayStart;
+            float desired = anchor + (input.mousePosition.x - gameplayGrab) / pixelsPerSecond;
+            if (TimelineDragSnaps(input))
+            {
+                var snap = new TrackRangeSnap(Mathf.Round(desired * 60f) / 60f,
+                    gameplayHandle == 0 ? gameplayDuration : 0f, minimum, maximum, pixelsPerSecond);
+                foreach (var mark in marks)
+                    if (mark.Enabled) snap.Consider(mark.Time, mark.Label);
+                foreach (var sibling in items)
+                {
+                    if (sibling == null || sibling == gameplayDrag || !sibling.Enabled) continue;
+                    float start = MarkerStart(sibling);
+                    snap.Consider(start, sibling.EventId);
+                    if (sibling.Duration > 0f) snap.Consider(start + sibling.Duration, sibling.EventId + "结束");
+                }
+                SetTrackSnapStatus(snap.Label);
+                desired = snap.Position;
+            }
+            else
+            {
+                desired = Mathf.Clamp(desired, minimum, maximum);
+                SetTrackSnapStatus(null);
+            }
+
+            float time = gameplayHandle > 0 ? gameplayDrag.Time : Mathf.Max(0f, desired - gameplayOffset);
+            float duration = gameplayHandle == 0 ? gameplayDuration : gameplayHandle > 0 ? desired - gameplayStart : end - desired;
+            if (!Mathf.Approximately(time, gameplayDrag.Time) || !Mathf.Approximately(duration, gameplayDrag.Duration))
+            {
+                if (gameplayUndo < 0) gameplayUndo = BeginTrackGestureUndo(gameplayOwner, "拖动玩法事件");
+                gameplayDrag.Time = time;
+                gameplayDrag.Duration = duration;
+            }
+            seconds = gameplayHandle > 0 ? desired : MarkerStart(gameplayDrag);
         }
     }
 }

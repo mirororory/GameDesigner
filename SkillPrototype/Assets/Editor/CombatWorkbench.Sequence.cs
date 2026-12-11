@@ -11,11 +11,8 @@ namespace BladeLab.Editor
         [SerializeField] private float viewStart, viewLength, timelineHeight = 240f;
         private readonly HashSet<string> selectedItems = new HashSet<string>();
         private readonly HashSet<int> hiddenRows = new HashSet<int>(), lockedRows = new HashSet<int>(), mutedRows = new HashSet<int>();
-        private readonly Dictionary<string, float> grabTimes = new Dictionary<string, float>();
-        private int timelineRow = 1, sequenceUndo, pointerMode;
-        private Vector2 pointerStart, verticalScroll;
-        private Vector2 loopBeforeDrag;
-        private Rect selectionBox;
+        private int timelineRow = 1;
+        private Vector2 verticalScroll;
         private string clipboard;
         [SerializeField] private float loopFrom, loopUntil;
         private Vector2 rulerProbe;
@@ -43,6 +40,7 @@ namespace BladeLab.Editor
         }
         private void LoadSequenceWorkspace(bool restoreCursor = false)
         {
+            targetedTimelineRow = null;
             string json = SessionState.GetString(SequenceWorkspaceKey, "");
             hiddenRows.Clear(); lockedRows.Clear(); mutedRows.Clear();
             loopFrom = loopUntil = 0f;
@@ -82,6 +80,7 @@ namespace BladeLab.Editor
             if (SelectedObject != null) times = SelectedObject.Windows.SelectMany(w => new[] { w.First/60f, w.End/60f });
             StopPlayback();
             seconds = forward ? times.Where(t => t > seconds + .0001f).DefaultIfEmpty(Duration()).Min() : times.Where(t => t < seconds - .0001f).DefaultIfEmpty(0f).Max();
+            RevealTimelineTime(seconds);
         }
 
         private void FitTimeline()
@@ -92,81 +91,48 @@ namespace BladeLab.Editor
 
         private void DrawTimeline()
         {
+            int control = GUIUtility.GetControlID(0xC5847, FocusType.Passive);
             BuildMarks();
             RestoreTimelineMark();
             if (viewLength <= 0f) FitTimeline();
-            float length = Mathf.Max(.1f, viewLength);
-            float columnWidth = ActionColumnWidth;
-            bool twoRows = columnWidth < TimelineSingleRowWidth;
-            bool separateFrameControls = columnWidth < TimelineTwoRowWidth;
-            using (new EditorGUILayout.HorizontalScope(WorkbenchChrome.Bar))
-            {
-                if (GUILayout.Button(new GUIContent(playing ? "Ⅱ" : "▶", playing ? "暂停（空格）" : "播放（空格）"),
-                    WorkbenchChrome.Secondary, GUILayout.Width(27))) TogglePlayback();
-                if (GUILayout.Button(new GUIContent("‹", "上一帧"), WorkbenchChrome.Button, GUILayout.Width(22))) StepTimelineFrame(-1);
-                if (GUILayout.Button(new GUIContent("›", "下一帧"), WorkbenchChrome.Button, GUILayout.Width(22))) StepTimelineFrame(1);
-                if (!separateFrameControls) WorkbenchChrome.Separate();
-                if (GUILayout.Button(new GUIContent("完整", "缩放至完整动作"), WorkbenchChrome.Button)) FitTimeline();
-                if (GUILayout.Button(new GUIContent("−", "缩小时间轴"), WorkbenchChrome.Button, GUILayout.Width(22))) viewLength *= 1.25f;
-                if (GUILayout.Button(new GUIContent("+", "放大时间轴"), WorkbenchChrome.Button, GUILayout.Width(22))) viewLength = Mathf.Max(.04f, viewLength / 1.25f);
-                EditorGUI.BeginChangeCheck();
-                speed = WorkbenchChrome.Popup(speed == 1 ? 2 : speed == .5f ? 1 : 0, new[] { "¼×", "½×", "1×" }, GUILayout.Width(47))
-                    switch
-                { 0 => .25f, 1 => .5f, _ => 1f };
-                if (EditorGUI.EndChangeCheck()) RestartTimelineAudio();
-                if (!twoRows)
-                {
-                    WorkbenchChrome.Separate();
-                    DrawTimelineOptions();
-                    DrawTimelineFrameControls();
-                }
-            }
-            if (twoRows)
-            {
-                using var row = new EditorGUILayout.HorizontalScope(WorkbenchChrome.Bar);
-                DrawTimelineOptions();
-                if (!separateFrameControls) DrawTimelineFrameControls();
-            }
-            if (separateFrameControls)
-            {
-                using var row = new EditorGUILayout.HorizontalScope(WorkbenchChrome.Bar);
-                DrawTimelineFrameControls();
-            }
-            if (JointInspectionActive)
-                DrawJointInspectionRange();
-            else if (loopSelection)
-            {
-                using (new EditorGUILayout.HorizontalScope())
-                {
-                    EditorGUI.BeginChangeCheck();
-                    loopFrom = Mathf.Clamp(EditorGUILayout.FloatField("循环开始 (s)", loopFrom, WorkbenchChrome.Number), 0, Duration());
-                    loopUntil = Mathf.Clamp(EditorGUILayout.FloatField("结束 (s)", loopUntil > loopFrom ? loopUntil : Duration(), WorkbenchChrome.Number), loopFrom, Duration());
-                    if (EditorGUI.EndChangeCheck()) RestartTimelineAudio();
-                }
-            }
-            const float left = 128f, rowHeight = 26f, ruler = 22f;
+            DrawTimelineToolbar();
+            float length = Mathf.Max(.04f, viewLength);
+            float left = Mathf.Clamp(ActionColumnWidth * .36f, 112f, 128f);
+            const float rowHeight = TimelineRowHeight, ruler = TimelineRulerHeight;
             if (JointInspectionActive) DrawJointInspectionTracks(length, left);
             DrawGameplayLane(length, left);
             DrawHurtboxLane(length, left);
-            float timelineBodyHeight = floatingBodySize.y > 0f ? Mathf.Max(92f, floatingBodySize.y - 88f) : timelineHeight;
-            Rect area = GUILayoutUtility.GetRect(100, drawingGraphTimeline ? GraphTimelineHeight : timelineBodyHeight, GUILayout.ExpandWidth(true));
+            float extras = (Sword && !baseline ? 22f : 0f) + (JointInspectionActive ? 43f : 0f);
+            if (Sword && !drawingGraphTimeline && (CurrentHurtboxWindows.Length > 0 || collisionExpanded && PlayerCollisionPreview.Enabled))
+                extras += 22f;
+            float room = floatingBodySize.y - TimelineToolbarHeight - extras - 31f;
+            float canvasHeight = floatingBodySize.y > 0f ? Mathf.Max(92f, room) : drawingGraphTimeline ? GraphTimelineHeight : timelineHeight;
+            Rect area = GUILayoutUtility.GetRect(100, canvasHeight, GUILayout.ExpandWidth(true));
             if (Event.current.type == EventType.Repaint) timelineRect = new Rect(GUIUtility.GUIToScreenPoint(area.position) - guiOrigin, area.size);
-            Rect content = new Rect(area.x + left, area.y, Mathf.Max(1, area.width - left - 8), area.height - 15);
-            HandleDrop(content, VisualSocket.Body, Mathf.Max(0f, viewStart + (Event.current.mousePosition.x - content.x) / content.width * length), true);
+            Rect content = new Rect(area.x + left, area.y, Mathf.Max(1f, area.width - left - 8f), area.height - TimelineScrollHeight);
+            HandleDrop(content, VisualSocket.Body, Mathf.Max(0, viewStart + (Event.current.mousePosition.x - content.x) / content.width * length), true);
             if (SelectedObject is VisualAttachment selectedAttachment && selectedAttachment.Target != VisualTarget.Effect)
             {
-                DrawObjectTrack(selectedAttachment, new Rect(content.x, area.y, content.width, 19), length);
-                area.yMin += 19; content.yMin += 19;
+                WorkbenchChrome.Paint(new Rect(area.x, area.y, area.width, 19f), WorkbenchChrome.Surface);
+                GUI.Label(new Rect(area.x + 10f, area.y, left - 15f, 19f), "对象可见性", WorkbenchChrome.Hint);
+                DrawObjectTrack(selectedAttachment, new Rect(content.x, area.y, content.width, 19f), length);
+                area.yMin += 19f;
+                content.yMin += 19f;
             }
-            Rect scrollbar = new Rect(content.x, area.yMax - 14, content.width, 14);
+            Rect scrollbar = new Rect(content.x, area.yMax - 14f, content.width, 14f);
             float X(float t) => content.x + (t - viewStart) / length * content.width;
             float Time(float x) => viewStart + (x - content.x) / content.width * length;
+            var settings = Sword ? Shown.Get((SwordMove)action) : default;
             if (Event.current.type == EventType.Repaint)
             {
-                rulerProbe = GUIUtility.GUIToScreenPoint(new Vector2(content.x + content.width * .4f, content.y + 8)) - guiOrigin;
+                rulerProbe = GUIUtility.GUIToScreenPoint(new Vector2(content.x + content.width * .4f, content.y + 8f)) - guiOrigin;
+                timelineCanvasOriginForCheck = GUIUtility.GUIToScreenPoint(content.position) - guiOrigin;
                 float playheadY = content.y + ruler + Mathf.Min(12f, (content.height - ruler) * .5f);
                 timelinePlayheadForCheck = GUIUtility.GUIToScreenPoint(new Vector2(X(ViewportSeconds), playheadY)) - guiOrigin;
                 timelineScrollForCheck = GUIUtility.GUIToScreenPoint(new Vector2(scrollbar.x + scrollbar.width * .18f, scrollbar.center.y)) - guiOrigin;
+                if (Sword) windupDragForCheck = GUIUtility.GUIToScreenPoint(
+                    new Vector2(X(settings.Windup), area.y + ruler + rowHeight * .5f - verticalScroll.y)) - guiOrigin;
+                timelinePixelsPerSecondForCheck = content.width / length * layoutScale;
             }
             int rowCount = 0;
             for (int i = 0; i < Rows.Length; i++)
@@ -181,254 +147,46 @@ namespace BladeLab.Editor
             var effectLayers = Visuals?.Objects.FindAll(o => o.Target == VisualTarget.Effect);
             int totalRows = rowCount + (effectLayers?.Count ?? 0);
             FocusTimelineEffect(effectLayers, rowCount, content.height, ruler, rowHeight);
-            int control = GUIUtility.GetControlID(FocusType.Passive, area);
             Event e = Event.current;
-            var settings = Sword ? Shown.Get((SwordMove)action) : default;
-            for (int i = 0; i < Rows.Length; i++)
-            {
-                if (rowPositions[i] < 0) continue;
-                float y = area.y + ruler + rowPositions[i] * rowHeight - verticalScroll.y;
-                if (y < area.y + ruler || y + rowHeight > area.yMax - 15) continue;
-                var line = new Rect(area.x, y, area.width, rowHeight - 1);
-                WorkbenchChrome.Paint(line, WorkbenchChrome.Surface);
-                bool enabled = !Sword || ActionScore.Enabled(settings.Score, i);
-                GUI.Label(new Rect(area.x + 3, y + 3, 53, 20), Rows[i], EditorStyles.miniLabel);
-                if (Sword && action < 4 && i > 0)
-                {
-                    using (new EditorGUI.DisabledScope(baseline))
-                        if (GUI.Toggle(new Rect(area.x + 56, y + 3, 20, 20), enabled, new GUIContent("", "启用这条轨道"), WorkbenchChrome.Standard) != enabled)
-                        { Undo.RecordObject(draft, "启停轨道"); EditableScore().Rows[i].Enabled = !enabled; }
-                }
-                bool locked = lockedRows.Contains(i);
-                if (GUI.Toggle(new Rect(area.x + 77, y + 3, 45, 20), locked, "锁", WorkbenchChrome.Toggle) != locked)
-                { if (locked) lockedRows.Remove(i); else lockedRows.Add(i); }
-                if (i == timelineRow) EditorGUI.DrawRect(new Rect(area.x, y, 2, rowHeight), TrackColors[i]);
-            }
+            WorkbenchChrome.Paint(area, WorkbenchChrome.Recess);
+            DrawTimelineTrackNames(area, content, ruler, rowHeight, settings.Score);
             if (e.type == EventType.ScrollWheel && area.Contains(e.mousePosition))
             {
                 if (e.control || e.command)
                 {
-                    float anchor = Time(e.mousePosition.x);
+                    float anchor = Time(Mathf.Clamp(e.mousePosition.x, content.xMin, content.xMax));
                     float ratio = (anchor - viewStart) / length;
                     viewLength = Mathf.Clamp(length * Mathf.Pow(1.15f, e.delta.y), .04f, 120f);
                     viewStart = Mathf.Max(-.1f, anchor - ratio * viewLength);
                 }
-                else if (e.shift) viewStart = Mathf.Max(-.1f, viewStart + e.delta.y * length * .06f);
+                else if (e.shift || Mathf.Abs(e.delta.x) > Mathf.Abs(e.delta.y))
+                {
+                    float wheel = Mathf.Abs(e.delta.x) > Mathf.Abs(e.delta.y) ? e.delta.x : e.delta.y;
+                    viewStart = Mathf.Clamp(viewStart + wheel * length * .06f, -.1f, Mathf.Max(0f, Duration() - length * .1f));
+                }
                 else verticalScroll.y = Mathf.Clamp(verticalScroll.y + e.delta.y * 13, 0, Mathf.Max(0, totalRows * rowHeight + ruler - content.height));
                 e.Use(); Repaint();
             }
-            GUI.BeginClip(content);
-            WorkbenchChrome.Paint(new Rect(0, 0, content.width, ruler), WorkbenchChrome.BarColor);
-            if (loopUntil > loopFrom && (loopSelection || pointerMode == 4 || pointerMode == 6))
-            {
-                float x = X(loopFrom) - content.x;
-                EditorGUI.DrawRect(new Rect(x, 0f, X(loopUntil) - X(loopFrom), ruler), new Color(.25f, .62f, .61f, .35f));
-            }
-            for (int tick = 0; tick <= 10; tick++)
-            {
-                float t = viewStart + length * tick / 10, x = content.width * tick / 10;
-                WorkbenchChrome.Paint(new Rect(x, ruler, 1, content.height - ruler), WorkbenchChrome.Divider);
-                GUI.Label(new Rect(x, 0, 55, ruler), $"{t * 60:0}f", EditorStyles.miniLabel);
-            }
-            Mark? hit = null;
-            string rangeEnd = null;
-            foreach (var startMark in marks)
-            {
-                if (!startMark.Id.EndsWith(".start", StringComparison.Ordinal) || rowPositions[startMark.Row] < 0) continue;
-                string endId = startMark.Id.Substring(0, startMark.Id.Length - 6) + ".end";
-                int endIndex = marks.FindIndex(m => m.Id == endId);
-                if (endIndex < 0) continue;
-                float y = ruler + rowPositions[startMark.Row] * rowHeight - verticalScroll.y + 5;
-                if (y < ruler || y + 16 > content.height) continue;
-                var bar = new Rect(X(startMark.Time) - content.x, y, Mathf.Max(2, X(marks[endIndex].Time) - X(startMark.Time)), 16);
-                bool active = startMark.Enabled && ActionScore.Enabled(settings.Score, startMark.Row);
-                EditorGUI.DrawRect(bar, active ? TrackColors[startMark.Row] * .6f : Color.gray * .6f);
-                if (!active && e.type == EventType.Repaint)
-                {
-                    Handles.BeginGUI(); Handles.color = new Color(1f,1f,1f,.35f);
-                    for (float stripe = Mathf.Max(0, bar.xMin); stripe < Mathf.Min(content.width, bar.xMax - 7); stripe += 9)
-                        Handles.DrawLine(new Vector3(stripe, bar.yMax), new Vector3(stripe+7,bar.yMin));
-                    Handles.EndGUI();
-                }
-                if (bar.Contains(e.mousePosition)) { hit = startMark; rangeEnd = endId; }
-            }
-            foreach (var mark in marks)
-            {
-                if (rowPositions[mark.Row] < 0) continue;
-                float y = ruler + rowPositions[mark.Row] * rowHeight - verticalScroll.y + 5;
-                if (y < ruler || y + 16 > content.height) continue;
-                float x = X(mark.Time) - content.x;
-                if (x < 0 || x > content.width) continue;
-                var rect = new Rect(x - 5, y, 10, 16);
-                Color color = mark.Enabled && ActionScore.Enabled(settings.Score, mark.Row) ? TrackColors[mark.Row] : Color.gray;
-                if (selectedItems.Contains(mark.Id)) color = Color.white;
-                if (mark.Row == 1 && mark.Edit == MarkEdit.None)
-                {
-                    var matrix = GUI.matrix;
-                    GUIUtility.RotateAroundPivot(45, rect.center); EditorGUI.DrawRect(new Rect(rect.center.x - 4, rect.center.y - 4, 8,8), color); GUI.matrix = matrix;
-                }
-                else EditorGUI.DrawRect(new Rect(rect.center.x - 1.5f, rect.y, 3, rect.height), color);
-                if (!mark.Enabled) GUI.Label(rect, "/", EditorStyles.whiteMiniLabel);
-                GUI.Label(rect, new GUIContent("", mark.Label + " · " + mark.Time.ToString("0.000") + " s"));
-                if (selectedItems.Contains(mark.Id))
-                    GUI.Label(new Rect(x + 7, y - 2, 100, 20), mark.Label, EditorStyles.whiteMiniLabel);
-                if (rect.Contains(e.mousePosition)) { hit = mark; rangeEnd = null; }
-            }
-            // Clip state converts event mouse coordinates, while input processing below uses window coordinates.
             float playX = X(ViewportSeconds) - content.x;
-            WorkbenchChrome.Paint(new Rect(playX, ruler, 1, content.height - ruler), WorkbenchChrome.Accent);
-            GUI.EndClip();
+            TimelineHit hit;
+            GUI.BeginClip(content);
+            try
+            {
+                DrawTimelineRuler(content, ruler, length, playX);
+                DrawTimelinePhases(content, ruler, rowHeight, length, settings);
+                hit = DrawTimelineEvents(content, ruler, rowHeight, length, settings.Score);
+            }
+            finally { GUI.EndClip(); }
             DrawTimelineEffectLanes(effectLayers, area, content, rowCount, ruler, rowHeight, length);
-            if (pointerMode == 4 && e.type == EventType.Repaint) GUI.Box(selectionBox, GUIContent.none, "SelectionRect");
-            bool playheadHit = content.Contains(e.mousePosition) && Mathf.Abs(e.mousePosition.x - X(ViewportSeconds)) <= 6f;
-            if (e.type == EventType.MouseDown && content.Contains(e.mousePosition))
-            {
-                StopPlayback();
-                int visualRow = Mathf.FloorToInt((e.mousePosition.y - area.y - ruler + verticalScroll.y) / rowHeight);
-                int logical = Array.IndexOf(rowPositions, visualRow);
-                if (logical >= 0) timelineRow = logical;
-                if (e.button == 1)
-                { ShowSequenceMenu(Mathf.Max(0, Time(e.mousePosition.x)), hit); e.Use(); }
-                else if (e.button == 2)
-                { pointerMode = 2; pointerStart = e.mousePosition; dragScale = viewStart; GUIUtility.hotControl = control; e.Use(); }
-                else if (e.button == 0 && e.mousePosition.x >= content.x)
-                {
-                    if (e.clickCount == 2 && !hit.HasValue && Sword && action < 4 && !baseline)
-                    {
-                        float time = Mathf.Max(0, Time(e.mousePosition.x));
-                        if (timelineRow == 1) AddPose(time);
-                        if (timelineRow == 2 && action < 3) AddHit(time);
-                        if (timelineRow == 5 && action < 3) AddSound(time);
-                        if (timelineRow == 6) AddTrail(time);
-                        e.Use(); GUIUtility.ExitGUI();
-                    }
-                    pointerStart = e.mousePosition;
-                    if (e.shift && e.mousePosition.y < area.y + ruler && !drawingGraphTimeline)
-                    {
-                        pointerMode = 6;
-                        loopBeforeDrag = new Vector2(loopFrom, loopUntil);
-                    }
-                    else if (playheadHit || e.mousePosition.y < area.y + ruler)
-                    {
-                        pointerMode = 3;
-                        seconds = TimelineSeek(Time(e.mousePosition.x));
-                    }
-                    else if (hit.HasValue)
-                    {
-                        RecordNavigation();
-                        var m = PromoteEditableMark(hit.Value);
-                        selectedObjectId = null;
-                        gameplaySelection = null;
-                        hasSelected = true; selectedMark = m;
-                        if (m.Row == 2 && MeleeShapeAction && Shown.Get((SwordMove)action).Score?.UseAttackShapes == true)
-                        {
-                            collisionExpanded = true;
-                            collisionAttack = true;
-                        }
-                        if (!e.control && !e.command && !selectedItems.Contains(m.Id)) selectedItems.Clear();
-                        if (e.control && selectedItems.Contains(m.Id)) selectedItems.Remove(m.Id); else selectedItems.Add(m.Id);
-                        if (rangeEnd != null) selectedItems.Add(rangeEnd);
-                        if (Visuals != null) foreach (var group in Visuals.Groups) if (group.Members.Contains(m.Id)) selectedItems.UnionWith(group.Members);
-                        seconds = JointInspectionActive ? ActionVisuals.Frame(m.Time) / 60f : TimelineSeek(m.Time);
-                        pointerMode = lockedRows.Contains(m.Row) || baseline ? 0 : 1;
-                        if (e.clickCount == 2)
-                        {
-                            OpenTimelineSelection();
-                            e.Use();
-                            GUIUtility.ExitGUI();
-                        }
-                        grabTimes.Clear();
-                        foreach (var item in marks) if (selectedItems.Contains(item.Id)) grabTimes[item.Id] = item.Time;
-                        Undo.IncrementCurrentGroup(); sequenceUndo = Undo.GetCurrentGroup();
-                    }
-                    else
-                    {
-                        if (e.shift)
-                        {
-                            pointerMode = 4;
-                            loopBeforeDrag = new Vector2(loopFrom, loopUntil);
-                            if (!e.control) selectedItems.Clear();
-                            selectionBox = new Rect(e.mousePosition, Vector2.zero);
-                        }
-                        else { pointerMode = 3; seconds = TimelineSeek(Time(e.mousePosition.x)); }
-                    }
-                    GUIUtility.hotControl = control; e.Use();
-                }
-            }
-            if (GUIUtility.hotControl == control && e.type == EventType.MouseDrag)
-            {
-                if (pointerMode == 2) viewStart = Mathf.Max(-.1f, dragScale - (e.mousePosition.x - pointerStart.x) / content.width * length);
-                if (pointerMode == 3) seconds = TimelineSeek(Time(e.mousePosition.x));
-                if (pointerMode == 6 || pointerMode == 4 && !drawingGraphTimeline)
-                    SelectInspectionRange(Time(pointerStart.x), Time(e.mousePosition.x));
-                if (pointerMode == 1)
-                {
-                    float delta = (e.mousePosition.x - pointerStart.x) / content.width * length;
-                    if (!e.shift)
-                    {
-                        delta = Mathf.Round(delta * 60) / 60;
-                        float origin = grabTimes.TryGetValue(selectedMark.Id, out var anchor) ? anchor : selectedMark.Time;
-                        var snap = marks.Where(m => !selectedItems.Contains(m.Id) && Mathf.Abs(m.Time - origin - delta) < length * 4 / content.width).OrderBy(m => Mathf.Abs(m.Time - origin - delta)).ToArray();
-                        if (snap.Length > 0) { delta = snap[0].Time - origin; status = "吸附到 " + snap[0].Label; }
-                    }
-                    if (grabTimes.Count > 0) delta = Mathf.Max(delta, -grabTimes.Values.Min());
-                    var toMove = marks.OrderBy(m => delta < 0 ? m.Time : -m.Time).ToArray();
-                    foreach (var item in toMove)
-                        if (grabTimes.TryGetValue(item.Id, out float old) && !lockedRows.Contains(item.Row)) MoveItem(item, old + delta);
-                    seconds = TimelineSeek(selectedMark.Time + delta);
-                }
-                if (pointerMode == 4)
-                {
-                    selectionBox = Rect.MinMaxRect(Mathf.Min(pointerStart.x, e.mousePosition.x), Mathf.Min(pointerStart.y, e.mousePosition.y),
-                        Mathf.Max(pointerStart.x, e.mousePosition.x), Mathf.Max(pointerStart.y, e.mousePosition.y));
-                    foreach (var m in marks)
-                        if (rowPositions[m.Row] >= 0 && selectionBox.Contains(new Vector2(X(m.Time), area.y + ruler + rowPositions[m.Row] * rowHeight - verticalScroll.y + 12)))
-                            selectedItems.Add(m.Id);
-                }
-                e.Use(); Repaint();
-            }
-            if (GUIUtility.hotControl == control && (e.type == EventType.MouseUp || e.type == EventType.Ignore))
-            {
-                if (pointerMode == 1) Undo.CollapseUndoOperations(sequenceUndo);
-                GUIUtility.hotControl = 0; pointerMode = 0; e.Use();
-            }
-            float maxTime = Mathf.Max(Duration() + .5f, viewStart + length);
-            viewStart = GUI.HorizontalScrollbar(scrollbar, viewStart, length, -.1f, maxTime);
+            DrawTimelinePlayhead(content, ruler, playX);
+            if (timelineGesture == TimelineGesture.Marquee && timelineGestureMoved && e.type == EventType.Repaint)
+                GUI.Box(selectionBox, GUIContent.none, "SelectionRect");
+            HandleTimelinePointer(control, content, ruler, rowHeight, length, hit);
+            DrawTimeNavigator(scrollbar, length);
             DrawSequenceCommands();
             SequenceKeys();
         }
 
-        private void DrawTimelineOptions()
-        {
-            EditorGUI.BeginChangeCheck();
-            sounds = GUILayout.Toggle(sounds, "声音", WorkbenchChrome.Button);
-            loopSelection = GUILayout.Toggle(loopSelection, "局部循环", WorkbenchChrome.Button);
-            if (!drawingGraphTimeline && GUILayout.Toggle(jointInspection,
-                new GUIContent("联合检查", "按住 Shift 拖动时间标尺框选区间"), WorkbenchChrome.Button) != jointInspection)
-            {
-                jointInspection = !jointInspection;
-                if (jointInspection)
-                {
-                    if (loopUntil <= loopFrom) SetInspectionRange(0, LastTimelineFrame);
-                    loopSelection = true;
-                    seconds = TimelineSeek(seconds);
-                }
-            }
-            if (EditorGUI.EndChangeCheck()) RestartTimelineAudio();
-        }
-
-        private void DrawTimelineFrameControls()
-        {
-            GUILayout.FlexibleSpace();
-            if (GUILayout.Button(new GUIContent("‹◆", "上一个姿势关键帧"), WorkbenchChrome.Button)) JumpPose(false);
-            int frame = EditorGUILayout.DelayedIntField(ActionVisuals.Frame(seconds), WorkbenchChrome.Field, GUILayout.Width(38));
-            if (frame != ActionVisuals.Frame(seconds)) { StopPlayback(); seconds = TimelineSeek(frame / 60f); }
-            GUILayout.Label($"f · {seconds:F2}s", EditorStyles.miniLabel);
-            if (GUILayout.Button(new GUIContent("◆›", "下一个姿势关键帧"), WorkbenchChrome.Button)) JumpPose(true);
-        }
-
-        private const float TimelineSingleRowWidth = 540f;
-        private const float TimelineTwoRowWidth = 320f;
         private void MoveItem(Mark mark, float time)
         {
             var clip = Visuals?.Clips.Find(c => c.Id == mark.Id);
@@ -458,9 +216,10 @@ namespace BladeLab.Editor
 
         private void DrawSequenceCommands()
         {
-            using (new EditorGUILayout.HorizontalScope())
+            using (new EditorGUILayout.HorizontalScope(WorkbenchChrome.Bar))
             {
-                if (GUILayout.Button("添加", WorkbenchChrome.Secondary, GUILayout.Width(42))) ShowSequenceMenu(seconds, null);
+                if (GUILayout.Button(new GUIContent("添加", "右键添加 · 中键平移 · Ctrl 滚轮缩放"), WorkbenchChrome.Secondary,
+                    GUILayout.Width(42))) ShowSequenceMenu(seconds);
                 if (GUILayout.Button("轨道显示", WorkbenchChrome.Button, GUILayout.Width(65)))
                 {
                     var menu = new GenericMenu();
@@ -471,7 +230,17 @@ namespace BladeLab.Editor
                     }
                     menu.ShowAsContext();
                 }
-                GUILayout.Label(hasSelected ? selectedMark.Label : "右键添加 · 中键平移 · Ctrl 滚轮缩放", EditorStyles.miniLabel);
+                if (timelineGesture == TimelineGesture.Edit && timelineUndoOpen)
+                {
+                    int frame = ActionVisuals.Frame(timelinePressedHit.Mark.Time + timelineAppliedDelta);
+                    int change = frame - ActionVisuals.Frame(timelinePressedHit.Mark.Time);
+                    GUILayout.Label($"{timelinePressedHit.Mark.Label}   {frame} 帧（{change:+0;-0;0}）", EditorStyles.miniBoldLabel);
+                }
+                else if (hasSelected)
+                    GUILayout.Label(new GUIContent(selectedMark.Label, selectedMark.Label), WorkbenchChrome.Hint, GUILayout.MinWidth(0f));
+                else if (ActionColumnWidth > 430f)
+                    GUILayout.Label("拖标尺定位 · 拖空白框选 · 拖片段边缘修剪", WorkbenchChrome.Hint);
+                GUILayout.FlexibleSpace();
                 if (hasSelected && selectedMark.Sound.HasValue && GUILayout.Button("单听", WorkbenchChrome.Button, GUILayout.Width(42)))
                 { StopPlayback(); WorkbenchPresentation.Audition(ShownPresentation, selectedMark.Sound.Value); }
             }
@@ -479,7 +248,7 @@ namespace BladeLab.Editor
                 DrawSelectedItem(selectedItems.First());
         }
 
-        private void ShowSequenceMenu(float time, Mark? mark)
+        private void ShowSequenceMenu(float time)
         {
             var menu = new GenericMenu();
             if (Sword && action < 4 && !baseline)
@@ -488,11 +257,6 @@ namespace BladeLab.Editor
                 if (action < 3) menu.AddItem(new GUIContent("添加/挥刀声音"), false, () => AddSound(time));
                 if (action < 3) menu.AddItem(new GUIContent("添加/攻击区间"), false, () => AddHit(time));
                 menu.AddItem(new GUIContent("添加/刀光区间"), false, () => AddTrail(time));
-                if (mark.HasValue)
-                {
-                    var editable = PromoteEditableMark(mark.Value);
-                    selectedItems.Clear(); selectedItems.Add(editable.Id); selectedMark = editable; hasSelected = true;
-                }
                 if (selectedItems.Count > 0)
                 {
                     menu.AddItem(new GUIContent("复制"), false, CopySequence);
@@ -516,7 +280,7 @@ namespace BladeLab.Editor
                 });
             if (!baseline && Visuals != null && Visuals.Groups.Any(g => g.Members.Any(selectedItems.Contains)))
                 menu.AddItem(new GUIContent("解除编组"), false, () => { EditVisuals("解除编组"); Visuals.Groups.RemoveAll(g => g.Members.Any(selectedItems.Contains)); });
-            int row = mark?.Row ?? timelineRow;
+            int row = timelineRow;
             if (row == 5) menu.AddItem(new GUIContent("试听静音此轨"), mutedRows.Contains(row), () => { if (!mutedRows.Remove(row)) mutedRows.Add(row); RestartTimelineAudio(); });
             menu.AddItem(new GUIContent("聚焦全部"), false, FitTimeline);
             menu.ShowAsContext();
@@ -529,15 +293,6 @@ namespace BladeLab.Editor
             Undo.IncrementCurrentGroup(); int group = Undo.GetCurrentGroup();
             foreach (var m in items.OrderBy(m => scale > 1 ? -m.Time : m.Time)) MoveItem(m, first + (m.Time - first) * scale);
             Undo.CollapseUndoOperations(group);
-        }
-
-        private Mark PromoteEditableMark(Mark mark)
-        {
-            if (!Sword || baseline || action >= 4 || draft.Data.Get((SwordMove)action).Score != null ||
-                !(mark.Row == 6 || mark.Row == 5 && action < 3)) return mark;
-            Undo.RecordObject(draft, "创建可编辑动作轨道");
-            EditableScore(); BuildMarks();
-            return marks.Where(m => m.Row == mark.Row).OrderBy(m => Mathf.Abs(m.Time - mark.Time)).FirstOrDefault();
         }
 
         private void AddPose(float time)
@@ -584,7 +339,7 @@ namespace BladeLab.Editor
         }
         private void DeleteSelected()
         {
-            if (baseline) return;
+            if (baseline || selectedItems.Count == 0) return;
             if (Visuals != null)
             {
                 Undo.RecordObject(presentation, "删除选择");
@@ -612,24 +367,47 @@ namespace BladeLab.Editor
         }
         private void ToggleSelected()
         {
-            if (!Sword || baseline) return;
+            if (!Sword || baseline || selectedItems.Count == 0) return;
             Undo.RecordObject(draft, "启停选择"); var score = EditableScore();
-            foreach (var p in score.Poses) if (selectedItems.Contains(p.Id) && !lockedRows.Contains(1)) p.Enabled = !p.Enabled;
-            foreach (var s in score.Sounds) if (selectedItems.Contains(s.Id) && !lockedRows.Contains(5)) s.Enabled = !s.Enabled;
-            foreach (var t in score.Trails) if ((selectedItems.Contains(t.Id + ".start") || selectedItems.Contains(t.Id + ".end")) && !lockedRows.Contains(6)) t.Enabled = !t.Enabled;
-            if (score.Hits != null) foreach (var h in score.Hits) if ((selectedItems.Contains(h.Id + ".start") || selectedItems.Contains(h.Id + ".end")) && !lockedRows.Contains(2)) h.Enabled = !h.Enabled;
+            var ids = ResolveTimelineScoreSelection(score);
+            foreach (var p in score.Poses) if (ids.Contains(p.Id) && !lockedRows.Contains(1)) p.Enabled = !p.Enabled;
+            foreach (var s in score.Sounds) if (ids.Contains(s.Id) && !lockedRows.Contains(5)) s.Enabled = !s.Enabled;
+            foreach (var t in score.Trails) if ((ids.Contains(t.Id + ".start") || ids.Contains(t.Id + ".end")) && !lockedRows.Contains(6)) t.Enabled = !t.Enabled;
+            if (score.Hits != null) foreach (var h in score.Hits) if ((ids.Contains(h.Id + ".start") || ids.Contains(h.Id + ".end")) && !lockedRows.Contains(2)) h.Enabled = !h.Enabled;
+            selectedItems.UnionWith(ids);
+            BuildMarks();
+            selectedItems.RemoveWhere(id => !marks.Any(mark => mark.Id == id));
+            RefreshTimelineSelection();
         }
         private void CopySequence()
         {
             if (!Sword) return;
-            var score = EditableScore();
+            var settings = Shown.Get((SwordMove)action);
+            var score = settings.Score ?? ActionScore.FromLegacy((SwordMove)action, settings, ShownPresentation);
+            var ids = ResolveTimelineScoreSelection(score);
             clipboard = JsonUtility.ToJson(new ActionScore
             {
-                Poses = score.Poses.Where(p => selectedItems.Contains(p.Id)).ToArray(),
-                Sounds = score.Sounds.Where(p => selectedItems.Contains(p.Id)).ToArray(),
-                Trails = score.Trails.Where(p => selectedItems.Contains(p.Id + ".start") || selectedItems.Contains(p.Id + ".end")).ToArray(),
-                Hits = score.Hits?.Where(p => selectedItems.Contains(p.Id + ".start") || selectedItems.Contains(p.Id + ".end")).ToArray()
+                Poses = score.Poses.Where(p => ids.Contains(p.Id)).ToArray(),
+                Sounds = score.Sounds.Where(p => ids.Contains(p.Id)).ToArray(),
+                Trails = score.Trails.Where(p => ids.Contains(p.Id + ".start") || ids.Contains(p.Id + ".end")).ToArray(),
+                Hits = score.Hits?.Where(p => ids.Contains(p.Id + ".start") || ids.Contains(p.Id + ".end")).ToArray()
             });
+        }
+
+        private HashSet<string> ResolveTimelineScoreSelection(ActionScore score)
+        {
+            var ids = new HashSet<string>(selectedItems);
+            foreach (var mark in marks)
+            {
+                if (!selectedItems.Contains(mark.Id)) continue;
+                if (mark.Edit == MarkEdit.BladeSound && mark.Sound.HasValue)
+                    foreach (var sound in score.Sounds)
+                        if (sound.Cue == mark.Sound.Value) ids.Add(sound.Id);
+                if (mark.Edit == MarkEdit.TrailOn || mark.Edit == MarkEdit.TrailOff)
+                    foreach (var trail in score.Trails)
+                        ids.Add(trail.Id + (mark.Edit == MarkEdit.TrailOn ? ".start" : ".end"));
+            }
+            return ids;
         }
         private void PasteSequence(float time)
         {
@@ -672,31 +450,43 @@ namespace BladeLab.Editor
         private void SequenceKeys()
         {
             var e = Event.current;
-            if (GraphOwnsShortcuts || e.type != EventType.KeyDown || EditorGUIUtility.editingTextField) return;
-            if (e.keyCode == KeyCode.Escape && pointerMode != 0)
+            if (floatFocus != FloatTool.Timeline || e.type != EventType.KeyDown || EditorGUIUtility.editingTextField) return;
+            if (e.keyCode == KeyCode.Escape && CancelTimelineGesture())
             {
-                if (pointerMode == 1) Undo.RevertAllDownToGroup(sequenceUndo);
-                if (pointerMode == 2) viewStart = dragScale;
-                if (pointerMode == 4 || pointerMode == 6) { loopFrom = loopBeforeDrag.x; loopUntil = loopBeforeDrag.y; }
-                GUIUtility.hotControl = 0; pointerMode = 0;
+                e.Use();
+                Repaint();
+                return;
             }
-            else if (e.keyCode == KeyCode.F)
+            if (GUIUtility.hotControl != 0) return;
+
+            bool command = e.control || e.command;
+            bool plainKey = !command && !e.alt;
+            if (plainKey && e.keyCode == KeyCode.Space) TogglePlayback();
+            else if (plainKey && (e.keyCode == KeyCode.LeftArrow || e.keyCode == KeyCode.RightArrow))
+            {
+                int frames = e.shift ? TimelineFastStep : 1;
+                StepTimelineFrame(e.keyCode == KeyCode.LeftArrow ? -frames : frames);
+            }
+            else if (plainKey && (e.keyCode == KeyCode.UpArrow || e.keyCode == KeyCode.DownArrow))
+                JumpTimelineEvent(e.keyCode == KeyCode.DownArrow);
+            else if (plainKey && e.keyCode == KeyCode.F)
             {
                 var selected = marks.Where(m => selectedItems.Contains(m.Id)).Select(m => m.Time).ToArray();
                 if (selected.Length == 0) FitTimeline();
                 else { float lo = selected.Min(), hi = selected.Max(); viewLength = Mathf.Max(.12f, hi - lo + .12f); viewStart = Mathf.Max(-.1f, lo - .06f); }
             }
-            else if (e.keyCode == KeyCode.Home) { StopPlayback(); seconds = 0; viewStart = 0; }
+            else if (plainKey && e.keyCode == KeyCode.Home) { StopPlayback(); seconds = 0; viewStart = 0; }
             else if (viewport?.TransformDragging == true && (e.keyCode == KeyCode.W || e.keyCode == KeyCode.E || e.keyCode == KeyCode.R)) return;
-            else if ((editControls || ViewportObject != null) && e.keyCode == KeyCode.W) { rotateControl = false; scaleObject = false; }
-            else if ((editControls || ViewportObject != null) && e.keyCode == KeyCode.E) { rotateControl = true; scaleObject = false; }
-            else if (ViewportObject != null && e.keyCode == KeyCode.R) scaleObject = true;
-            else if (e.keyCode == KeyCode.Delete || e.keyCode == KeyCode.Backspace) DeleteSelected();
-            else if ((e.control || e.command) && e.keyCode == KeyCode.C) CopySequence();
-            else if ((e.control || e.command) && e.keyCode == KeyCode.V) PasteSequence(seconds);
-            else if ((e.control || e.command) && e.keyCode == KeyCode.D) { CopySequence(); PasteSequence(seconds + 1f / 60); }
+            else if (plainKey && (editControls || ViewportObject != null) && e.keyCode == KeyCode.W) SetSceneTransform(SceneTool.Move);
+            else if (plainKey && (editControls || ViewportObject != null) && e.keyCode == KeyCode.E) SetSceneTransform(SceneTool.Rotate);
+            else if (plainKey && ViewportObject != null && e.keyCode == KeyCode.R) SetSceneTransform(SceneTool.Scale);
+            else if (plainKey && (e.keyCode == KeyCode.Delete || e.keyCode == KeyCode.Backspace)) DeleteSelected();
+            else if (command && e.keyCode == KeyCode.C) CopySequence();
+            else if (command && e.keyCode == KeyCode.V) PasteSequence(seconds);
+            else if (command && e.keyCode == KeyCode.D) { CopySequence(); PasteSequence(seconds + 1f / 60); }
             else return;
             e.Use();
+            Repaint();
         }
         private void DrawSelectedItem(string id)
         {

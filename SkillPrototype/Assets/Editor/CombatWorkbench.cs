@@ -107,6 +107,7 @@ namespace BladeLab.Editor
         {
             minSize = new Vector2(520f, 480f);
             wantsMouseMove = true;
+            wantsMouseEnterLeaveWindow = true;
             LoadUiScale();
             WorkbenchDocumentStore.Changed += Repaint;
             Undo.undoRedoPerformed += Repaint;
@@ -261,13 +262,17 @@ namespace BladeLab.Editor
 
         private void DrawScenePreview(Rect rect)
         {
+            var tools = MeasureSceneTools(rect);
             if (floatPage == 1 && config == 5)
             {
-                enemyPreview.Draw(rect, presentation);
+                HandleSceneToolKeys(enemy: true);
+                enemyPreview.Draw(rect, presentation, tools.Bounds);
+                DrawSceneTools(rect, tools, enemy: true);
                 return;
             }
             viewport ??= new WorkbenchViewport();
             viewport.InputLocalClip = rect;
+            viewport.SceneToolsClip = tools.Bounds;
             viewport.SetPresentation(PreviewPresentation());
             viewport.VisualKey = VisualKey;
             viewport.HiddenObject = hiddenObject;
@@ -288,15 +293,20 @@ namespace BladeLab.Editor
                 obj.Position += Quaternion.Euler(obj.Euler) * Vector3.Scale(value - obj.Pivot, obj.Scale);
                 obj.Pivot = value; pickAttachmentPivot = false;
             };
-            viewport.EditAttachment = floatPage != 0 || ViewportObject == null || lockedObjects.Contains(ViewportObject.Id) || baseline ? null : EditViewportObject;
+            viewport.EditAttachment = ReadOnlyScene || sceneSelectionOnly || ViewportObject == null ||
+                lockedObjects.Contains(ViewportObject.Id) ? null : EditViewportObject;
             ConfigureTrajectoryViewport();
             ConfigureJointInspection();
             ConfigureCollisionViewport();
             viewport.SetPoseEditing(poseDirty && Mathf.Abs(seconds - poseDraftTime) < .0001f ? (RigAdjustment?)poseDraft : null,
-                floatPage == 0 && editControls && !baseline ? ChangePoseDraft : null, editControl, rotateControl, SelectActionJoint);
+                !ReadOnlyScene && BonesInScene ? ChangePoseDraft : null, editControl, rotateControl,
+                floatPage == 0 ? SelectActionJoint : null);
+            HandleSceneToolKeys(enemy: false);
             viewport.Draw(rect, Id, Shown, ViewportSeconds, charge, Options, ref target,
                 floatPage == 0 && !baseline ? (Action<float>)SetRange : null, showToolbar: false);
-            if (floatPage == 0) HandleDrop(rect, viewport.DropSocket, seconds, false, inView: true);
+            DrawSceneTools(rect, tools, enemy: false);
+            if (floatPage == 0 && !tools.Bounds.Contains(Event.current.mousePosition))
+                HandleDrop(rect, viewport.DropSocket, seconds, false, inView: true);
             if (Event.current.type == EventType.MouseMove)
             {
                 bool overPreview = rect.Contains(Event.current.mousePosition);
@@ -324,9 +334,12 @@ namespace BladeLab.Editor
                     if (characterSelected) SelectActionObject(null);
                     else SelectBuiltinVisual(VisualTarget.Character, "角色");
                 }
-                bool joints = GUILayout.Toggle(editControls && ViewportObject == null, "骨骼", WorkbenchChrome.Button);
-                if (joints && ViewportObject != null) SelectActionJoint(editControl);
-                editControls = joints;
+                bool joints = GUILayout.Toggle(BonesInScene, "骨骼", WorkbenchChrome.Button);
+                if (joints != BonesInScene)
+                {
+                    if (joints) SelectActionJoint(editControl);
+                    else editControls = false;
+                }
                 DrawViewportTransformToolbar();
             }
             using (new EditorGUILayout.HorizontalScope(WorkbenchChrome.Bar)) DrawActionAuthoringCommands();
@@ -649,17 +662,6 @@ namespace BladeLab.Editor
             menu.ShowAsContext();
         }
 
-        private void Shortcuts()
-        {
-            var e = Event.current;
-            if ((page != 0 && (page != GraphPage || !ShowGraphTimeline)) || GraphOwnsShortcuts || e.type != EventType.KeyDown || EditorGUIUtility.editingTextField) return;
-            if (e.keyCode == KeyCode.Space) TogglePlayback();
-            else if (e.keyCode == KeyCode.LeftArrow || e.keyCode == KeyCode.RightArrow)
-                StepTimelineFrame(e.keyCode == KeyCode.LeftArrow ? -1 : 1);
-            else return;
-            e.Use();
-        }
-
         private void TogglePlayback()
         {
             if (playing)
@@ -692,6 +694,7 @@ namespace BladeLab.Editor
             lastTick = now;
             PlaybackBounds(out float start, out float end);
             seconds = start + Mathf.Repeat(next - start, end - start);
+            if (followTimelinePlayback && GUIUtility.hotControl == 0) RevealTimelineTime(seconds);
             if (sounds && Visuals != null)
                 foreach (var clip in Visuals.Clips)
                 {

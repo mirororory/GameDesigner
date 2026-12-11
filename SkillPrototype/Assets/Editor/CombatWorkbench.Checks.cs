@@ -9,6 +9,9 @@ namespace BladeLab.Editor
     {
         private Rect sceneFrameForCheck;
         private Vector2 timelinePlayheadForCheck, timelineScrollForCheck;
+        private Vector2 navigatorStartForCheck, navigatorEndForCheck;
+        private Vector2 windupDragForCheck;
+        private float timelinePixelsPerSecondForCheck;
 
         private void VerifySceneFrame(string context)
         {
@@ -61,12 +64,10 @@ namespace BladeLab.Editor
                 w.hiddenRows.Clear(); w.lockedRows.Clear(); w.FitTimeline();
                 w.PaintForCheck(); w.PaintForCheck();
                 float initial = w.draft.Data.Horizontal.Windup;
-                float end = w.Duration();
                 Rect timeline = w.timelineRect;
                 Check(timeline.width > 100f, "Timeline receives a usable rectangle");
-                float x = timeline.x + 128f + (timeline.width - 136f) * initial / end;
-                Vector2 at = new Vector2(x, timeline.y + 31f);
-                Vector2 early = at + Vector2.left * ((timeline.width - 136f) / end * 2f / 60f);
+                Vector2 at = w.windupDragForCheck;
+                Vector2 early = at + Vector2.left * (w.timelinePixelsPerSecondForCheck * 2f / 60f);
                 w.SendEvent(new Event { type = EventType.MouseDown, mousePosition = at, button = 0 });
                 w.SendEvent(new Event { type = EventType.MouseDrag, mousePosition = early, button = 0 });
                 w.SendEvent(new Event { type = EventType.MouseUp, mousePosition = early, button = 0 });
@@ -135,7 +136,9 @@ namespace BladeLab.Editor
                 w.position = new Rect(40, 40, 1180, 780);
                 w.PaintForCheck(); w.PaintForCheck();
                 Check(w.floatFrames.Exists(frame => frame.Tool == FloatTool.Assets), "The main workbench includes the asset manager");
-                Check(w.HitFloatingTool(w.floatBounds.min + Vector2.one * 4f) == FloatTool.None,
+                Rect list = w.floatFrames.Find(frame => frame.Tool == FloatTool.Assets).Rect;
+                Vector2 gutter = new Vector2(list.xMax + FloatMargin * .5f, list.center.y);
+                Check(w.HitFloatingTool(gutter) == FloatTool.None,
                     "Uncovered workspace has no camera input");
                 Rect originalScene = w.floatFrames.Find(frame => frame.Tool == FloatTool.Scene).Rect;
                 Vector2 sceneOffset = new Vector2(46f, 36f);
@@ -430,13 +433,46 @@ namespace BladeLab.Editor
             SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = scroll });
             SendEvent(new Event { type = EventType.MouseDrag, button = 0, mousePosition = scroll + Vector2.right * 30, delta = Vector2.right * 30 });
             SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = scroll + Vector2.right * 30 });
-            Check(viewStart > oldStart, "Native bottom scrollbar receives and drags its thumb");
-            FitTimeline();
+            Check(viewStart > oldStart, "The time navigator pans the visible range");
+            PaintForCheck();
+            float right = viewStart + viewLength, previousLength = viewLength;
+            DragHandle(navigatorStartForCheck, 12f);
+            Check(viewLength < previousLength && Mathf.Abs(viewStart + viewLength - right) < .0001f,
+                "Dragging the left zoom grip holds the right boundary in place");
+            PaintForCheck();
+            float left = viewStart;
+            previousLength = viewLength;
+            DragHandle(navigatorEndForCheck, -12f);
+            Check(viewLength < previousLength && Mathf.Abs(viewStart - left) < .0001f,
+                "Dragging the right zoom grip holds the left boundary in place");
+            PaintForCheck();
+            previousLength = viewLength;
+            var grip = navigatorEndForCheck;
+            SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = grip });
+            SendEvent(new Event { type = EventType.MouseDrag, button = 0, mousePosition = grip + Vector2.right * 16f });
+            Check(viewLength > previousLength, "Navigator resize is live before cancellation");
+            SendEvent(Event.KeyboardEvent("escape"));
+            SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = grip + Vector2.right * 16f });
+            Check(Mathf.Abs(viewLength - previousLength) < .0001f && Mathf.Abs(viewStart - left) < .0001f,
+                "Escape restores the visible range without changing authored timing");
+            PaintForCheck();
+            SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = navigatorEndForCheck, clickCount = 2 });
+            SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = navigatorEndForCheck });
+            Check(Mathf.Approximately(viewStart, 0f) && Mathf.Approximately(viewLength, Duration()),
+                "Double clicking the navigator fits the complete action");
             seconds = .1f; ChangePoseDraft(new RigAdjustment { RightLowerEuler = new Vector3(15, 0, 0) });
             seconds = .2f; PaintForCheck();
             Check(Mathf.Abs(seconds - .2f) < .0001f, "Pending pose does not lock the playhead");
             poseDirty = false;
             Debug.Log("WORKBENCH SKELETON INPUT REPAIRS VERIFIED");
+
+            void DragHandle(Vector2 pointer, float distance)
+            {
+                var offset = Vector2.right * distance;
+                SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = pointer });
+                SendEvent(new Event { type = EventType.MouseDrag, button = 0, mousePosition = pointer + offset, delta = offset });
+                SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = pointer + offset });
+            }
         }
 
         private void VerifySequenceEditing()

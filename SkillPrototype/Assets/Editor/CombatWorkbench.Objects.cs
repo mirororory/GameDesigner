@@ -9,7 +9,9 @@ namespace BladeLab.Editor
     {
         private bool pickAttachmentPivot;
         private FrameSpan draggingSpan;
-        private int spanSide, spanStart, spanEnd, spanPointer, spanUndo;
+        private VisualAttachment spanDragAttachment;
+        private int spanSide, spanStart, spanEnd, spanUndo = -1;
+        private float spanPointer;
         private string poseClipboard;
         private RigAdjustment clipboardPose;
         private int clipboardJoint;
@@ -31,12 +33,11 @@ namespace BladeLab.Editor
             using (new EditorGUI.DisabledScope(baseline || (!objectMode && !editControls)
                 || (objectMode && lockedObjects.Contains(ViewportObject.Id))))
             {
-                int selected = objectMode && scaleObject ? 2 : rotateControl ? 1 : 0;
+                int selected = sceneSelectionOnly ? -1 : objectMode && scaleObject ? 2 : rotateControl ? 1 : 0;
                 int next = WorkbenchChrome.Segments(selected, objectMode ? ObjectTransformTools : JointTransformTools, WorkbenchChrome.Toggle);
                 if (next != selected)
                 {
-                    scaleObject = next == 2;
-                    rotateControl = next == 1;
+                    SetSceneTransform(next == 2 ? SceneTool.Scale : next == 1 ? SceneTool.Rotate : SceneTool.Move);
                 }
                 localAxes = GUILayout.Toggle(localAxes, new GUIContent(localAxes ? "本地轴" : "世界轴",
                     "切换旋转所使用的坐标系"), WorkbenchChrome.Toggle, GUILayout.Width(54));
@@ -250,7 +251,9 @@ namespace BladeLab.Editor
             int control = GUIUtility.GetControlID(FocusType.Passive, row);
             float X(int frame) => row.x + (frame / 60f - viewStart) * row.width / length;
             var e = Event.current;
-            int frameAt = Mathf.Max(0, Mathf.RoundToInt((viewStart + (e.mousePosition.x-row.x) / row.width * length) * 60));
+            bool effect = obj.Target == VisualTarget.Effect;
+            bool editable = !lockedObjects.Contains(obj.Id) && !baseline;
+            bool followPlayhead = effect || JointInspectionActive;
             if (obj.Windows.Count == 0) GUI.Label(row, obj.Name + (obj.Target == VisualTarget.Effect ? " · 无区间" : " · 全程显示"), EditorStyles.centeredGreyMiniLabel);
             foreach (var span in obj.Windows)
             {
@@ -258,51 +261,70 @@ namespace BladeLab.Editor
                 float left = X(span.First), right = X(span.End);
                 if (right < row.x || left > row.xMax) continue;
                 var bar = Rect.MinMaxRect(Mathf.Max(row.x,left),row.y + 2,Mathf.Min(row.xMax,Mathf.Max(left+2,right)),row.yMax-2);
-                EditorGUI.DrawRect(bar, obj.Target == VisualTarget.Effect && !obj.EffectEnabled ? new Color(.26f,.27f,.30f) : new Color(.17f,.46f,.42f));
-                float gripWidth = Mathf.Min(3, bar.width * .5f);
-                if (left >= row.x)
-                {
-                    var grip = new Rect(bar.x, bar.y, gripWidth, bar.height);
-                    EditorGUI.DrawRect(grip, new Color(.58f,.85f,.79f));
-                    if (!lockedObjects.Contains(obj.Id) && !baseline) EditorGUIUtility.AddCursorRect(grip, MouseCursor.ResizeHorizontal);
-                }
-                if (right <= row.xMax)
-                {
-                    var grip = new Rect(bar.xMax - gripWidth, bar.y, gripWidth, bar.height);
-                    EditorGUI.DrawRect(grip, new Color(.58f,.85f,.79f));
-                    if (!lockedObjects.Contains(obj.Id) && !baseline) EditorGUIUtility.AddCursorRect(grip, MouseCursor.ResizeHorizontal);
-                }
-                GUI.Label(bar, new GUIContent(obj.Name + $"  [{span.First}, {span.End})",
-                    $"首次可见帧 {span.First} · 首次不可见帧 {span.End}"), EditorStyles.whiteMiniLabel);
-                if (!bar.Contains(e.mousePosition) || e.type != EventType.MouseDown || e.button != 0 || lockedObjects.Contains(obj.Id) || baseline) continue;
-                Undo.IncrementCurrentGroup(); spanUndo = Undo.GetCurrentGroup();
-                Undo.RegisterCompleteObjectUndo(presentation, "拖动显隐区间");
-                selectedObjectId = obj.Id;
+                bool startVisible = left >= row.x, endVisible = right <= row.xMax;
+                DrawTimelineRange(bar, TrackColors[6], !effect || obj.EffectEnabled,
+                    draggingSpan == span, obj.Name, $"首次可见帧 {span.First} · 首次不可见帧 {span.End}",
+                    startVisible, endVisible);
+                if (editable) AddTrackRangeCursors(bar, startVisible, endVisible);
+                if (!bar.Contains(e.mousePosition) || e.type != EventType.MouseDown || e.button != 0 || !editable) continue;
+                SelectActionObject(obj.Id);
                 StopPlayback();
-                draggingSpan = span; spanPointer = frameAt; spanStart = span.First; spanEnd = span.End;
-                float fromLeft = Mathf.Abs(e.mousePosition.x - left);
-                float fromRight = Mathf.Abs(e.mousePosition.x - right);
-                spanSide = Mathf.Min(fromLeft, fromRight) >= 7f ? 0 : fromLeft <= fromRight ? -1 : 1;
-                if (JointInspectionActive && spanSide != 0) seconds = (spanSide < 0 ? span.First : span.End) / 60f;
-                GUIUtility.hotControl = control; e.Use();
+                draggingSpan = span;
+                spanDragAttachment = obj;
+                spanPointer = e.mousePosition.x;
+                spanStart = span.First;
+                spanEnd = span.End;
+                spanUndo = -1;
+                spanSide = TrackRangeSide(bar, e.mousePosition.x, startVisible, endVisible);
+                if (effect || JointInspectionActive && spanSide != 0) seconds = (spanSide > 0 ? span.End : span.First) / 60f;
+                GUIUtility.hotControl = control;
+                e.Use();
             }
-            if (draggingSpan == null || GUIUtility.hotControl != control) return;
+            bool release = e.type == EventType.MouseUp || e.type == EventType.Ignore && !floatInputSuppressed;
+            if (draggingSpan == null || spanDragAttachment != obj ||
+                GUIUtility.hotControl != control && !(release && GUIUtility.hotControl == 0)) return;
             if (e.type == EventType.MouseDrag)
             {
-                int delta = frameAt - spanPointer;
-                bool snap = obj.Target == VisualTarget.Effect && !e.shift && spanSide != 0;
                 float pixelsPerFrame = row.width / (length * 60f);
-                if (spanSide <= 0) draggingSpan.First = snap ? SnapEffectEdge(spanStart + delta, 0, spanEnd - 1, pixelsPerFrame)
-                    : Mathf.Clamp(spanStart + delta, 0, spanSide == 0 ? int.MaxValue : spanEnd - 1);
-                if (spanSide >= 0) draggingSpan.End = snap ? SnapEffectEdge(spanEnd + delta, spanStart + 1, int.MaxValue, pixelsPerFrame)
-                    : spanSide == 0 ? draggingSpan.First + spanEnd - spanStart : Mathf.Max(spanStart + 1, spanEnd + delta);
-                if (JointInspectionActive) seconds = (spanSide > 0 ? draggingSpan.End : draggingSpan.First) / 60f;
+                int delta = Mathf.RoundToInt((e.mousePosition.x - spanPointer) / pixelsPerFrame);
+                bool snap = effect && TimelineDragSnaps(e);
+                if (effect && !snap) SetTrackSnapStatus(null);
+                int duration = spanEnd - spanStart;
+                int first = spanStart, end = spanEnd;
+                int Position(int desired, int minimum, int maximum, int movedWidth = 0) => snap
+                    ? SnapEffectEdge(desired, minimum, maximum, pixelsPerFrame, movedWidth)
+                    : Mathf.Clamp(desired, minimum, maximum);
+                if (spanSide == 0)
+                {
+                    first = Position(spanStart + delta, 0, int.MaxValue - duration, duration);
+                    end = first + duration;
+                }
+                else if (spanSide < 0) first = Position(spanStart + delta, 0, spanEnd - 1);
+                else end = Position(spanEnd + delta, spanStart + 1, int.MaxValue);
+                if (draggingSpan.First != first || draggingSpan.End != end)
+                {
+                    if (spanUndo < 0) spanUndo = BeginTrackGestureUndo(presentation, effect ? "拖动特效区间" : "拖动显隐区间");
+                    draggingSpan.First = first;
+                    draggingSpan.End = end;
+                }
+                if (followPlayhead) seconds = (spanSide > 0 ? end : first) / 60f;
                 e.Use(); Repaint();
             }
-            if (e.type == EventType.MouseUp || e.type == EventType.KeyDown && e.keyCode == KeyCode.Escape)
+            bool cancel = e.type == EventType.KeyDown && e.keyCode == KeyCode.Escape;
+            if (cancel || release)
             {
-                if (e.type == EventType.KeyDown) Undo.RevertAllDownToGroup(spanUndo); else Undo.CollapseUndoOperations(spanUndo);
-                draggingSpan = null; GUIUtility.hotControl = 0; e.Use();
+                if (spanUndo >= 0)
+                {
+                    if (cancel) Undo.RevertAllDownToGroup(spanUndo);
+                    else Undo.CollapseUndoOperations(spanUndo);
+                }
+                if (cancel && followPlayhead) seconds = (spanSide > 0 ? spanEnd : spanStart) / 60f;
+                if (cancel && effect) SetTrackSnapStatus(null);
+                draggingSpan = null;
+                spanDragAttachment = null;
+                spanUndo = -1;
+                GUIUtility.hotControl = 0;
+                e.Use();
             }
         }
         private void DrawPoseInspector(int fixedJoint = -1)

@@ -66,43 +66,30 @@ namespace BladeLab.Editor
             if ((int)layer.BuiltinEffect >= (int)BuiltinWorkbenchEffect.BladeTrail &&
                 (int)layer.BuiltinEffect <= (int)BuiltinWorkbenchEffect.WoodChips)
                 GUILayout.Label("启用时，此动作的原有同类特效由特效轨接管。", EditorStyles.wordWrappedMiniLabel);
-            GUILayout.Label("片段边缘吸附接触帧和相邻片段。按住 Shift 临时关闭。", EditorStyles.wordWrappedMiniLabel);
+            GUILayout.Label("拖动片段或边缘时可吸附到接触帧和相邻片段。按住 Shift 临时关闭。", EditorStyles.wordWrappedMiniLabel);
         }
 
-        private int SnapEffectEdge(int proposed, int firstAllowed, int lastAllowed, float pixelsPerFrame)
+        private int SnapEffectEdge(int proposed, int firstAllowed, int lastAllowed, float pixelsPerFrame, int movedWidth = 0)
         {
-            int candidate = Mathf.Clamp(proposed, firstAllowed, lastAllowed);
-            int result = candidate;
-            float distance = 7f;
-            string label = null;
-            void Consider(int frame, string title)
-            {
-                if (frame < firstAllowed || frame > lastAllowed) return;
-                float separation = Mathf.Abs(candidate - frame) * pixelsPerFrame;
-                if (separation >= distance) return;
-                distance = separation;
-                result = frame;
-                label = title;
-            }
-
+            var snap = new TrackRangeSnap(proposed, movedWidth, firstAllowed, lastAllowed, pixelsPerFrame);
             if (viewport?.EffectPreviewContact.Valid == true)
-                Consider(ActionVisuals.Frame(viewport.EffectPreviewContact.Time), "接触帧");
+                snap.Consider(ActionVisuals.Frame(viewport.EffectPreviewContact.Time), "接触帧");
             foreach (var mark in marks)
                 if (mark.Enabled && (mark.Edit == MarkEdit.Contact || mark.Row == 2 &&
                     (JointInspectionActive && !mark.Label.StartsWith("模拟", StringComparison.Ordinal) ||
                         Sword && (mark.Edit == MarkEdit.Windup || Id == "Spin"))))
-                    Consider(ActionVisuals.Frame(mark.Time), mark.Label);
+                    snap.Consider(ActionVisuals.Frame(mark.Time), mark.Label);
             if (Visuals != null)
                 foreach (var sibling in Visuals.Objects)
-                    if (sibling.Target == VisualTarget.Effect)
+                    if (sibling.Target == VisualTarget.Effect && sibling.EffectEnabled)
                         foreach (var span in sibling.Windows)
                         {
-                            if (span == draggingSpan) continue;
-                            Consider(span.First, sibling.Name + "出现帧");
-                            Consider(span.End, sibling.Name + "消失帧");
+                            if (span == draggingSpan || span.End <= span.First) continue;
+                            snap.Consider(span.First, sibling.Name + "出现帧");
+                            snap.Consider(span.End, sibling.Name + "消失帧");
                         }
-            if (label != null) status = "吸附到 " + label;
-            return result;
+            SetTrackSnapStatus(snap.Label);
+            return Mathf.RoundToInt(snap.Position);
         }
 
         private void FocusTimelineEffect(List<VisualAttachment> layers, int rows, float height, float ruler, float rowHeight)
@@ -120,16 +107,26 @@ namespace BladeLab.Editor
             foreach (var layer in layers)
             {
                 float y = area.y + ruler + rows++ * rowHeight - verticalScroll.y;
-                if (y < area.y + ruler || y + rowHeight > area.yMax - 15) continue;
-                EditorGUI.DrawRect(new Rect(area.x, y, area.width, rowHeight - 1), new Color(.15f, .22f, .22f));
+                if (y < area.y + ruler || y + rowHeight > content.yMax) continue;
+                bool selected = selectedObjectId == layer.Id;
+                var tint = TrackColors[6];
+                WorkbenchChrome.Paint(new Rect(area.x, y, content.x - area.x - 1f, rowHeight - 1f),
+                    selected ? Color.Lerp(WorkbenchChrome.Surface, tint, .14f) : WorkbenchChrome.Surface);
+                WorkbenchChrome.Paint(new Rect(content.x, y, content.width, rowHeight - 1f),
+                    Color.Lerp(WorkbenchChrome.Recess, tint, selected ? .12f : .05f));
+                if (selected) WorkbenchChrome.Paint(new Rect(area.x, y + 3f, 2f, rowHeight - 6f), tint);
                 using (new EditorGUI.DisabledScope(baseline || lockedObjects.Contains(layer.Id)))
                 {
-                    bool enabled = GUI.Toggle(new Rect(area.x + 3, y + 4, 17, 18), layer.EffectEnabled, new GUIContent("", "启用特效层"), WorkbenchChrome.Standard);
-                    if (enabled != layer.EffectEnabled) { EditVisuals("启停特效层"); layer.EffectEnabled = enabled; }
+                    if (DrawTimelineEyeButton(new Rect(area.x + 5, y + 4, 19, 18), layer.EffectEnabled,
+                        layer.EffectEnabled ? "停用特效层" : "启用特效层"))
+                    {
+                        EditVisuals("启停特效层");
+                        layer.EffectEnabled = !layer.EffectEnabled;
+                    }
                 }
-                if (GUI.Toggle(new Rect(area.x + 23, y + 3, content.x - area.x - 26, 20), selectedObjectId == layer.Id,
+                if (GUI.Toggle(new Rect(area.x + 26, y + 3, content.x - area.x - 29, 20), selected,
                     new GUIContent(layer.Name, layer.EffectTrigger == WorkbenchEffectTrigger.Contact ? "真实命中" : "固定帧"), WorkbenchChrome.Small))
-                    selectedObjectId = layer.Id;
+                    SelectActionObject(layer.Id);
                 DrawObjectTrack(layer, new Rect(content.x, y + 2, content.width, rowHeight - 4), length);
             }
         }
@@ -206,6 +203,7 @@ namespace BladeLab.Editor
                 if (EffectNames[i].IndexOf(assetQuery, StringComparison.OrdinalIgnoreCase) < 0 &&
                     EffectFields[i].IndexOf(assetQuery, StringComparison.OrdinalIgnoreCase) < 0) continue;
                 Rect row = GUILayoutUtility.GetRect(40, 23, GUILayout.ExpandWidth(true));
+                CaptureAssetPreviewRowForCheck(row);
                 var e = Event.current;
                 if (row.Contains(e.mousePosition) && e.type == EventType.MouseDrag && e.button == 0)
                 {
@@ -213,12 +211,15 @@ namespace BladeLab.Editor
                     DragAndDrop.StartDrag(EffectNames[i]);
                     e.Use();
                 }
-                if (GUI.Toggle(row, libraryEffect == i, new GUIContent(EffectNames[i], "内置特效，拖入时间轴"), WorkbenchChrome.Small) && libraryEffect != i)
+                bool selected = libraryEffect == i;
+                if (GUI.Toggle(row, selected, new GUIContent(EffectNames[i], "内置特效，拖入时间轴"), WorkbenchChrome.Small) != selected)
                 {
-                    SelectAsset(null);
-                    libraryEffect = i;
-                    DisposeEffectPreview();
-                    if (AssetPreviewEnabled) ShowAssetPreview();
+                    if (!selected)
+                    {
+                        SelectAsset(null);
+                        libraryEffect = i;
+                    }
+                    ShowAssetPreview();
                 }
             }
         }

@@ -5,9 +5,10 @@ namespace BladeLab.Editor
 {
     public sealed partial class CombatWorkbench
     {
+        private Rect assetPreviewScreenBounds;
+        internal Rect AssetPreviewScreenBounds => AssetPreviewInFrame ? assetPreviewScreenBounds : default;
         private int drawnAssetPreviewTab = -1;
-
-        internal bool AssetPreviewEnabled => !ReadFloatLayout().SuppressAssetPreview;
+        private bool finishAssetPreviewPress;
 
         internal bool AssetPreviewVisible
         {
@@ -22,20 +23,50 @@ namespace BladeLab.Editor
 
         internal void ShowAssetPreview()
         {
-            if (!AssetPreviewEnabled) return;
             var placement = FloatState(FloatTool.AssetPreview);
-            if (!placement.Closed) return;
-            placement.Closed = false;
+            if (!placement.Closed && !placement.Collapsed && !AssetPreviewNeedsRaising()) return;
+            placement.Closed = placement.Collapsed = false;
             placement.OpenAcrossModes = true;
-            floatOrder.Remove(FloatTool.AssetPreview);
-            floatOrder.Add(FloatTool.AssetPreview);
+            finishAssetPreviewPress = floatPressed && floatPressedTool == FloatTool.Assets;
+            RaiseAssetPreview();
             SaveFloatLayout();
             Repaint();
         }
 
+        private bool AssetPreviewNeedsRaising()
+        {
+            int previewIndex = floatFrames.FindIndex(frame => frame.Tool == FloatTool.AssetPreview);
+            if (previewIndex < 0) return true;
+            var rect = floatFrames[previewIndex].Rect;
+            for (int i = 0; i < floatFrames.Count; i++)
+            {
+                if (i == previewIndex) continue;
+                var other = floatFrames[i];
+                // On mouse-up the browser itself will be raised after drawing its content.
+                bool willCover = i > previewIndex || floatPressed && floatPressedTool == FloatTool.Assets && other.Tool == FloatTool.Assets;
+                if (willCover && other.Rect.Overlaps(rect)) return true;
+            }
+            return false;
+        }
+
+        private bool RaiseAssetPreview()
+        {
+            var order = floatOrder;
+            if (order.Count > 0 && order[order.Count - 1] == FloatTool.AssetPreview) return false;
+            order.Remove(FloatTool.AssetPreview);
+            order.Add(FloatTool.AssetPreview);
+            return true;
+        }
+
+        private bool CompleteAssetPreviewPress()
+        {
+            if (!finishAssetPreviewPress) return false;
+            finishAssetPreviewPress = false;
+            return AssetPreviewVisible && RaiseAssetPreview();
+        }
+
         internal void SetAssetPreviewVisible(bool visible)
         {
-            ReadFloatLayout().SuppressAssetPreview = !visible;
             if (visible)
             {
                 OpenFloatingTool(FloatTool.AssetPreview);

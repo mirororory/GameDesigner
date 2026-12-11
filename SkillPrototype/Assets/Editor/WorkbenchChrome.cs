@@ -10,6 +10,13 @@ namespace BladeLab.Editor
         private const int Inset = 6;
         private const int PixelsPerPoint = 1;
 
+        internal static Rect ScreenBounds(Rect local)
+        {
+            var min = GUIUtility.GUIToScreenPoint(local.min);
+            var max = GUIUtility.GUIToScreenPoint(local.max);
+            return Rect.MinMaxRect(min.x, min.y, max.x, max.y);
+        }
+
         private static readonly Palette Dark = new Palette(
             0x191f28, 0x1e252e, 0x222b36, 0x33404d, 0xe7eff8, 0xaebdcd,
             0x9bd3fa, 0x142939, 0x2b4156, 0x557592, 0x344354, 0x342a33, 0xffbac1);
@@ -28,6 +35,7 @@ namespace BladeLab.Editor
         internal static Color BarColor => Colors.Bar;
         internal static Color Divider => Colors.Border;
         internal static Color Accent => Colors.Accent;
+        internal static Color Text => Colors.Text;
         internal static GUIStyle Bar => Current.Bar;
         internal static GUIStyle Button => Current.Button;
         internal static GUIStyle Primary => Current.Primary;
