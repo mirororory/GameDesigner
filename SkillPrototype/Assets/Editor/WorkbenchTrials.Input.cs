@@ -73,7 +73,7 @@ namespace BladeLab.Editor
             if (presentation == null) return;
             presentation.Inputs ??= new WorkbenchInputBindings();
             var bindings = presentation.Inputs;
-            int selection = GUILayout.Toolbar(SessionState.GetInt(Session + "InputProfile", 0), InputProfiles);
+            int selection = WorkbenchChrome.Segments(SessionState.GetInt(Session + "InputProfile", 0), InputProfiles, WorkbenchChrome.Tab);
             SessionState.SetInt(Session + "InputProfile", selection);
             var profile = (WorkbenchInputProfile)selection;
             var used = new Dictionary<string, InputRow>(StringComparer.OrdinalIgnoreCase);
@@ -81,7 +81,7 @@ namespace BladeLab.Editor
             using (new EditorGUILayout.HorizontalScope())
             {
                 EditorGUILayout.LabelField("动作 / 快捷键", EditorStyles.boldLabel);
-                if (GUILayout.Button("恢复此预设", EditorStyles.miniButton, GUILayout.Width(94)))
+                if (GUILayout.Button("恢复此预设", WorkbenchChrome.Small, GUILayout.Width(94)))
                 {
                     Undo.RecordObject(presentation, "恢复输入预设");
                     foreach (var row in InputRows) bindings.Set(profile, row.Action, null);
@@ -97,14 +97,14 @@ namespace BladeLab.Editor
                 {
                     if (row.Timeline == null || focusTimeline == null)
                         EditorGUILayout.LabelField(row.Label, GUILayout.Width(164));
-                    else if (GUILayout.Button(row.Label, EditorStyles.miniButton, GUILayout.Width(164)))
+                    else if (GUILayout.Button(row.Label, WorkbenchChrome.Small, GUILayout.Width(164)))
                         focusTimeline(row.Timeline, 0f);
                     string[] choices = BindingChoices(profile, row.Action, authoredDefault);
                     var labels = new string[choices.Length];
                     labels[0] = string.IsNullOrEmpty(authoredDefault) ? "默认（未绑定）" : "默认（" + NameOfBinding(authoredDefault) + "）";
                     for (int i = 1; i < choices.Length; i++) labels[i] = NameOfBinding(choices[i]);
                     int index = Mathf.Max(0, Array.IndexOf(choices, current));
-                    int chosen = EditorGUILayout.Popup(index, labels);
+                    int chosen = WorkbenchChrome.Popup(index, labels);
                     if (chosen != index)
                     {
                         Undo.RecordObject(presentation, "编辑输入映射");

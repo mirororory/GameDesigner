@@ -43,14 +43,14 @@ namespace BladeLab.Editor
             if (!petriLayout) SelectDish(AssetDatabase.LoadAssetAtPath<PetriDishLayout>(ExampleDish));
             using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
             {
-                using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+                using (new EditorGUILayout.HorizontalScope(WorkbenchChrome.Bar))
                 {
                     var next = (PetriDishLayout)EditorGUILayout.ObjectField(petriLayout, typeof(PetriDishLayout), false);
                     if (next && next != petriLayout) SelectDish(next);
                     using (new EditorGUI.DisabledScope(!petriLayout))
                     {
-                        placingCell = GUILayout.Toggle(placingCell, "放置菌体", EditorStyles.toolbarButton);
-                        if (GUILayout.Button("试玩", EditorStyles.toolbarButton)) PetriTrial.Play(petriLayout);
+                        placingCell = GUILayout.Toggle(placingCell, "放置菌体", WorkbenchChrome.Compact);
+                        if (GUILayout.Button("试玩", WorkbenchChrome.Compact)) PetriTrial.Play(petriLayout);
                     }
                 }
                 if (!petriLayout) { EditorGUILayout.HelpBox("请选择培养皿布局。", MessageType.Info); return; }
@@ -79,19 +79,19 @@ namespace BladeLab.Editor
             seed.Radius = EditorGUILayout.Slider(seed.Radius, .15f, PetriDishLayout.DishRadius / 3);
             if (petriIndex > 0)
             {
-                seed.Kind = (PetriKind)EditorGUILayout.Popup("原型", (int)seed.Kind, PetriKindNames);
+                seed.Kind = (PetriKind)WorkbenchChrome.Popup("原型", (int)seed.Kind, PetriKindNames);
                 seed.DropOverride = (PetriPart)EditorGUILayout.EnumPopup("掉落覆盖", seed.DropOverride);
             }
             if (EditorGUI.EndChangeCheck()) SetCell(seed, "修改菌体");
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("复制"))
+                if (GUILayout.Button("复制", WorkbenchChrome.Standard))
                 {
                     seed.Position += Vector2.right * (seed.Radius * 2 + .15f);
                     AddCell(seed);
                 }
                 using (new EditorGUI.DisabledScope(petriIndex == 0))
-                    if (GUILayout.Button("删除"))
+                    if (GUILayout.Button("删除", WorkbenchChrome.Standard))
                     {
                         Undo.RecordObject(petriLayout, "删除菌体");
                         petriLayout.Others.RemoveAt(petriIndex - 1);

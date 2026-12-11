@@ -71,8 +71,8 @@ namespace BladeLab.Editor
                 int first = ActionVisuals.Frame(loopFrom);
                 int end = loopUntil > loopFrom ? ActionVisuals.Frame(loopUntil) : LastTimelineFrame;
                 EditorGUI.BeginChangeCheck();
-                int nextFirst = EditorGUILayout.DelayedIntField(new GUIContent("循环首帧", "包含此帧"), first);
-                int nextEnd = EditorGUILayout.DelayedIntField(new GUIContent("循环终点", "首次不播放的帧"), end);
+                int nextFirst = EditorGUILayout.DelayedIntField(new GUIContent("循环首帧", "包含此帧"), first, WorkbenchChrome.Number);
+                int nextEnd = EditorGUILayout.DelayedIntField(new GUIContent("循环终点", "首次不播放的帧"), end, WorkbenchChrome.Number);
                 if (EditorGUI.EndChangeCheck())
                 {
                     SetInspectionRange(nextFirst, nextEnd);
@@ -91,9 +91,9 @@ namespace BladeLab.Editor
             {
                 if (casts.Length > 0)
                 {
-                    selected = EditorGUILayout.Popup(selected, casts.Select(c => $"试招施放 #{c}").ToArray(), GUILayout.Width(110));
+                    selected = WorkbenchChrome.Popup(selected, casts.Select(c => $"试招施放 #{c}").ToArray(), GUILayout.Width(110));
                     inspectionCast = casts[selected];
-                    previewReceiptEffects = GUILayout.Toggle(previewReceiptEffects, "按回执采样特效", EditorStyles.miniButton);
+                    previewReceiptEffects = GUILayout.Toggle(previewReceiptEffects, "按回执采样特效", WorkbenchChrome.Small);
                     GUILayout.FlexibleSpace();
                     GUILayout.Label(hits[0].DraftRevision ?? "旧试招", EditorStyles.miniLabel);
                 }
@@ -142,7 +142,7 @@ namespace BladeLab.Editor
             if (viewport == null) return;
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("扫描区间穿模", EditorStyles.miniButton, GUILayout.Width(112)))
+                if (GUILayout.Button("扫描区间穿模", WorkbenchChrome.Small, GUILayout.Width(112)))
                 {
                     StopPlayback();
                     clipInterval = 0;
@@ -151,7 +151,7 @@ namespace BladeLab.Editor
                 GUILayout.Label(viewport.ClippingReport ?? "检查武器代理与身体或已选关卡的重叠。", EditorStyles.miniLabel);
             }
             var rows = viewport.ClippingResults;
-            if (ignoredClipPairs.Length > 0 && GUILayout.Button("恢复检查已忽略的组合", EditorStyles.miniButton))
+            if (ignoredClipPairs.Length > 0 && GUILayout.Button("恢复检查已忽略的组合", WorkbenchChrome.Small))
             {
                 ignoredClipPairs = Array.Empty<string>();
                 Scan();
@@ -163,12 +163,12 @@ namespace BladeLab.Editor
             {
                 if (rows.Length > 1) clipInterval = EditorGUILayout.IntSlider(clipInterval + 1, 1, rows.Length) - 1;
                 if (GUILayout.Button($"{picked.Source} / {picked.Target} · [{picked.First}, {picked.End})f · {picked.Depth * 100f:0.#} cm",
-                    EditorStyles.miniButton))
+                    WorkbenchChrome.Small))
                 {
                     StopPlayback();
                     seconds = TimelineSeek(picked.PeakFrame / 60f);
                 }
-                if (GUILayout.Button("忽略组合", EditorStyles.miniButton, GUILayout.Width(70)))
+                if (GUILayout.Button("忽略组合", WorkbenchChrome.Small, GUILayout.Width(70)))
                 {
                     ignoredClipPairs = ignoredClipPairs.Append(picked.Key).ToArray();
                     Scan();

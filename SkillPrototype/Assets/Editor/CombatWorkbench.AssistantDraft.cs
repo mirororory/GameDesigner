@@ -50,7 +50,7 @@ namespace BladeLab.Editor
         }
         internal void FindAssistantAssets(string query, int type)
         {
-            assetQuery = query ?? ""; SelectBuiltinAssetType(type); libraryPaths = null;
+            assetQuery = query ?? ""; SelectBuiltinAssetType(type); lastLibraryFilter = null;
             page = 0; libraryTab = 1; compactPage = 2; focusWorkspace = false; Repaint();
         }
         internal void FocusAssistantRecord(WorkbenchTrialRecord record) => WorkbenchTrials.FocusRecord(record, FocusTrialRecord);

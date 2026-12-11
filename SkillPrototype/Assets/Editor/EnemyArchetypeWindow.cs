@@ -35,6 +35,7 @@ namespace BladeLab.Editor
         private static bool OpenAsset(int instanceId, int line)
         {
             if (!(EditorUtility.InstanceIDToObject(instanceId) is EnemyArchetype enemy)) return false;
+            if (!WorkbenchAssetCatalog.IsUsable(enemy)) return true;
             Open(enemy);
             return true;
         }
@@ -94,24 +95,24 @@ namespace BladeLab.Editor
             if (fields.ApplyModifiedProperties()) { WorkbenchDocumentStore.Notify(); status = null; }
             DrawCollision(draft);
             if (draft.Kind == SlimeKind.Spitter) DrawProjectileCollision(draft);
-            if (draft.Behavior && GUILayout.Button("打开行为树")) CombatWorkbench.OpenStateGraph(draft.Behavior);
-            if (draft.Logic && GUILayout.Button("打开逻辑状态机")) CombatWorkbench.OpenStateGraph(draft.Logic);
+            if (draft.Behavior && GUILayout.Button("打开行为树", WorkbenchChrome.Standard)) CombatWorkbench.OpenStateGraph(draft.Behavior);
+            if (draft.Logic && GUILayout.Button("打开逻辑状态机", WorkbenchChrome.Standard)) CombatWorkbench.OpenStateGraph(draft.Logic);
             var attack = draft.AttackAction ? draft.AttackAction : draft.WeaponSet ? draft.WeaponSet.For(draft.AttackSlot) : null;
-            if (attack && GUILayout.Button("打开攻击动作与碰撞体"))
+            if (attack && GUILayout.Button("打开攻击动作与碰撞体", WorkbenchChrome.Standard))
                 CombatWorkbench.OpenCollisionAction(attack, draft.WeaponSet);
             using (new EditorGUILayout.HorizontalScope())
             {
                 using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
-                    if (GUILayout.Button("保存原型"))
+                    if (GUILayout.Button("保存原型", WorkbenchChrome.Standard))
                         status = draft.Validate(out string error) && WorkbenchDocumentStore.SaveDocument(source, out error) ? "原型已保存。" : error;
-                if (GUILayout.Button("创建变体")) EnemyVariantWindow.Open(source, bind, bindingLabel, bindingLayout, spawnId);
+                if (GUILayout.Button("创建变体", WorkbenchChrome.Standard)) EnemyVariantWindow.Open(source, bind, bindingLabel, bindingLayout, spawnId);
             }
             if (!string.IsNullOrEmpty(status)) EditorGUILayout.LabelField(status, EditorStyles.wordWrappedLabel);
         }
 
         private void DrawCollision(EnemyArchetype draft)
         {
-            showCollision = EditorGUILayout.Foldout(showCollision, "移动胶囊与受击形状", true);
+            showCollision = EditorGUILayout.Foldout(showCollision, "移动胶囊与受击形状", true, WorkbenchChrome.Foldout);
             if (!showCollision) return;
             bool enabled = draft.Collision.Enabled;
             bool nextEnabled = EditorGUILayout.Toggle("配置原型碰撞", enabled);
@@ -136,7 +137,7 @@ namespace BladeLab.Editor
 
         private void DrawProjectileCollision(EnemyArchetype draft)
         {
-            showProjectileCollision = EditorGUILayout.Foldout(showProjectileCollision, "弹体碰撞", true);
+            showProjectileCollision = EditorGUILayout.Foldout(showProjectileCollision, "弹体碰撞", true, WorkbenchChrome.Foldout);
             if (!showProjectileCollision) return;
             var shape = draft.ProjectileCollision;
             if (!CombatShapeAuthoring.DrawProjectile(ref shape, draft.Tuning?.ProjectileRadius ?? .16f, "敌人弹体")) return;
@@ -148,7 +149,7 @@ namespace BladeLab.Editor
 
         private void DrawUses()
         {
-            showUses = EditorGUILayout.Foldout(showUses, "查看使用位置", true);
+            showUses = EditorGUILayout.Foldout(showUses, "查看使用位置", true, WorkbenchChrome.Foldout);
             if (!showUses) return;
             bool found = false;
             foreach (var guid in AssetDatabase.FindAssets("t:LevelLayout"))
@@ -160,17 +161,27 @@ namespace BladeLab.Editor
                 {
                     if (spawn.Kind != LevelElementKind.EnemySpawn || spawn.Enemy != source) continue;
                     found = true;
-                    if (GUILayout.Button($"{layout.name} / {spawn.DisplayName}", EditorStyles.miniButton))
+                    if (GUILayout.Button($"{layout.name} / {spawn.DisplayName}", WorkbenchChrome.Small))
                         CombatWorkbench.OpenLevel(layout).LocateEnemySpawn(spawn.Id);
                 }
             }
             if (!found) EditorGUILayout.LabelField("已知关卡中没有引用。", EditorStyles.miniLabel);
         }
 
-        private static void DrawField(SerializedObject fields, string key, string label)
+        private void DrawField(SerializedObject fields, string key, string label)
         {
             var property = fields.FindProperty(key);
-            if (property != null) EditorGUILayout.PropertyField(property, new GUIContent(label));
+            if (property == null) return;
+            bool assetField = property.propertyType == SerializedPropertyType.ObjectReference;
+            var previous = assetField ? property.objectReferenceValue : null;
+            EditorGUILayout.PropertyField(property, new GUIContent(label));
+            if (!assetField) return;
+            if (property.objectReferenceValue && !WorkbenchAssetCatalog.IsUsable(property.objectReferenceValue))
+            {
+                property.objectReferenceValue = previous;
+                status = "请先在资产管理器中手动入库，或还原已回收的资产。";
+            }
+            WorkbenchAssetManagerWindow.RejectExternalDrop(GUILayoutUtility.GetLastRect(), () => status = "请先在资产管理器中手动入库。");
         }
 
         private static void DrawField(SerializedProperty fields, string key, string label)

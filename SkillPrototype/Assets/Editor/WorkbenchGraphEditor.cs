@@ -137,10 +137,9 @@ namespace BladeLab.Editor
 
         private void DrawToolbar(float width)
         {
-            using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+            using (new EditorGUILayout.HorizontalScope(WorkbenchChrome.Bar))
             {
-                var chosen = (WorkbenchGraphKind)EditorGUILayout.Popup((int)kind, KindLabels,
-                    EditorStyles.toolbarPopup, GUILayout.Width(96f));
+                var chosen = (WorkbenchGraphKind)WorkbenchChrome.Popup((int)kind, KindLabels, GUILayout.Width(96f));
                 if (chosen != kind)
                 {
                     Open(null);
@@ -149,12 +148,12 @@ namespace BladeLab.Editor
 
                 var source = (WorkbenchGraph)EditorGUILayout.ObjectField(SourceAsset, typeof(WorkbenchGraph), false);
                 if (source != SourceAsset) Open(source);
-                if (GUILayout.Button("示例", EditorStyles.toolbarButton, GUILayout.Width(40f))) Open(WorkbenchGraphExamples.Ensure(kind));
-                if (GUILayout.Button("新建", EditorStyles.toolbarButton, GUILayout.Width(40f))) CreateAsset();
+                if (GUILayout.Button("示例", WorkbenchChrome.Compact, GUILayout.Width(40f))) Open(WorkbenchGraphExamples.Ensure(kind));
+                if (GUILayout.Button("新建", WorkbenchChrome.Compact, GUILayout.Width(40f))) CreateAsset();
                 if (width >= 650f) DrawEditingButtons();
             }
             if (width < 650f)
-                using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar)) DrawEditingButtons();
+                using (new EditorGUILayout.HorizontalScope(WorkbenchChrome.Bar)) DrawEditingButtons();
 
             invalidNode = null;
             if (Asset && !Asset.Validate(out string error, out invalidNode))
@@ -163,7 +162,7 @@ namespace BladeLab.Editor
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     EditorGUILayout.LabelField(new GUIContent(shortError, error), EditorStyles.miniLabel);
-                    if (invalidNode != null && GUILayout.Button("定位", EditorStyles.miniButton, GUILayout.Width(42f)))
+                    if (invalidNode != null && GUILayout.Button("定位", WorkbenchChrome.Small, GUILayout.Width(42f)))
                     {
                         pinnedNode = null;
                         SelectNode(invalidNode);
@@ -177,18 +176,18 @@ namespace BladeLab.Editor
         {
             using (new EditorGUI.DisabledScope(!Asset))
             {
-                if (GUILayout.Button("添加节点", EditorStyles.toolbarButton, GUILayout.Width(65f)))
+                if (GUILayout.Button("添加节点", WorkbenchChrome.Compact, GUILayout.Width(65f)))
                     AddNodeMenu(retainedCanvas != null && retainedCanvas.visible
                         ? retainedCanvas.CenterPosition() : (new Vector2(48f, 54f) - pan) / zoom).ShowAsContext();
-                if (GUILayout.Button("适合窗口", EditorStyles.toolbarButton, GUILayout.Width(65f)))
+                if (GUILayout.Button("适合窗口", WorkbenchChrome.Compact, GUILayout.Width(65f)))
                 {
                     if (retainedCanvas != null && retainedCanvas.visible) retainedCanvas.FrameAll();
                     else FrameAll();
                 }
-                if (GUILayout.Button("参数", EditorStyles.toolbarButton, GUILayout.Width(38f))) showInspector = !showInspector;
-                search = GUILayout.TextField(search, EditorStyles.toolbarSearchField, GUILayout.MinWidth(45f), GUILayout.MaxWidth(105f));
+                if (GUILayout.Button("参数", WorkbenchChrome.Compact, GUILayout.Width(38f))) showInspector = !showInspector;
+                search = WorkbenchChrome.Search(search, "查找节点", "workbench-graph-search", GUILayout.MinWidth(45f), GUILayout.MaxWidth(105f));
                 using (new EditorGUI.DisabledScope(string.IsNullOrWhiteSpace(search)))
-                    if (GUILayout.Button("查找", EditorStyles.toolbarButton, GUILayout.Width(38f))) FindNext();
+                    if (GUILayout.Button("查找", WorkbenchChrome.Compact, GUILayout.Width(38f))) FindNext();
             }
         }
 
@@ -532,7 +531,7 @@ namespace BladeLab.Editor
 
         private void DrawInspector(float width, float height)
         {
-            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox, GUILayout.Width(width), GUILayout.Height(height)))
+            using (new EditorGUILayout.VerticalScope(WorkbenchChrome.Panel, GUILayout.Width(width), GUILayout.Height(height)))
             {
                 inspectorScroll = EditorGUILayout.BeginScrollView(inspectorScroll, GUILayout.Height(Mathf.Max(65f, height - 7f)));
                 var selected = Asset.FindNode(pinnedNode) ?? Asset.FindNode(SelectedNodeId);
@@ -540,7 +539,7 @@ namespace BladeLab.Editor
                     EditorGUILayout.HelpBox("选择节点查看参数。中键拖动平移，滚轮缩放，拖动空白框选，拖动端口建立连线。", MessageType.None);
                 else
                 {
-                    bool pin = GUILayout.Toggle(pinnedNode == selected.Id, "固定参数", EditorStyles.miniButton);
+                    bool pin = GUILayout.Toggle(pinnedNode == selected.Id, "固定参数", WorkbenchChrome.Small);
                     pinnedNode = pin ? selected.Id : null;
                     DrawNodeFields(selected);
                 }
@@ -551,7 +550,7 @@ namespace BladeLab.Editor
         private void DrawNodeFields(WorkbenchGraphNode node)
         {
             EditorGUI.BeginChangeCheck();
-            string title = EditorGUILayout.TextField("标题", node.Title ?? "");
+            string title = EditorGUILayout.TextField("标题", node.Title ?? "", WorkbenchChrome.Field);
             string key = node.Key ?? "";
             float value = node.Value;
             var action = node.Action;
@@ -560,24 +559,24 @@ namespace BladeLab.Editor
             {
                 case WorkbenchGraphNodeKind.SkillAction:
                 case WorkbenchGraphNodeKind.SkillCondition:
-                    key = EditorGUILayout.TextField("技能规则 ID", key);
+                    key = EditorGUILayout.TextField("技能规则 ID", key, WorkbenchChrome.Field);
                     if (node.Kind == WorkbenchGraphNodeKind.SkillAction && string.IsNullOrEmpty(key))
                         action = (SwordMove)EditorGUILayout.EnumPopup("项目动作", action);
                     break;
                 case WorkbenchGraphNodeKind.Wait:
-                    key = EditorGUILayout.TextField("等待事件 ID", key);
-                    value = EditorGUILayout.FloatField(string.IsNullOrEmpty(key) ? "等待（秒）" : "超时（秒）", value);
+                    key = EditorGUILayout.TextField("等待事件 ID", key, WorkbenchChrome.Field);
+                    value = EditorGUILayout.FloatField(string.IsNullOrEmpty(key) ? "等待（秒）" : "超时（秒）", value, WorkbenchChrome.Number);
                     break;
                 case WorkbenchGraphNodeKind.Task:
                     key = KeyPopup("任务", key, Tasks);
-                    value = EditorGUILayout.FloatField("时长（0 用配置）", value);
+                    value = EditorGUILayout.FloatField("时长（0 用配置）", value, WorkbenchChrome.Number);
                     break;
                 case WorkbenchGraphNodeKind.Condition:
                     key = KeyPopup("条件", key, SlimeConditions);
                     break;
                 case WorkbenchGraphNodeKind.State:
                     key = KeyPopup("史莱姆状态", key, SlimeStates);
-                    value = EditorGUILayout.FloatField("时长（0 用配置）", value);
+                    value = EditorGUILayout.FloatField("时长（0 用配置）", value, WorkbenchChrome.Number);
                     break;
                 case WorkbenchGraphNodeKind.AnimationState:
                     key = KeyPopup("动作来源", key, AnimationSources);
@@ -585,7 +584,7 @@ namespace BladeLab.Editor
                         clip = (AnimationClip)EditorGUILayout.ObjectField("片段", clip, typeof(AnimationClip), false);
                     else clip = null;
                     if (key == "ProjectAction") action = (SwordMove)EditorGUILayout.EnumPopup("项目动作", action);
-                    value = EditorGUILayout.FloatField("速度（0 用 1×）", value);
+                    value = EditorGUILayout.FloatField("速度（0 用 1×）", value, WorkbenchChrome.Number);
                     break;
             }
             if (EditorGUI.EndChangeCheck())
@@ -595,12 +594,12 @@ namespace BladeLab.Editor
             {
                 using (new EditorGUI.DisabledScope(node.Id == Asset.EntryNode ||
                     Asset.Kind == WorkbenchGraphKind.SkillFlow && node.Kind != WorkbenchGraphNodeKind.Entry))
-                    if (GUILayout.Button("设为入口")) Change("设置图入口", () => Asset.EntryNode = node.Id);
-                if (GUILayout.Button("删除节点")) { Delete(node.Id); return; }
+                    if (GUILayout.Button("设为入口", WorkbenchChrome.Standard)) Change("设置图入口", () => Asset.EntryNode = node.Id);
+                if (GUILayout.Button("删除节点", WorkbenchChrome.Standard)) { Delete(node.Id); return; }
             }
             if ((node.Kind == WorkbenchGraphNodeKind.SkillAction && string.IsNullOrEmpty(node.Key) ||
                  node.Kind == WorkbenchGraphNodeKind.AnimationState && node.Key == "ProjectAction") &&
-                LocateAction != null && GUILayout.Button("定位项目动作"))
+                LocateAction != null && GUILayout.Button("定位项目动作", WorkbenchChrome.Standard))
                 LocateAction(node.Action.ToString());
             foreach (var edge in Asset.Outgoing(node.Id).ToArray()) DrawEdge(node, edge);
             if (Asset.Kind == WorkbenchGraphKind.SkillFlow) WorkbenchDataLinkGUI.Draw(Asset, node.Id);
@@ -608,14 +607,14 @@ namespace BladeLab.Editor
 
         private void DrawEdge(WorkbenchGraphNode node, WorkbenchGraphEdge edge)
         {
-            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            using (new EditorGUILayout.VerticalScope(WorkbenchChrome.Panel))
             {
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     var target = Asset.FindNode(edge.To);
-                    if (GUILayout.Button("→ " + (target == null ? edge.To : Label(target)), EditorStyles.miniButton))
+                    if (GUILayout.Button("→ " + (target == null ? edge.To : Label(target)), WorkbenchChrome.Small))
                         SelectNode(edge.To);
-                    if (GUILayout.Button("移除", EditorStyles.miniButton, GUILayout.Width(44f)))
+                    if (GUILayout.Button("移除", WorkbenchChrome.Small, GUILayout.Width(44f)))
                     {
                         Change("删除图连线", () => Asset.Edges.Remove(edge));
                         return;
@@ -626,17 +625,17 @@ namespace BladeLab.Editor
                 if (conditions.Length == 0) return;
                 int current = Mathf.Max(0, Array.IndexOf(conditions, edge.Condition));
                 EditorGUI.BeginChangeCheck();
-                int index = EditorGUILayout.Popup("条件", current, conditions.Select(ConditionLabel).ToArray());
-                int priority = EditorGUILayout.IntField("优先顺序", edge.Priority);
+                int index = WorkbenchChrome.Popup("条件", current, conditions.Select(ConditionLabel).ToArray());
+                int priority = EditorGUILayout.IntField("优先顺序", edge.Priority, WorkbenchChrome.Number);
                 bool interrupt = edge.Interrupt;
                 if (Asset.Kind is WorkbenchGraphKind.LogicStateMachine or WorkbenchGraphKind.AnimationStateMachine)
                     interrupt = EditorGUILayout.Toggle("中断", interrupt);
                 float threshold = edge.Threshold;
                 float blend = edge.BlendSeconds;
                 if (conditions[index] is WorkbenchGraphCondition.Elapsed or WorkbenchGraphCondition.Moving or WorkbenchGraphCondition.Stationary)
-                    threshold = EditorGUILayout.FloatField("阈值", threshold);
+                    threshold = EditorGUILayout.FloatField("阈值", threshold, WorkbenchChrome.Number);
                 if (Asset.Kind == WorkbenchGraphKind.AnimationStateMachine)
-                    blend = EditorGUILayout.FloatField("混合（秒）", blend);
+                    blend = EditorGUILayout.FloatField("混合（秒）", blend, WorkbenchChrome.Number);
                 if (EditorGUI.EndChangeCheck())
                     Change("编辑图连线", () =>
                     {
@@ -652,7 +651,7 @@ namespace BladeLab.Editor
         private static string KeyPopup(string label, string value, string[] choices)
         {
             int current = Array.IndexOf(choices, value);
-            int next = EditorGUILayout.Popup(label, current, choices);
+            int next = WorkbenchChrome.Popup(label, current, choices);
             return next >= 0 ? choices[next] : value;
         }
 

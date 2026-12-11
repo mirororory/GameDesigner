@@ -15,7 +15,7 @@ namespace BladeLab.Editor
             spawn.Enemy = (EnemyArchetype)EditorGUILayout.ObjectField("敌人原型", spawn.Enemy, typeof(EnemyArchetype), false);
             var archetype = WorkbenchDocumentStore.ExistingDraft(spawn.Enemy) ?? spawn.Enemy;
             if (!archetype)
-                spawn.EnemyKind = (SlimeKind)EditorGUILayout.Popup("默认敌人", (int)spawn.EnemyKind, new[] { "冲撞怪", "吐球怪" });
+                spawn.EnemyKind = (SlimeKind)WorkbenchChrome.Popup("默认敌人", (int)spawn.EnemyKind, new[] { "冲撞怪", "吐球怪" });
             if ((archetype ? archetype.Kind : spawn.EnemyKind) == SlimeKind.Spitter && archetype && (archetype.Behavior || archetype.Logic))
             {
                 float attackRange = archetype.Tuning?.AttackRange ?? 0f;
@@ -24,7 +24,7 @@ namespace BladeLab.Editor
                 if (useOverride && !spawn.OverrideRetreatRange) spawn.RetreatRange = inherited;
                 spawn.OverrideRetreatRange = useOverride;
                 if (useOverride)
-                    spawn.RetreatRange = EditorGUILayout.FloatField("后跳距离 / 米", spawn.RetreatRange);
+                    spawn.RetreatRange = EditorGUILayout.FloatField("后跳距离 / 米", spawn.RetreatRange, WorkbenchChrome.Number);
                 else
                     EditorGUILayout.LabelField("后跳距离 / 米", archetype.OverrideRetreatRange ? $"原型 {inherited:0.00}" : $"射程 {attackRange:0.00} × 0.58 = {inherited:0.00}");
             }
@@ -42,19 +42,19 @@ namespace BladeLab.Editor
             };
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("编辑原型 · 查看使用位置")) EnemyArchetypeWindow.Open(source, bind, spawn.DisplayName, layoutSource, spawnId);
-                if (GUILayout.Button("创建变体")) EnemyVariantWindow.Open(source, bind, spawn.DisplayName, layoutSource, spawnId);
+                if (GUILayout.Button("编辑原型 · 查看使用位置", WorkbenchChrome.Standard)) EnemyArchetypeWindow.Open(source, bind, spawn.DisplayName, layoutSource, spawnId);
+                if (GUILayout.Button("创建变体", WorkbenchChrome.Standard)) EnemyVariantWindow.Open(source, bind, spawn.DisplayName, layoutSource, spawnId);
             }
-            if (archetype.Behavior && GUILayout.Button("打开敌人行为树")) CombatWorkbench.OpenStateGraph(archetype.Behavior);
-            if (archetype.Logic && GUILayout.Button("打开敌人状态机")) CombatWorkbench.OpenStateGraph(archetype.Logic);
+            if (archetype.Behavior && GUILayout.Button("打开敌人行为树", WorkbenchChrome.Standard)) CombatWorkbench.OpenStateGraph(archetype.Behavior);
+            if (archetype.Logic && GUILayout.Button("打开敌人状态机", WorkbenchChrome.Standard)) CombatWorkbench.OpenStateGraph(archetype.Logic);
             var attack = archetype.AttackAction ? archetype.AttackAction : archetype.WeaponSet ? archetype.WeaponSet.For(archetype.AttackSlot) : null;
-            if (attack && GUILayout.Button("打开攻击动作与碰撞体"))
+            if (attack && GUILayout.Button("打开攻击动作与碰撞体", WorkbenchChrome.Standard))
                 CombatWorkbench.OpenCollisionAction(attack, archetype.WeaponSet);
         }
 
         private void DrawEnemyCollision(ref LevelElement spawn, EnemyArchetype archetype)
         {
-            showEnemyCollision = EditorGUILayout.Foldout(showEnemyCollision, "移动胶囊与受击形状", true);
+            showEnemyCollision = EditorGUILayout.Foldout(showEnemyCollision, "移动胶囊与受击形状", true, WorkbenchChrome.Foldout);
             if (!showEnemyCollision) return;
             float radius = archetype && archetype.Tuning != null ? archetype.Tuning.BodyRadius
                 : SlimeTuning.Default(spawn.EnemyKind).BodyRadius;

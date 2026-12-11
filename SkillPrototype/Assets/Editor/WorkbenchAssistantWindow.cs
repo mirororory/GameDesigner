@@ -52,13 +52,17 @@ namespace BladeLab.Editor
             graphReply = null; graphComparison = null; graphIncluded = null; graphCanApply = false;
             edits = null; descriptions = null; proposedLayout = null; levelChanges = null;
         }
-        private void OnGUI() => DrawPanel();
+        private void OnGUI()
+        {
+            WorkbenchChrome.Paint(new Rect(0, 0, position.width, position.height), WorkbenchChrome.Surface);
+            DrawPanel();
+        }
 
         internal void DrawPanel()
         {
             if (!owner)
             {
-                if (GUILayout.Button("从战斗工作台打开")) { CombatWorkbench.Open(); GetWindow<CombatWorkbench>().OpenAssistant(); }
+                if (GUILayout.Button("从战斗工作台打开", WorkbenchChrome.Standard)) { CombatWorkbench.Open(); GetWindow<CombatWorkbench>().OpenAssistant(); }
                 return;
             }
             using (var area = new EditorGUILayout.ScrollViewScope(scroll))
@@ -67,7 +71,7 @@ namespace BladeLab.Editor
                 GUILayout.Label(owner.AssistantAction + "  ·  " + owner.AssistantFrame + "f", EditorStyles.boldLabel);
                 using (new EditorGUI.DisabledScope(pending != null))
                 {
-                    int next = GUILayout.Toolbar(tab,Tabs);
+                    int next = WorkbenchChrome.Segments(tab, Tabs, WorkbenchChrome.Tab);
                     if (next != tab) { ClearProposal(); notice = prompt = ""; tab = next; }
                 }
                 if (tab == 4 && !owner.ActiveGraph) { EditorGUILayout.HelpBox("先在工作台打开一张图。",MessageType.Info); return; }
@@ -81,22 +85,22 @@ namespace BladeLab.Editor
                     }
                     if (!layout)
                     {
-                        if (GUILayout.Button("打开关卡编辑器")) LevelEditorWindow.Open();
+                        if (GUILayout.Button("打开关卡编辑器", WorkbenchChrome.Standard)) LevelEditorWindow.Open();
                         EditorGUILayout.HelpBox("选择要比较的关卡资产，可生成布局操作并在关卡窗口预览。",MessageType.Info);
                         return;
                     }
                 }
-                settings = EditorGUILayout.Foldout(settings,"模型连接",true);
+                settings = EditorGUILayout.Foldout(settings,"模型连接",true, WorkbenchChrome.Foldout);
                 if (settings)
                 {
                     EditorGUI.BeginChangeCheck();
-                    endpoint = EditorGUILayout.TextField("Chat Completions 地址",endpoint);
-                    model = EditorGUILayout.TextField("模型名",model);
+                    endpoint = EditorGUILayout.TextField("Chat Completions 地址",endpoint, WorkbenchChrome.Field);
+                    model = EditorGUILayout.TextField("模型名",model, WorkbenchChrome.Field);
                     token = EditorGUILayout.PasswordField("密钥（仅本次）",token);
                     structured=EditorGUILayout.Toggle("请求 JSON Schema 输出",structured);
                     if (EditorGUI.EndChangeCheck()) { EditorPrefs.SetString(EndpointPref,endpoint); EditorPrefs.SetString(ModelPref,model); EditorPrefs.SetBool(EndpointPref+".structured",structured); availableModels=Array.Empty<string>(); }
                     using(new EditorGUI.DisabledScope(discovering!=null || pending!=null))
-                        if(GUILayout.Button("从服务读取可用模型"))
+                        if(GUILayout.Button("从服务读取可用模型", WorkbenchChrome.Standard))
                         {
                             cancel=new CancellationTokenSource();
                             discovering=WorkbenchAssistantModel.Models(endpoint,token,cancel.Token);
@@ -105,24 +109,24 @@ namespace BladeLab.Editor
                     {
                         string[] choices=new[]{"选择模型…"}.Concat(availableModels).ToArray();
                         int current=Array.IndexOf(availableModels,model)+1;
-                        int next=EditorGUILayout.Popup(current,choices);
+                        int next=WorkbenchChrome.Popup(current, choices);
                         if(next>0 && next!=current) {model=availableModels[next-1]; EditorPrefs.SetString(ModelPref,model);}
                     }
                 }
                 GUILayout.Label(tab == 0 ? "描述要修改的动作" : tab == 1 ? "描述要找的素材" : tab == 2 ? "向模型询问试招记录" : tab == 4 ? "描述节点、数据线、技能规则或对应帧的修改" : "描述关卡修改",EditorStyles.boldLabel);
-                prompt = EditorGUILayout.TextArea(prompt,GUILayout.MinHeight(46));
-                showContext = EditorGUILayout.Foldout(showContext,"查看发送给模型的内容",true);
+                prompt = EditorGUILayout.TextArea(prompt, WorkbenchChrome.TextArea,GUILayout.MinHeight(46));
+                showContext = EditorGUILayout.Foldout(showContext,"查看发送给模型的内容",true, WorkbenchChrome.Foldout);
                 if (showContext) EditorGUILayout.SelectableLabel(Context() + "\n" + prompt,EditorStyles.wordWrappedMiniLabel,GUILayout.MinHeight(65));
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     using (new EditorGUI.DisabledScope(pending != null || discovering != null || string.IsNullOrWhiteSpace(prompt) || string.IsNullOrWhiteSpace(model)))
-                        if (GUILayout.Button("发送给模型生成草稿")) StartRequest();
-                    if (pending != null && GUILayout.Button("取消",GUILayout.Width(50))) { CancelPending(); notice="已取消"; }
+                        if (GUILayout.Button("发送给模型生成草稿", WorkbenchChrome.Standard)) StartRequest();
+                    if (pending != null && GUILayout.Button("取消", WorkbenchChrome.Standard,GUILayout.Width(50))) { CancelPending(); notice="已取消"; }
                 }
                 using (new EditorGUILayout.HorizontalScope()) 
                 {
-                    if (GUILayout.Button("复制提示词")) EditorGUIUtility.systemCopyBuffer=Schema()+"\n"+Context()+"\n编辑要求："+prompt;
-                    if (GUILayout.Button("从剪贴板导入建议"))
+                    if (GUILayout.Button("复制提示词", WorkbenchChrome.Standard)) EditorGUIUtility.systemCopyBuffer=Schema()+"\n"+Context()+"\n编辑要求："+prompt;
+                    if (GUILayout.Button("从剪贴板导入建议", WorkbenchChrome.Standard))
                     {
                         try
                         {
@@ -143,7 +147,7 @@ namespace BladeLab.Editor
                 if (tab == 3 && proposedLayout != null)
                 {
                     foreach (string line in levelChanges) GUILayout.Label(line,EditorStyles.wordWrappedLabel);
-                    if (GUILayout.Button("在关卡编辑器比较与采纳"))
+                    if (GUILayout.Button("在关卡编辑器比较与采纳", WorkbenchChrome.Standard))
                     {
                         if (JsonUtility.ToJson(layout.Data) == levelRevision) LevelEditorWindow.PreviewDraft(layout,proposedLayout);
                         else notice = "关卡已修改，请重新生成草稿";
@@ -156,8 +160,8 @@ namespace BladeLab.Editor
             GUILayout.Label("离线工具",EditorStyles.miniBoldLabel);
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("估计握点与剑尖")) Stage(new[] { new ActionEdit {kind="markers"} });
-                if (GUILayout.Button("木屑与命中火花"))
+                if (GUILayout.Button("估计握点与剑尖", WorkbenchChrome.Standard)) Stage(new[] { new ActionEdit {kind="markers"} });
+                if (GUILayout.Button("木屑与命中火花", WorkbenchChrome.Standard))
                 {
                     int frame = owner.AssistantFrame;
                     Stage(new[] { new ActionEdit {kind="effect",index=8,frame=frame,end=frame+18},
@@ -301,7 +305,7 @@ namespace BladeLab.Editor
                 }
             }
             using(new EditorGUI.DisabledScope(staged.Changes.Count==0))
-                if(GUILayout.Button("采纳勾选项"))
+                if(GUILayout.Button("采纳勾选项", WorkbenchChrome.Standard))
                     try { staged.Commit(); ClearProposal(); notice="已应用，可在工作台撤销"; }
                     catch(Exception e) { notice=e.Message; }
         }

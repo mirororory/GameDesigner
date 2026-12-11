@@ -83,11 +83,11 @@ namespace BladeLab.Editor
 
         private void DrawTrajectoryTools(VisualAttachment attachment)
         {
-            trajectoryExpanded = EditorGUILayout.Foldout(trajectoryExpanded, "武器标记与剑尖轨迹", true);
+            trajectoryExpanded = EditorGUILayout.Foldout(trajectoryExpanded, "武器标记与剑尖轨迹", true, WorkbenchChrome.Foldout);
             if (!trajectoryExpanded) return;
             using (new EditorGUI.DisabledScope(baseline))
             {
-                var mode = GUILayout.Toolbar(trajectoryMode, new[] { "浏览", "编辑曲线", "校正标记", "画线" }, EditorStyles.miniButton);
+                var mode = WorkbenchChrome.Segments(trajectoryMode, new[] { "浏览", "编辑曲线", "校正标记", "画线" }, WorkbenchChrome.Small);
                 if (mode != trajectoryMode) { trajectoryMode = mode; StopPlayback(); Repaint(); }
                 if (trajectoryMode == 2)
                 {
@@ -117,7 +117,7 @@ namespace BladeLab.Editor
                 });
             EditorGUILayout.LabelField("模型局部坐标。可在预览中直接拖动点与方向。", EditorStyles.wordWrappedMiniLabel);
             if (attachment == null && presentation.SwordEquipment && presentation.SwordEquipment.Model &&
-                GUILayout.Button("保存共享武器标记", EditorStyles.miniButton))
+                GUILayout.Button("保存共享武器标记", WorkbenchChrome.Small))
                 AssetDatabase.SaveAssetIfDirty(presentation.SwordEquipment);
         }
 
@@ -128,7 +128,7 @@ namespace BladeLab.Editor
             BladeTrajectory path = ShownTrajectoryScore?.WeaponTrajectory;
             if (path == null)
             {
-                if (GUILayout.Button("创建剑尖曲线"))
+                if (GUILayout.Button("创建剑尖曲线", WorkbenchChrome.Standard))
                 {
                     var settings = Shown.Get((SwordMove)action);
                     float now = Mathf.Max(0f, seconds - TrajectoryClockOffset);
@@ -147,13 +147,13 @@ namespace BladeLab.Editor
             using (var changes = new EditorGUI.ChangeCheckScope())
             {
                 bool enabled = EditorGUILayout.Toggle("启用曲线", path.Enabled);
-                var space = (BladeTrajectorySpace)EditorGUILayout.Popup("坐标空间", (int)path.Space, TrajectorySpaces);
-                var orientation = (BladeOrientationMode)EditorGUILayout.Popup("武器朝向", (int)path.Orientation, BladeOrientations);
+                var space = (BladeTrajectorySpace)WorkbenchChrome.Popup("坐标空间", (int)path.Space, TrajectorySpaces);
+                var orientation = (BladeOrientationMode)WorkbenchChrome.Popup("武器朝向", (int)path.Orientation, BladeOrientations);
                 Vector3 tangentUp = orientation == BladeOrientationMode.PathTangent
                     ? EditorGUILayout.Vector3Field("切线参考上方", path.TangentUp) : path.TangentUp;
                 bool tangentUpChanged = tangentUp != path.TangentUp;
-                float start = EditorGUILayout.DelayedFloatField("开始 (秒)", path.Start);
-                float end = EditorGUILayout.DelayedFloatField("结束 (秒)", path.End);
+                float start = EditorGUILayout.DelayedFloatField("开始 (秒)", path.Start, WorkbenchChrome.Number);
+                float end = EditorGUILayout.DelayedFloatField("结束 (秒)", path.End, WorkbenchChrome.Number);
                 var progress = EditorGUILayout.CurveField("时间 → 进度", path.Progress ?? AnimationCurve.Linear(0f, 0f, 1f, 1f),
                     Color.cyan, new Rect(0f, 0f, 1f, 1f));
                 float chest = EditorGUILayout.Slider("胸部跟随", path.ChestFollow, 0f, 1f);
@@ -193,14 +193,14 @@ namespace BladeLab.Editor
             }
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("上一帧", EditorStyles.miniButton)) ScrubTrajectory(-1);
-                if (GUILayout.Button("下一帧", EditorStyles.miniButton)) ScrubTrajectory(1);
+                if (GUILayout.Button("上一帧", WorkbenchChrome.Small)) ScrubTrajectory(-1);
+                if (GUILayout.Button("下一帧", WorkbenchChrome.Small)) ScrubTrajectory(1);
             }
         }
 
         private void DrawTrajectoryFeet(BladeTrajectory path)
         {
-            var space = (BladeTrajectorySpace)EditorGUILayout.Popup("脚锁空间", (int)path.FootSpace, TrajectorySpaces);
+            var space = (BladeTrajectorySpace)WorkbenchChrome.Popup("脚锁空间", (int)path.FootSpace, TrajectorySpaces);
             if (space != path.FootSpace)
                 EditTrajectory("更改脚锁空间", value =>
                 {
@@ -220,7 +220,7 @@ namespace BladeLab.Editor
                 if (!locked) return;
                 var value = EditorGUILayout.Vector3Field(left ? "左脚锚点" : "右脚锚点", anchor);
                 if (value != anchor) SetFoot(true, value);
-                if (viewport != null && GUILayout.Button(left ? "记录当前左脚位置" : "记录当前右脚位置", EditorStyles.miniButton))
+                if (viewport != null && GUILayout.Button(left ? "记录当前左脚位置" : "记录当前右脚位置", WorkbenchChrome.Small))
                     SetFoot(true, viewport.CaptureFootAnchor(left, space));
                 void SetFoot(bool active, Vector3 point) => EditTrajectory("更改脚锁", trajectory =>
                 {
@@ -235,7 +235,7 @@ namespace BladeLab.Editor
             var points = path.Points ?? Array.Empty<BladeTrajectoryPoint>();
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("记录当前剑尖", EditorStyles.miniButton) && viewport != null)
+                if (GUILayout.Button("记录当前剑尖", WorkbenchChrome.Small) && viewport != null)
                 {
                     var point = viewport.CaptureTrajectoryPoint(path.Space, path.ProgressAt(seconds - TrajectoryClockOffset));
                     if (point != null)
@@ -247,7 +247,7 @@ namespace BladeLab.Editor
                         });
                 }
                 using (new EditorGUI.DisabledScope(points.Length == 0 || trajectoryPoint < 0 || trajectoryPoint >= points.Length))
-                    if (GUILayout.Button("删除点", EditorStyles.miniButton))
+                    if (GUILayout.Button("删除点", WorkbenchChrome.Small))
                         EditTrajectory("删除曲线点", value =>
                         {
                             value.Points = points.Where((_, i) => i != trajectoryPoint).ToArray();
@@ -255,8 +255,7 @@ namespace BladeLab.Editor
                         });
             }
             if (points.Length == 0) return;
-            trajectoryPoint = EditorGUILayout.Popup("控制点", Mathf.Clamp(trajectoryPoint, 0, points.Length - 1),
-                points.Select((p, i) => $"{i + 1} · {p.Time:P1}").ToArray());
+            trajectoryPoint = WorkbenchChrome.Popup("控制点", Mathf.Clamp(trajectoryPoint, 0, points.Length - 1), points.Select((p, i) => $"{i + 1} · {p.Time:P1}").ToArray());
             var current = points[trajectoryPoint];
             using var fields = new EditorGUI.ChangeCheckScope();
             float time = EditorGUILayout.Slider("路径进度", current.Time, 0f, 1f);
@@ -266,7 +265,7 @@ namespace BladeLab.Editor
             Vector3 edge = path.Orientation == BladeOrientationMode.Keyframed
                 ? EditorGUILayout.Vector3Field("刃向旋转", current.EdgeEuler) : current.EdgeEuler;
             float roll = path.Orientation == BladeOrientationMode.PathTangent
-                ? EditorGUILayout.FloatField("刀刃滚转 (°)", current.Roll) : current.Roll;
+                ? EditorGUILayout.FloatField("刀刃滚转 (°)", current.Roll, WorkbenchChrome.Number) : current.Roll;
             if (fields.changed)
                 EditTrajectory("编辑曲线点", _ =>
                 {

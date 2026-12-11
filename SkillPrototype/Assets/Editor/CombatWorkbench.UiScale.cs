@@ -42,8 +42,8 @@ namespace BladeLab.Editor
         private void DrawUiScale()
         {
             var label = new GUIContent($"{uiScale:P0}", "调整界面缩放");
-            Rect button = GUILayoutUtility.GetRect(label, EditorStyles.toolbarDropDown);
-            if (GUI.Button(button, label, EditorStyles.toolbarDropDown))
+            Rect button = WorkbenchChrome.DropDownRect(label);
+            if (WorkbenchChrome.DropDown(button, label))
                 PopupWindow.Show(button, new ScalePopup(this));
         }
 
@@ -58,11 +58,11 @@ namespace BladeLab.Editor
                 using var panel = new EditorGUILayout.VerticalScope(EditorStyles.inspectorDefaultMargins);
                 EditorGUILayout.LabelField("界面缩放", host.uiScale.ToString("P0"), EditorStyles.boldLabel);
                 EditorGUI.BeginChangeCheck();
-                float scale = GUILayout.HorizontalSlider(host.uiScale, MinUiScale, MaxUiScale);
+                float scale = WorkbenchChrome.Slider(host.uiScale, MinUiScale, MaxUiScale);
                 if (EditorGUI.EndChangeCheck()) host.SetUiScale(scale);
                 using var row = new EditorGUILayout.HorizontalScope();
-                if (GUILayout.Button("一键推荐")) host.SetUiScale(host.RecommendedScale());
-                if (GUILayout.Button("恢复 100%")) host.SetUiScale(1f);
+                if (GUILayout.Button("一键推荐", WorkbenchChrome.Secondary)) host.SetUiScale(host.RecommendedScale());
+                if (GUILayout.Button("恢复 100%", WorkbenchChrome.Button)) host.SetUiScale(1f);
             }
         }
     }

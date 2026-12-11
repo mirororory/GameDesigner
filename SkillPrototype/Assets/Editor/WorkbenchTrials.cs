@@ -79,7 +79,7 @@ namespace BladeLab.Editor
                 DrawGraphBindings();
                 if(graphBindingFold)DrawCases(settingsJson,presentation);
                 string previous=SessionState.GetString(Session+"LastInput","");
-                if (previous.Length>0 && GUILayout.Button("用上一次脚本输入重试当前草稿"))
+                if (previous.Length>0 && GUILayout.Button("用上一次脚本输入重试当前草稿", WorkbenchChrome.Standard))
                 {
                     var replay=JsonUtility.FromJson<WorkbenchTrialRequest>(previous);
                     replay.SettingsJson=settingsJson;
@@ -90,7 +90,7 @@ namespace BladeLab.Editor
                 DrawAuthoredLevel(action, settingsJson, presentation, target, charge, gunOptions, prepareLevelPlay, beginLevelPlay);
                 var request = DrawArrangement(action, settingsJson, target, charge, gunOptions);
                 using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
-                    if (GUILayout.Button("进入实战试验", GUILayout.Height(28)))
+                    if (GUILayout.Button("进入实战试验", WorkbenchChrome.Standard, GUILayout.Height(28)))
                     {
                         request.PresentationJson = presentation == null ? null : EditorJsonUtility.ToJson(presentation);
                         Launch(request);
@@ -113,7 +113,7 @@ namespace BladeLab.Editor
                     EditorGUILayout.LabelField($"{record.TrialSeconds,6:0.000}s · {ResultLabels[(int)record.Result]} · {record.Detail} {record.TargetId}  {record.DraftRevision}", EditorStyles.wordWrappedMiniLabel);
                     using (new EditorGUI.DisabledScope(focusTimeline == null))
                     {
-                        if (GUILayout.Button("定位", EditorStyles.miniButton, GUILayout.Width(44)))
+                        if (GUILayout.Button("定位", WorkbenchChrome.Small, GUILayout.Width(44)))
                         {
                             FocusRecord(record, focusTimeline);
                         }
@@ -129,7 +129,7 @@ namespace BladeLab.Editor
             var chosen=(SceneAsset)EditorGUILayout.ObjectField("实战测试场景",currentScene,typeof(SceneAsset),false);
             if(chosen!=currentScene) SessionState.SetString(Session+"TestScene",chosen?AssetDatabase.GetAssetPath(chosen):ScenePath);
             EditorGUILayout.LabelField("自建场景需要包含 PracticeScene 训练场入口。",EditorStyles.wordWrappedMiniLabel);
-            if(GUILayout.Button("使用坡面、台阶与墙体试验场"))
+            if(GUILayout.Button("使用坡面、台阶与墙体试验场", WorkbenchChrome.Standard))
             {
                 WorkbenchTerrainScene.Create();
                 SessionState.SetString(Session+"TestScene",WorkbenchTerrainScene.Path);
@@ -143,7 +143,7 @@ namespace BladeLab.Editor
             WorkbenchTrialRequest authored = preset == null ? null : preset.Read();
             if (authored == null)
             {
-                request.Scenario = (WorkbenchScenario)EditorGUILayout.Popup("实战场景", SessionState.GetInt(Session + "Scenario", 0), Scenarios);
+                request.Scenario = (WorkbenchScenario)WorkbenchChrome.Popup("实战场景", SessionState.GetInt(Session + "Scenario", 0), Scenarios);
                 SessionState.SetInt(Session + "Scenario", (int)request.Scenario);
                 if (request.Scenario is WorkbenchScenario.Selected or WorkbenchScenario.ChargedThrust or WorkbenchScenario.StrafeBurst)
                 {
@@ -161,13 +161,12 @@ namespace BladeLab.Editor
                 SessionState.SetFloat(Session + "Stamina", request.InitialStamina);
                 if (request.Scenario == WorkbenchScenario.RollBoundary)
                 {
-                    request.Boundary = (WorkbenchRollBoundary)EditorGUILayout.Popup("冲撞接触时刻", SessionState.GetInt(Session + "Boundary", 1), Boundaries);
+                    request.Boundary = (WorkbenchRollBoundary)WorkbenchChrome.Popup("冲撞接触时刻", SessionState.GetInt(Session + "Boundary", 1), Boundaries);
                     SessionState.SetInt(Session + "Boundary", (int)request.Boundary);
                 }
                 if (request.Scenario == WorkbenchScenario.Slimes)
                 {
-                    request.Slimes = (WorkbenchSlimeGroup)EditorGUILayout.Popup("出场怪物", SessionState.GetInt(Session + "Slimes", 0),
-                        new[] { "冲撞怪与吐球怪", "冲撞怪", "吐球怪" });
+                    request.Slimes = (WorkbenchSlimeGroup)WorkbenchChrome.Popup("出场怪物", SessionState.GetInt(Session + "Slimes", 0), new[] { "冲撞怪与吐球怪", "冲撞怪", "吐球怪" });
                     SessionState.SetInt(Session + "Slimes", (int)request.Slimes);
                 }
                 if (request.Scenario == WorkbenchScenario.ChargedThrust)
@@ -182,10 +181,10 @@ namespace BladeLab.Editor
                 }
                 if (request.Scenario == WorkbenchScenario.StrafeBurst)
                 {
-                    request.Seed = EditorGUILayout.IntField("摆动种子", request.Seed);
+                    request.Seed = EditorGUILayout.IntField("摆动种子", request.Seed, WorkbenchChrome.Number);
                     SessionState.SetInt(Session + "Seed", request.Seed);
                 }
-                if (GUILayout.Button("将当前布置保存为项目资产")) SaveArrangement(request);
+                if (GUILayout.Button("将当前布置保存为项目资产", WorkbenchChrome.Standard)) SaveArrangement(request);
             }
             else
             {
@@ -193,7 +192,7 @@ namespace BladeLab.Editor
                 request = JsonUtility.FromJson<WorkbenchTrialRequest>(json);
                 request.SettingsJson = settingsJson;
                 EditorGUILayout.LabelField("已选布置", $"{Scenarios[(int)request.Scenario]} · {request.Distance:0.##} m · {request.Direction:0}° · 耐力 {request.InitialStamina:0}");
-                if (GUILayout.Button("在检视器编辑布置")) Selection.activeObject = preset;
+                if (GUILayout.Button("在检视器编辑布置", WorkbenchChrome.Standard)) Selection.activeObject = preset;
             }
             return request;
         }
@@ -236,7 +235,7 @@ namespace BladeLab.Editor
             if (game == null)
             {
                 EditorGUILayout.LabelField("正在载入练习场…");
-                if (GUILayout.Button("返回工作台")) Stop();
+                if (GUILayout.Button("返回工作台", WorkbenchChrome.Standard)) Stop();
                 return;
             }
             EditorGUILayout.LabelField($"{(game.ReplayingControls ? "输入回放" : game.WorkbenchAutomatic ? "脚本试验" : "手动操作")} · {game.WorkbenchTime:0.000}s · 生命 {game.PlayerHealth} · 耐力 {game.Stamina:0}");
@@ -253,13 +252,13 @@ namespace BladeLab.Editor
             }
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button(game.Paused ? "继续" : "暂停")) game.Paused = !game.Paused;
-                if (GUILayout.Button(game.ReplayingControls?"单步输入":"单步 1/60 s")) game.StepTrialInput();
-                if (GUILayout.Button("运行到下个事件")) game.StepToNextTrialEvent();
-                if (GUILayout.Button("重试")) game.RerunWorkbenchTrial();
+                if (GUILayout.Button(game.Paused ? "继续" : "暂停", WorkbenchChrome.Standard)) game.Paused = !game.Paused;
+                if (GUILayout.Button(game.ReplayingControls?"单步输入":"单步 1/60 s", WorkbenchChrome.Standard)) game.StepTrialInput();
+                if (GUILayout.Button("运行到下个事件", WorkbenchChrome.Standard)) game.StepToNextTrialEvent();
+                if (GUILayout.Button("重试", WorkbenchChrome.Standard)) game.RerunWorkbenchTrial();
                 using (new EditorGUI.DisabledScope(!game.WorkbenchAutomatic && !game.ReplayingControls))
-                    if (GUILayout.Button("手动接管")) game.ResumeManualControl();
-                if (GUILayout.Button("返回工作台")) Stop();
+                    if (GUILayout.Button("手动接管", WorkbenchChrome.Standard)) game.ResumeManualControl();
+                if (GUILayout.Button("返回工作台", WorkbenchChrome.Standard)) Stop();
             }
         }
 

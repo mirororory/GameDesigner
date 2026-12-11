@@ -96,37 +96,41 @@ namespace BladeLab.Editor
             RestoreTimelineMark();
             if (viewLength <= 0f) FitTimeline();
             float length = Mathf.Max(.1f, viewLength);
-            using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+            float columnWidth = drawingGraphTimeline ? WorkspaceWidth : ActionColumnWidth;
+            bool twoRows = columnWidth < TimelineSingleRowWidth;
+            bool separateFrameControls = columnWidth < TimelineTwoRowWidth;
+            using (new EditorGUILayout.HorizontalScope(WorkbenchChrome.Bar))
             {
-                if (GUILayout.Button(playing ? "暂停" : "播放", EditorStyles.toolbarButton, GUILayout.Width(42))) TogglePlayback();
-                if (GUILayout.Button("‹", EditorStyles.toolbarButton, GUILayout.Width(22))) StepTimelineFrame(-1);
-                if (GUILayout.Button("›", EditorStyles.toolbarButton, GUILayout.Width(22))) StepTimelineFrame(1);
-                if (GUILayout.Button("完整", EditorStyles.toolbarButton, GUILayout.Width(38))) FitTimeline();
-                if (GUILayout.Button("−", EditorStyles.toolbarButton, GUILayout.Width(22))) viewLength *= 1.25f;
-                if (GUILayout.Button("+", EditorStyles.toolbarButton, GUILayout.Width(22))) viewLength = Mathf.Max(.04f, viewLength / 1.25f);
+                if (GUILayout.Button(new GUIContent(playing ? "Ⅱ" : "▶", playing ? "暂停（空格）" : "播放（空格）"),
+                    WorkbenchChrome.Secondary, GUILayout.Width(27))) TogglePlayback();
+                if (GUILayout.Button(new GUIContent("‹", "上一帧"), WorkbenchChrome.Button, GUILayout.Width(22))) StepTimelineFrame(-1);
+                if (GUILayout.Button(new GUIContent("›", "下一帧"), WorkbenchChrome.Button, GUILayout.Width(22))) StepTimelineFrame(1);
+                if (!separateFrameControls) WorkbenchChrome.Separate();
+                if (GUILayout.Button(new GUIContent("完整", "缩放至完整动作"), WorkbenchChrome.Button)) FitTimeline();
+                if (GUILayout.Button(new GUIContent("−", "缩小时间轴"), WorkbenchChrome.Button, GUILayout.Width(22))) viewLength *= 1.25f;
+                if (GUILayout.Button(new GUIContent("+", "放大时间轴"), WorkbenchChrome.Button, GUILayout.Width(22))) viewLength = Mathf.Max(.04f, viewLength / 1.25f);
                 EditorGUI.BeginChangeCheck();
-                speed = EditorGUILayout.Popup(speed == 1 ? 2 : speed == .5f ? 1 : 0, new[] { "¼×", "½×", "1×" }, EditorStyles.toolbarPopup, GUILayout.Width(43))
+                speed = WorkbenchChrome.Popup(speed == 1 ? 2 : speed == .5f ? 1 : 0, new[] { "¼×", "½×", "1×" }, GUILayout.Width(47))
                     switch
                 { 0 => .25f, 1 => .5f, _ => 1f };
-                sounds = GUILayout.Toggle(sounds, "声音", EditorStyles.toolbarButton, GUILayout.Width(38));
-                loopSelection = GUILayout.Toggle(loopSelection, "局部循环", EditorStyles.toolbarButton, GUILayout.Width(58));
-                if (!drawingGraphTimeline && GUILayout.Toggle(jointInspection, new GUIContent("联合检查", "按住 Shift 拖动时间标尺框选区间"), EditorStyles.toolbarButton) != jointInspection)
-                {
-                    jointInspection = !jointInspection;
-                    if (jointInspection)
-                    {
-                        if (loopUntil <= loopFrom) SetInspectionRange(0, LastTimelineFrame);
-                        loopSelection = true;
-                        seconds = TimelineSeek(seconds);
-                    }
-                }
                 if (EditorGUI.EndChangeCheck()) RestartTimelineAudio();
-                GUILayout.FlexibleSpace();
-                if (GUILayout.Button("‹◆", EditorStyles.toolbarButton)) JumpPose(false);
-                int frame = EditorGUILayout.DelayedIntField(ActionVisuals.Frame(seconds), GUILayout.Width(38));
-                if (frame != ActionVisuals.Frame(seconds)) { StopPlayback(); seconds = TimelineSeek(frame / 60f); }
-                GUILayout.Label($"f · {seconds:F2}s", EditorStyles.miniLabel);
-                if (GUILayout.Button("◆›", EditorStyles.toolbarButton)) JumpPose(true);
+                if (!twoRows)
+                {
+                    WorkbenchChrome.Separate();
+                    DrawTimelineOptions();
+                    DrawTimelineFrameControls();
+                }
+            }
+            if (twoRows)
+            {
+                using var row = new EditorGUILayout.HorizontalScope(WorkbenchChrome.Bar);
+                DrawTimelineOptions();
+                if (!separateFrameControls) DrawTimelineFrameControls();
+            }
+            if (separateFrameControls)
+            {
+                using var row = new EditorGUILayout.HorizontalScope(WorkbenchChrome.Bar);
+                DrawTimelineFrameControls();
             }
             if (JointInspectionActive)
                 DrawJointInspectionRange();
@@ -135,8 +139,8 @@ namespace BladeLab.Editor
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     EditorGUI.BeginChangeCheck();
-                    loopFrom = Mathf.Clamp(EditorGUILayout.FloatField("循环开始 (s)", loopFrom), 0, Duration());
-                    loopUntil = Mathf.Clamp(EditorGUILayout.FloatField("结束 (s)", loopUntil > loopFrom ? loopUntil : Duration()), loopFrom, Duration());
+                    loopFrom = Mathf.Clamp(EditorGUILayout.FloatField("循环开始 (s)", loopFrom, WorkbenchChrome.Number), 0, Duration());
+                    loopUntil = Mathf.Clamp(EditorGUILayout.FloatField("结束 (s)", loopUntil > loopFrom ? loopUntil : Duration(), WorkbenchChrome.Number), loopFrom, Duration());
                     if (EditorGUI.EndChangeCheck()) RestartTimelineAudio();
                 }
             }
@@ -179,17 +183,17 @@ namespace BladeLab.Editor
                 float y = area.y + ruler + rowPositions[i] * rowHeight - verticalScroll.y;
                 if (y < area.y + ruler || y + rowHeight > area.yMax - 15) continue;
                 var line = new Rect(area.x, y, area.width, rowHeight - 1);
-                EditorGUI.DrawRect(line, new Color(.17f, .19f, .20f));
+                WorkbenchChrome.Paint(line, WorkbenchChrome.Surface);
                 bool enabled = !Sword || ActionScore.Enabled(settings.Score, i);
                 GUI.Label(new Rect(area.x + 3, y + 3, 53, 20), Rows[i], EditorStyles.miniLabel);
                 if (Sword && action < 4 && i > 0)
                 {
                     using (new EditorGUI.DisabledScope(baseline))
-                        if (GUI.Toggle(new Rect(area.x + 56, y + 3, 20, 20), enabled, new GUIContent("", "启用这条轨道")) != enabled)
+                        if (GUI.Toggle(new Rect(area.x + 56, y + 3, 20, 20), enabled, new GUIContent("", "启用这条轨道"), WorkbenchChrome.Standard) != enabled)
                         { Undo.RecordObject(draft, "启停轨道"); EditableScore().Rows[i].Enabled = !enabled; }
                 }
                 bool locked = lockedRows.Contains(i);
-                if (GUI.Toggle(new Rect(area.x + 77, y + 3, 45, 20), locked, "锁", EditorStyles.miniButton) != locked)
+                if (GUI.Toggle(new Rect(area.x + 77, y + 3, 45, 20), locked, "锁", WorkbenchChrome.Toggle) != locked)
                 { if (locked) lockedRows.Remove(i); else lockedRows.Add(i); }
                 if (i == timelineRow) EditorGUI.DrawRect(new Rect(area.x, y, 2, rowHeight), TrackColors[i]);
             }
@@ -207,6 +211,7 @@ namespace BladeLab.Editor
                 e.Use(); Repaint();
             }
             GUI.BeginClip(content);
+            WorkbenchChrome.Paint(new Rect(0, 0, content.width, ruler), WorkbenchChrome.BarColor);
             if (loopUntil > loopFrom && (loopSelection || pointerMode == 4 || pointerMode == 6))
             {
                 float x = X(loopFrom) - content.x;
@@ -215,7 +220,7 @@ namespace BladeLab.Editor
             for (int tick = 0; tick <= 10; tick++)
             {
                 float t = viewStart + length * tick / 10, x = content.width * tick / 10;
-                EditorGUI.DrawRect(new Rect(x, ruler, 1, content.height - ruler), new Color(.7f, .7f, .7f, .15f));
+                WorkbenchChrome.Paint(new Rect(x, ruler, 1, content.height - ruler), WorkbenchChrome.Divider);
                 GUI.Label(new Rect(x, 0, 55, ruler), $"{t * 60:0}f", EditorStyles.miniLabel);
             }
             Mark? hit = null;
@@ -264,7 +269,7 @@ namespace BladeLab.Editor
             }
             // Clip state converts event mouse coordinates, while input processing below uses window coordinates.
             float playX = X(ViewportSeconds) - content.x;
-            EditorGUI.DrawRect(new Rect(playX, ruler, 1, content.height - ruler), Color.white);
+            WorkbenchChrome.Paint(new Rect(playX, ruler, 1, content.height - ruler), WorkbenchChrome.Accent);
             GUI.EndClip();
             DrawTimelineEffectLanes(effectLayers, area, content, rowCount, ruler, rowHeight, length);
             if (pointerMode == 4 && e.type == EventType.Repaint) GUI.Box(selectionBox, GUIContent.none, "SelectionRect");
@@ -395,8 +400,43 @@ namespace BladeLab.Editor
             SequenceKeys();
         }
 
+        private void DrawTimelineOptions()
+        {
+            EditorGUI.BeginChangeCheck();
+            sounds = GUILayout.Toggle(sounds, "声音", WorkbenchChrome.Button);
+            loopSelection = GUILayout.Toggle(loopSelection, "局部循环", WorkbenchChrome.Button);
+            if (!drawingGraphTimeline && GUILayout.Toggle(jointInspection,
+                new GUIContent("联合检查", "按住 Shift 拖动时间标尺框选区间"), WorkbenchChrome.Button) != jointInspection)
+            {
+                jointInspection = !jointInspection;
+                if (jointInspection)
+                {
+                    if (loopUntil <= loopFrom) SetInspectionRange(0, LastTimelineFrame);
+                    loopSelection = true;
+                    seconds = TimelineSeek(seconds);
+                }
+            }
+            if (EditorGUI.EndChangeCheck()) RestartTimelineAudio();
+        }
+
+        private void DrawTimelineFrameControls()
+        {
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button(new GUIContent("‹◆", "上一个姿势关键帧"), WorkbenchChrome.Button)) JumpPose(false);
+            int frame = EditorGUILayout.DelayedIntField(ActionVisuals.Frame(seconds), WorkbenchChrome.Field, GUILayout.Width(38));
+            if (frame != ActionVisuals.Frame(seconds)) { StopPlayback(); seconds = TimelineSeek(frame / 60f); }
+            GUILayout.Label($"f · {seconds:F2}s", EditorStyles.miniLabel);
+            if (GUILayout.Button(new GUIContent("◆›", "下一个姿势关键帧"), WorkbenchChrome.Button)) JumpPose(true);
+        }
+
+        private const float TimelineSingleRowWidth = 540f;
+        private const float TimelineTwoRowWidth = 320f;
+        private static float ExtraTimelineToolbarHeight(float width) => width >= TimelineSingleRowWidth ? 0f
+            : WorkbenchChrome.BarHeight * (width >= TimelineTwoRowWidth ? 1f : 2f);
         private float timelineFooterHeight = 55;
-        private float PreviewPaneHeight => Mathf.Max(125, WorkspaceHeight - 48 - ShellExtraToolbarHeight - Mathf.Clamp(timelineHeight, 140, MaximumTimelineHeight) - timelineFooterHeight - (JointInspectionActive ? 64 : 0) - 10);
+        private float PreviewPaneHeight => Mathf.Max(125, WorkspaceHeight - 48 - ShellExtraToolbarHeight
+            - Mathf.Clamp(timelineHeight, 140, MaximumTimelineHeight) - timelineFooterHeight
+            - ExtraTimelineToolbarHeight(ActionColumnWidth) - (JointInspectionActive ? 64 : 0) - 10);
         private Rect previewSplitterRect;
         private float splitStartY, splitStartHeight;
         private float MaximumTimelineHeight => Mathf.Max(100, WorkspaceHeight - 270 - ShellExtraToolbarHeight);
@@ -459,8 +499,8 @@ namespace BladeLab.Editor
         {
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("添加", EditorStyles.miniButton, GUILayout.Width(42))) ShowSequenceMenu(seconds, null);
-                if (GUILayout.Button("轨道显示", EditorStyles.miniButton, GUILayout.Width(65)))
+                if (GUILayout.Button("添加", WorkbenchChrome.Secondary, GUILayout.Width(42))) ShowSequenceMenu(seconds, null);
+                if (GUILayout.Button("轨道显示", WorkbenchChrome.Button, GUILayout.Width(65)))
                 {
                     var menu = new GenericMenu();
                     for (int i = 0; i < Rows.Length; i++)
@@ -471,7 +511,7 @@ namespace BladeLab.Editor
                     menu.ShowAsContext();
                 }
                 GUILayout.Label(hasSelected ? selectedMark.Label : "右键添加 · 中键平移 · Ctrl 滚轮缩放", EditorStyles.miniLabel);
-                if (hasSelected && selectedMark.Sound.HasValue && GUILayout.Button("单听", EditorStyles.miniButton, GUILayout.Width(42)))
+                if (hasSelected && selectedMark.Sound.HasValue && GUILayout.Button("单听", WorkbenchChrome.Button, GUILayout.Width(42)))
                 { StopPlayback(); WorkbenchPresentation.Audition(ShownPresentation, selectedMark.Sound.Value); }
             }
             if (!ShowActionSidebars && Sword && selectedItems.Count == 1) DrawSelectedItem(selectedItems.First());
@@ -719,7 +759,7 @@ namespace BladeLab.Editor
                     {
                         var cue = item.FindPropertyRelative("Cue");
                         var labels = ((CombatCue[])Enum.GetValues(typeof(CombatCue))).Select(WorkbenchPresentation.CueLabel).ToArray();
-                        cue.enumValueIndex = EditorGUILayout.Popup("声音", cue.enumValueIndex, labels);
+                        cue.enumValueIndex = WorkbenchChrome.Popup("声音", cue.enumValueIndex, labels);
                         EditorGUILayout.PropertyField(item.FindPropertyRelative("FollowContact"), new GUIContent("跟随命中时刻"));
                         EditorGUILayout.PropertyField(item.FindPropertyRelative("Time"), new GUIContent("时间 / 偏移 (s)"));
                     }

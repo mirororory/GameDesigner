@@ -13,6 +13,8 @@ namespace BladeLab.Editor
         private string poseClipboard;
         private RigAdjustment clipboardPose;
         private int clipboardJoint;
+        [SerializeField] private bool attachmentTransformOpen = true;
+        [SerializeField] private bool attachmentVisibilityOpen = true;
 
         private VisualAttachment pendingViewportObject;
         private string pendingVisualKey;
@@ -30,15 +32,14 @@ namespace BladeLab.Editor
                 || (objectMode && lockedObjects.Contains(ViewportObject.Id))))
             {
                 int selected = objectMode && scaleObject ? 2 : rotateControl ? 1 : 0;
-                int next = GUILayout.Toolbar(selected, objectMode ? ObjectTransformTools : JointTransformTools,
-                    EditorStyles.toolbarButton);
+                int next = WorkbenchChrome.Segments(selected, objectMode ? ObjectTransformTools : JointTransformTools, WorkbenchChrome.Toggle);
                 if (next != selected)
                 {
                     scaleObject = next == 2;
                     rotateControl = next == 1;
                 }
                 localAxes = GUILayout.Toggle(localAxes, new GUIContent(localAxes ? "本地轴" : "世界轴",
-                    "切换旋转所使用的坐标系"), EditorStyles.toolbarButton, GUILayout.Width(54));
+                    "切换旋转所使用的坐标系"), WorkbenchChrome.Toggle, GUILayout.Width(54));
             }
         }
 
@@ -73,8 +74,8 @@ namespace BladeLab.Editor
                 var actor = (GameObject)EditorGUILayout.ObjectField("角色", presentation.Character, typeof(GameObject), false);
                 if (actor != presentation.Character) SetCharacter(actor);
                 HandleDrop(GUILayoutUtility.GetLastRect(), null, seconds, false, true);
-                if (SelectedObject != null && GUILayout.Button("选择角色骨骼")) { SelectActionJoint(editControl); pickAttachmentPivot = false; }
-                if (GUILayout.Button("添加内置对象显隐轨…", EditorStyles.miniButton))
+                if (SelectedObject != null && GUILayout.Button("选择角色骨骼", WorkbenchChrome.Standard)) { SelectActionJoint(editControl); pickAttachmentPivot = false; }
+                if (GUILayout.Button("添加内置对象显隐轨…", WorkbenchChrome.Small))
                 {
                     var menu = new GenericMenu();
                     void Add(VisualTarget target, string label)
@@ -97,11 +98,11 @@ namespace BladeLab.Editor
                 foreach (VisualSocket socket in Enum.GetValues(typeof(VisualSocket)))
                 {
                     Rect row = GUILayoutUtility.GetRect(45, 23, GUILayout.ExpandWidth(true));
-                    GUI.Box(row, SocketLabels[(int)socket], EditorStyles.toolbarButton);
+                    GUI.Box(row, SocketLabels[(int)socket], WorkbenchChrome.Compact);
                     HandleDrop(row, socket, seconds, false);
                     if (Visuals == null) continue;
                     foreach (var obj in Visuals.Objects.Where(o => o.Socket == socket))
-                        if (GUILayout.Toggle(obj.Id == selectedObjectId, (obj.Model || obj.Target != VisualTarget.Model ? "" : "缺失 · ") + obj.Name, "Button"))
+                        if (GUILayout.Toggle(obj.Id == selectedObjectId, (obj.Model || obj.Target != VisualTarget.Model ? "" : "缺失 · ") + obj.Name, WorkbenchChrome.Row))
                             SelectActionObject(obj.Id);
                 }
                 if (Visuals != null)
@@ -109,17 +110,17 @@ namespace BladeLab.Editor
                 {
                     using (new EditorGUILayout.HorizontalScope())
                     {
-                        if (GUILayout.Button((clip.Animation ? clip.Animation.name : clip.Sound ? clip.Sound.name : "缺失素材") + " · " + clip.First + "f", EditorStyles.miniButton))
+                        if (GUILayout.Button((clip.Animation ? clip.Animation.name : clip.Sound ? clip.Sound.name : "缺失素材") + " · " + clip.First + "f", WorkbenchChrome.Small))
                         { seconds = clip.First / 60f; StopPlayback(); }
-                        if (GUILayout.Button("×", GUILayout.Width(22))) { EditVisuals("移除素材片段"); Visuals.Clips.Remove(clip); GUIUtility.ExitGUI(); }
+                        if (GUILayout.Button("×", WorkbenchChrome.Standard, GUILayout.Width(22))) { EditVisuals("移除素材片段"); Visuals.Clips.Remove(clip); GUIUtility.ExitGUI(); }
                     }
                     if (!clip.Animation && !clip.Sound)
                     {
                         var replacement = EditorGUILayout.ObjectField("重新绑定", null, typeof(UnityEngine.Object), false);
-                        if (replacement is AnimationClip || replacement is AudioClip)
+                        if (replacement is AnimationClip or AudioClip && WorkbenchAssetCatalog.IsUsable(replacement))
                         { EditVisuals("重新绑定缺失片段"); clip.Animation = replacement as AnimationClip; clip.Sound = replacement as AudioClip; }
                     }
-                    int first = EditorGUILayout.DelayedIntField("起始帧", clip.First);
+                    int first = EditorGUILayout.DelayedIntField("起始帧", clip.First, WorkbenchChrome.Number);
                     if (first != clip.First) { EditVisuals("移动素材片段"); clip.First = Mathf.Max(0, first); }
                 }
             }
@@ -131,10 +132,10 @@ namespace BladeLab.Editor
             bool locked = lockedObjects.Contains(obj.Id);
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Toggle(locked, "锁定编辑", "Button") != locked)
+                if (GUILayout.Toggle(locked, "锁定编辑", WorkbenchChrome.Toggle) != locked)
                 { if (locked) lockedObjects.Remove(obj.Id); else lockedObjects.Add(obj.Id); }
                 bool hidden = hiddenObject == obj.Id;
-                if (GUILayout.Toggle(hidden, "仅预览隐藏", "Button") != hidden) hiddenObject = hidden ? null : obj.Id;
+                if (GUILayout.Toggle(hidden, "仅预览隐藏", WorkbenchChrome.Toggle) != hidden) hiddenObject = hidden ? null : obj.Id;
             }
             if (obj.Target == VisualTarget.Effect) DrawEffectSolo(obj);
             using (new EditorGUI.DisabledScope(locked || baseline))
@@ -142,26 +143,7 @@ namespace BladeLab.Editor
                 if (obj.Target == VisualTarget.Effect)
                     DrawEffectInspector(obj);
                 else if (obj.Target == VisualTarget.Model)
-                {
-                EditorGUI.BeginChangeCheck();
-                string title = EditorGUILayout.TextField("名称", obj.Name);
-                var model = (GameObject)EditorGUILayout.ObjectField("模型", obj.Model, typeof(GameObject), false);
-                var socket = (VisualSocket)EditorGUILayout.Popup("挂点", (int)obj.Socket, SocketLabels);
-                Vector3 position = EditorGUILayout.Vector3Field("握点位置 (m)", obj.Position);
-                Vector3 rotation = EditorGUILayout.Vector3Field("绕握点旋转 (°)", obj.Euler);
-                Vector3 scale = EditorGUILayout.Vector3Field("缩放", obj.Scale);
-                Vector3 pivot = EditorGUILayout.Vector3Field("模型局部枢轴", obj.Pivot);
-                if (obj == SelectedObject)
-                    pickAttachmentPivot = GUILayout.Toggle(pickAttachmentPivot, pickAttachmentPivot ? "请点模型表面设置轴心" : "在模型上点选轴心", "Button");
-                if (GUILayout.Button("恢复模型原点")) { pivot = Vector3.zero; GUI.changed = true; }
-                if (EditorGUI.EndChangeCheck())
-                {
-                    EditVisuals("编辑附件");
-                    obj.Name = title; obj.Model = model; obj.Socket = socket;
-                    obj.Position = position + Quaternion.Euler(rotation) * Vector3.Scale(pivot - obj.Pivot, scale);
-                    obj.Euler = rotation; obj.Scale = scale; obj.Pivot = pivot;
-                }
-                }
+                    DrawModelAttachmentFields(obj);
                 if (obj == SelectedObject && Sword && obj.Target == VisualTarget.Model && obj.Socket == VisualSocket.RightHand && obj.Model)
                     DrawTrajectoryTools(obj);
                 if (obj.Target != VisualTarget.Model && obj.Target != VisualTarget.Effect)
@@ -176,45 +158,93 @@ namespace BladeLab.Editor
                         obj.Position = position; obj.Euler = rotation; obj.Scale = scale;
                     }
                 }
-                int frame = ActionVisuals.Frame(seconds);
-                bool visible = obj.Target == VisualTarget.Effect
-                    ? WorkbenchEffectTiming.Sample(obj, seconds, viewport?.EffectPreviewContact ?? default, out _)
-                    : obj.Visible(frame);
-                GUILayout.Label($"第 {frame} 帧 · " + (visible ? "显示" : "隐藏"), EditorStyles.boldLabel);
-                if (GUILayout.Button("从当前帧显示"))
-                {
-                    EditVisuals("添加显示区间");
-                    obj.Windows.Add(new FrameSpan { First = frame, End = Mathf.Max(frame + 1, Mathf.CeilToInt(Duration() * 60)) });
-                }
-                if (GUILayout.Button("从当前帧隐藏"))
-                {
-                    EditVisuals("设置隐藏帧");
-                    if (obj.Windows.Count == 0) obj.Windows.Add(new FrameSpan { First = 0, End = frame });
-                    else foreach (var span in obj.Windows)
-                        if (span.Contains(frame)) span.End = frame;
-                }
-                foreach (var span in obj.Windows)
-                {
-                    using (new EditorGUILayout.HorizontalScope())
-                    {
-                        int first = EditorGUILayout.DelayedIntField(span.First);
-                        GUILayout.Label("到", GUILayout.Width(16));
-                        int end = EditorGUILayout.DelayedIntField(span.End);
-                        if (first != span.First || end != span.End)
-                        { EditVisuals("修改显隐帧"); span.First = Mathf.Max(0, first); span.End = Mathf.Max(span.First, end); }
-                        if (GUILayout.Button("×", GUILayout.Width(22))) { EditVisuals("删除区间"); obj.Windows.Remove(span); GUIUtility.ExitGUI(); }
-                    }
-                }
+            }
+            attachmentVisibilityOpen = EditorGUILayout.Foldout(attachmentVisibilityOpen, "预览与显隐", true, WorkbenchChrome.Foldout);
+            using (new EditorGUI.DisabledScope(locked || baseline))
+            {
+                if (attachmentVisibilityOpen) DrawAttachmentVisibility(obj);
+                GUILayout.Space(5f);
                 string removeLabel = obj.Target == VisualTarget.Effect ? "移除特效层" : "移除附件";
-                if (GUILayout.Button(removeLabel))
+                if (GUILayout.Button(removeLabel, WorkbenchChrome.Danger, GUILayout.ExpandWidth(true)) &&
+                    EditorUtility.DisplayDialog($"{removeLabel}「{obj.Name}」？", "将从当前动作草稿移除此绑定。可用撤销恢复。", removeLabel, "取消"))
                 {
                     EditVisuals(removeLabel);
                     EnsureVisuals().Objects.Remove(obj);
                     if (selectedObjectId == obj.Id) selectedObjectId = null;
                     if (pinnedObject == obj.Id) { pinnedSequence = null; pinnedObject = null; }
+                    GUIUtility.ExitGUI();
                 }
             }
         }
+        private void DrawModelAttachmentFields(VisualAttachment obj)
+        {
+            EditorGUI.BeginChangeCheck();
+            string title = EditorGUILayout.TextField("名称", obj.Name, WorkbenchChrome.Field);
+            var model = (GameObject)EditorGUILayout.ObjectField("模型", obj.Model, typeof(GameObject), false);
+            var socket = (VisualSocket)WorkbenchChrome.Popup("挂点", (int)obj.Socket, SocketLabels);
+            bool basicsChanged = EditorGUI.EndChangeCheck();
+            attachmentTransformOpen = EditorGUILayout.Foldout(attachmentTransformOpen, "变换", true, WorkbenchChrome.Foldout);
+            Vector3 position = obj.Position, rotation = obj.Euler, scale = obj.Scale, pivot = obj.Pivot;
+            EditorGUI.BeginChangeCheck();
+            if (attachmentTransformOpen)
+            {
+                position = EditorGUILayout.Vector3Field("握点位置 (m)", position);
+                rotation = EditorGUILayout.Vector3Field("绕握点旋转 (°)", rotation);
+                scale = EditorGUILayout.Vector3Field("缩放", scale);
+                pivot = EditorGUILayout.Vector3Field("模型局部枢轴", pivot);
+                if (GUILayout.Button("恢复模型原点", WorkbenchChrome.Secondary, GUILayout.ExpandWidth(true)))
+                { pivot = Vector3.zero; GUI.changed = true; }
+            }
+            if (EditorGUI.EndChangeCheck() || basicsChanged)
+            {
+                if (model && !WorkbenchAssetCatalog.IsUsable(model))
+                {
+                    status = "请先在资产管理器中手动入库。";
+                    return;
+                }
+                EditVisuals("编辑附件");
+                obj.Name = title; obj.Model = model; obj.Socket = socket;
+                obj.Position = position + Quaternion.Euler(rotation) * Vector3.Scale(pivot - obj.Pivot, scale);
+                obj.Euler = rotation; obj.Scale = scale; obj.Pivot = pivot;
+            }
+            if (attachmentTransformOpen && obj == SelectedObject)
+                pickAttachmentPivot = GUILayout.Toggle(pickAttachmentPivot, pickAttachmentPivot ? "请点模型表面设置轴心" : "在模型上点选轴心",
+                    WorkbenchChrome.Toggle, GUILayout.ExpandWidth(true));
+        }
+
+        private void DrawAttachmentVisibility(VisualAttachment obj)
+        {
+            int frame = ActionVisuals.Frame(seconds);
+            bool visible = obj.Target == VisualTarget.Effect
+                ? WorkbenchEffectTiming.Sample(obj, seconds, viewport?.EffectPreviewContact ?? default, out _)
+                : obj.Visible(frame);
+            GUILayout.Label($"第 {frame} 帧 · " + (visible ? "显示" : "隐藏"), EditorStyles.boldLabel);
+            if (GUILayout.Button("从当前帧显示", WorkbenchChrome.Button, GUILayout.ExpandWidth(true)))
+            {
+                EditVisuals("添加显示区间");
+                obj.Windows.Add(new FrameSpan { First = frame, End = Mathf.Max(frame + 1, Mathf.CeilToInt(Duration() * 60)) });
+            }
+            if (GUILayout.Button("从当前帧隐藏", WorkbenchChrome.Button, GUILayout.ExpandWidth(true)))
+            {
+                EditVisuals("设置隐藏帧");
+                if (obj.Windows.Count == 0) obj.Windows.Add(new FrameSpan { First = 0, End = frame });
+                else foreach (var span in obj.Windows)
+                    if (span.Contains(frame)) span.End = frame;
+            }
+            foreach (var span in obj.Windows)
+            {
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    int first = EditorGUILayout.DelayedIntField(span.First, WorkbenchChrome.Number);
+                    GUILayout.Label("到", GUILayout.Width(16));
+                    int end = EditorGUILayout.DelayedIntField(span.End, WorkbenchChrome.Number);
+                    if (first != span.First || end != span.End)
+                    { EditVisuals("修改显隐帧"); span.First = Mathf.Max(0, first); span.End = Mathf.Max(span.First, end); }
+                    if (GUILayout.Button("×", WorkbenchChrome.Standard, GUILayout.Width(22))) { EditVisuals("删除区间"); obj.Windows.Remove(span); GUIUtility.ExitGUI(); }
+                }
+            }
+        }
+
         private void DrawObjectTrack(VisualAttachment obj, Rect row, float length)
         {
             int control = GUIUtility.GetControlID(FocusType.Passive, row);
@@ -278,10 +308,10 @@ namespace BladeLab.Editor
         private void DrawPoseInspector(int fixedJoint = -1)
         {
             int joint = fixedJoint >= 0 ? fixedJoint : editControl;
-            if (viewport != null && GUILayout.Button("返回上个视角", EditorStyles.miniButton)) viewport.RestoreView();
+            if (viewport != null && GUILayout.Button("返回上个视角", WorkbenchChrome.Small)) viewport.RestoreView();
             if (viewport != null)
             {
-                if (GUILayout.Button(viewport.PreviewHit < 0 ? "在此帧预览受击" : $"取消模拟受击 · {ActionVisuals.Frame(viewport.PreviewHit)}f", EditorStyles.miniButton))
+                if (GUILayout.Button(viewport.PreviewHit < 0 ? "在此帧预览受击" : $"取消模拟受击 · {ActionVisuals.Frame(viewport.PreviewHit)}f", WorkbenchChrome.Small))
                     viewport.PreviewHit = viewport.PreviewHit < 0 ? seconds : -1f;
             }
             DrawPoseTools(fixedJoint);
@@ -289,17 +319,17 @@ namespace BladeLab.Editor
             if (Sword) DrawTrajectoryTools(null);
             using (new EditorGUILayout.HorizontalScope())
             {
-                localAxes = GUILayout.Toggle(localAxes, localAxes ? "本地轴" : "世界轴", "Button");
-                angleSnap = GUILayout.Toggle(angleSnap, "15° 吸附", "Button");
+                localAxes = GUILayout.Toggle(localAxes, localAxes ? "本地轴" : "世界轴", WorkbenchChrome.Standard);
+                angleSnap = GUILayout.Toggle(angleSnap, "15° 吸附", WorkbenchChrome.Standard);
             }
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("复制姿势"))
+                if (GUILayout.Button("复制姿势", WorkbenchChrome.Standard))
                 { clipboardPose = poseDirty ? poseDraft : SampleCurrentPose(); clipboardJoint = joint; poseClipboard = Id; }
                 using (new EditorGUI.DisabledScope(poseClipboard == null))
                 {
-                    if (GUILayout.Button("贴关节")) ChangePoseDraft(SetControl(poseDirty ? poseDraft : SampleCurrentPose(), joint, rotateControl, ControlValue(clipboardPose, clipboardJoint, rotateControl)));
-                    if (GUILayout.Button("贴全身")) ChangePoseDraft(clipboardPose);
+                    if (GUILayout.Button("贴关节", WorkbenchChrome.Standard)) ChangePoseDraft(SetControl(poseDirty ? poseDraft : SampleCurrentPose(), joint, rotateControl, ControlValue(clipboardPose, clipboardJoint, rotateControl)));
+                    if (GUILayout.Button("贴全身", WorkbenchChrome.Standard)) ChangePoseDraft(clipboardPose);
                 }
             }
         }
@@ -307,6 +337,7 @@ namespace BladeLab.Editor
         private void DrawSideSplitter(bool left)
         {
             var rect = GUILayoutUtility.GetRect(4,4,GUILayout.Width(4),GUILayout.ExpandHeight(true));
+            WorkbenchChrome.Paint(new Rect(rect.center.x, rect.y, 1f, rect.height), WorkbenchChrome.Divider);
             EditorGUIUtility.AddCursorRect(rect,MouseCursor.ResizeHorizontal);
             int control = GUIUtility.GetControlID(FocusType.Passive, rect);
             var e = Event.current;

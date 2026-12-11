@@ -13,8 +13,8 @@ namespace BladeLab.Editor
             if (next != source) { ShowSkill(next); source = next; }
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("创建横斩派生")) source = CreateSkillExample(true) ?? source;
-                if (GUILayout.Button("创建三层印记")) source = CreateSkillExample(false) ?? source;
+                if (GUILayout.Button("创建横斩派生", WorkbenchChrome.Standard)) source = CreateSkillExample(true) ?? source;
+                if (GUILayout.Button("创建三层印记", WorkbenchChrome.Standard)) source = CreateSkillExample(false) ?? source;
             }
             if (!source) return;
             var skill = WorkbenchDocumentStore.Edit(source);
@@ -25,15 +25,15 @@ namespace BladeLab.Editor
                 if (prop != null) EditorGUILayout.PropertyField(prop,true);
             }
             if (data.ApplyModifiedProperties()) WorkbenchDocumentStore.Notify();
-            if (skill.Flow && GUILayout.Button("定位此技能的流程图")) FocusGraphNode(skill.Flow,skill.Flow.EntryNode);
+            if (skill.Flow && GUILayout.Button("定位此技能的流程图", WorkbenchChrome.Standard)) FocusGraphNode(skill.Flow,skill.Flow.EntryNode);
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("打开入口动作"))
+                if (GUILayout.Button("打开入口动作", WorkbenchChrome.Standard))
                     LocateGraphAction(Actions[(int)skill.EntryMove]);
-                if (GUILayout.Button("复制入口动作并绑定…"))
+                if (GUILayout.Button("复制入口动作并绑定…", WorkbenchChrome.Standard))
                     EditorApplication.delayCall += () => { if (this && source) CreateLinkedAction(source); };
             }
-            if (skill.EntryAction && GUILayout.Button("查看共享入口的引用"))
+            if (skill.EntryAction && GUILayout.Button("查看共享入口的引用", WorkbenchChrome.Standard))
                 FindUsage(skill.EntryAction);
         }
 
@@ -100,7 +100,7 @@ namespace BladeLab.Editor
         private static bool graphBindingFold;
         private static void DrawGraphBindings()
         {
-            graphBindingFold = EditorGUILayout.Foldout(graphBindingFold,"试招使用的技能与角色图",true);
+            graphBindingFold = EditorGUILayout.Foldout(graphBindingFold,"试招使用的技能与角色图",true, WorkbenchChrome.Foldout);
             if (!graphBindingFold) return;
             var skill = Selected<SkillDefinition>("Skill");
             var next = (SkillDefinition)EditorGUILayout.ObjectField("技能",skill,typeof(SkillDefinition),false);
@@ -110,9 +110,9 @@ namespace BladeLab.Editor
             PickGraph(WorkbenchGraphKind.LogicStateMachine,"敌人阶段");
             PickGraph(WorkbenchGraphKind.AnimationStateMachine,"角色动画");
             int frame=SessionState.GetInt(Session+"FollowFrame",-1);
-            int nextFrame=EditorGUILayout.DelayedIntField("追加攻击帧（-1 关闭）",frame);
+            int nextFrame=EditorGUILayout.DelayedIntField("追加攻击帧（-1 关闭）",frame, WorkbenchChrome.Number);
             if(nextFrame!=frame) SessionState.SetInt(Session+"FollowFrame",Mathf.Clamp(nextFrame,-1,3600));
-            if (GUILayout.Button("将当前绑定应用为游戏默认值"))
+            if (GUILayout.Button("将当前绑定应用为游戏默认值", WorkbenchChrome.Standard))
             {
                 var library=Resources.Load<CombatLibrary>("CombatLibrary");
                 if (!library) return;

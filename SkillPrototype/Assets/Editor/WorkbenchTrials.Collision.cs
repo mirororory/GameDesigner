@@ -40,7 +40,7 @@ namespace BladeLab.Editor
 
         private static void DrawCollisionTrace(Action<string, float> focus)
         {
-            showContacts = EditorGUILayout.Foldout(showContacts, "碰撞与命中记录", true);
+            showContacts = EditorGUILayout.Foldout(showContacts, "碰撞与命中记录", true, WorkbenchChrome.Foldout);
             if (!showContacts) return;
             savedContacts ??= ReadSavedContacts();
             IReadOnlyList<CombatContactRecord> current = game ? game.CollisionTrace : savedContacts.Current;
@@ -57,9 +57,8 @@ namespace BladeLab.Editor
                 return;
             }
 
-            contactFilter = EditorGUILayout.TextField("对象、形状或阻挡物", contactFilter);
-            outcomeFilter = EditorGUILayout.Popup("结果", outcomeFilter,
-                new[] { "全部", "命中", "遮挡", "免疫", "重复", "过滤", "未命中", "移动受阻", "重叠" });
+            contactFilter = EditorGUILayout.TextField("对象、形状或阻挡物", contactFilter, WorkbenchChrome.Field);
+            outcomeFilter = WorkbenchChrome.Popup("结果", outcomeFilter, new[] { "全部", "命中", "遮挡", "免疫", "重复", "过滤", "未命中", "移动受阻", "重叠" });
             var filtered = current.Where(c => (outcomeFilter == 0 || (int)c.Outcome + 1 == outcomeFilter) &&
                 (string.IsNullOrWhiteSpace(contactFilter) ||
                     string.Join(" ", c.Source, c.Target, c.AttackLabel, c.HurtLabel, c.Attack, c.Hurt, c.Blocker)
@@ -97,7 +96,7 @@ namespace BladeLab.Editor
             }
             else ReleaseContactMarker();
             if (focus != null && !string.IsNullOrEmpty(item.Action) &&
-                GUILayout.Button(game ? "结束试玩并定位动作帧" : "定位动作帧"))
+                GUILayout.Button(game ? "结束试玩并定位动作帧" : "定位动作帧", WorkbenchChrome.Standard))
             {
                 FocusRecord(new WorkbenchTrialRecord { Action = item.Action, TimelineSeconds = item.Timeline, Charge = -1f }, focus);
             }
@@ -106,7 +105,7 @@ namespace BladeLab.Editor
             string elementId = item.Blocker ?? item.Target ?? item.Source;
             if (level && !game && !string.IsNullOrEmpty(elementId) &&
                 WorkbenchDocumentStore.Edit(level).Data.Elements.Any(element => element.Id == elementId) &&
-                GUILayout.Button("定位关卡对象"))
+                GUILayout.Button("定位关卡对象", WorkbenchChrome.Standard))
                 CombatWorkbench.OpenLevel(level).FocusIssue(elementId);
         }
 

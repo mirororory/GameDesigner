@@ -55,10 +55,10 @@ namespace BladeLab.Editor
         {
             using(new EditorGUILayout.HorizontalScope())
             {
-                searchType=EditorGUILayout.Popup(searchType,SearchTypes);
-                if(GUILayout.Button("按关键词在本地检索")) Search(new SearchTerms {keyword=prompt,type=searchType});
+                searchType=WorkbenchChrome.Popup(searchType, SearchTypes);
+                if(GUILayout.Button("按关键词在本地检索", WorkbenchChrome.Standard)) Search(new SearchTerms {keyword=prompt,type=searchType});
             }
-            if(resultQuery!=null && GUILayout.Button("在工作台资产库查看与添加"))
+            if(resultQuery!=null && GUILayout.Button("在工作台资产库查看与添加", WorkbenchChrome.Standard))
                 owner.FindAssistantAssets(resultQuery, resultType >= 6 ? resultType + 2 : resultType);
             for(int i=0;i<results.Length;i++)
             {
@@ -68,7 +68,7 @@ namespace BladeLab.Editor
                 {
                     DragAndDrop.PrepareStartDrag(); DragAndDrop.objectReferences=new[]{asset}; DragAndDrop.StartDrag(asset.name); Event.current.Use();
                 }
-                if(GUI.Button(row,new GUIContent(asset.name,AssetPreview.GetMiniThumbnail(asset),paths[i]),EditorStyles.miniButton))
+                if(GUI.Button(row,new GUIContent(asset.name,AssetPreview.GetMiniThumbnail(asset),paths[i]),WorkbenchChrome.Small))
                 { EditorGUIUtility.PingObject(asset); Selection.activeObject=asset; }
             }
         }
@@ -79,7 +79,7 @@ namespace BladeLab.Editor
             if(records.Length==0) EditorGUILayout.HelpBox("当前动作尚无试招记录。在试验场完成一次实战并返回后，可在此定位具体帧。",MessageType.Info);
             foreach(var r in records.Reverse().Take(12))
             {
-                if(GUILayout.Button($"{ActionVisuals.Frame(r.TimelineSeconds)}f · {r.Detail}",EditorStyles.miniButton))
+                if(GUILayout.Button($"{ActionVisuals.Frame(r.TimelineSeconds)}f · {r.Detail}",WorkbenchChrome.Small))
                 { selectedRecord=r; owner.FocusAssistantRecord(r); }
             }
             if(selectedRecord.HasValue && selectedRecord.Value.HasMeleeGeometry)
@@ -129,8 +129,8 @@ namespace BladeLab.Editor
         private void DrawTrajectoryAudit()
         {
             EditorGUILayout.Space(); GUILayout.Label("项目剑尖轨迹检查",EditorStyles.boldLabel);
-            tolerance=Mathf.Max(.001f,EditorGUILayout.FloatField("允许误差 (m)",tolerance));
-            if(GUILayout.Button("用当前装备逐帧检查各动作"))
+            tolerance=Mathf.Max(.001f,EditorGUILayout.FloatField("允许误差 (m)",tolerance, WorkbenchChrome.Number));
+            if(GUILayout.Button("用当前装备逐帧检查各动作", WorkbenchChrome.Standard))
             {
                 var hits=new System.Collections.Generic.List<(SlashDefinition asset,int frame,float error)>(); int count=0;
                 string[] ids=AssetDatabase.FindAssets("t:SlashDefinition",new[]{"Assets"});
@@ -157,7 +157,7 @@ namespace BladeLab.Editor
             }
             if(!string.IsNullOrEmpty(auditSummary)) GUILayout.Label(auditSummary,EditorStyles.wordWrappedLabel);
             foreach(var hit in auditResults)
-                if(GUILayout.Button($"{hit.asset.name} · {hit.frame}f · {hit.error:F3} m"))
+                if(GUILayout.Button($"{hit.asset.name} · {hit.frame}f · {hit.error:F3} m", WorkbenchChrome.Standard))
                     owner.OpenAuditFrame(hit.asset,hit.frame);
         }
     }

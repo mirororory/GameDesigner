@@ -48,23 +48,23 @@ namespace BladeLab.Editor
         private void DrawCollisionToolbar()
         {
             if (!CollisionToolbarVisible) return;
-            using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+            using (new EditorGUILayout.HorizontalScope(WorkbenchChrome.Bar))
             {
-                collisionMovement = GUILayout.Toggle(collisionMovement, "移动胶囊", EditorStyles.toolbarButton);
-                collisionHurt = GUILayout.Toggle(collisionHurt, "受击形状", EditorStyles.toolbarButton);
-                collisionAttack = GUILayout.Toggle(collisionAttack, "攻击形状", EditorStyles.toolbarButton);
-                collisionProjectile = GUILayout.Toggle(collisionProjectile, "弹体形状", EditorStyles.toolbarButton);
+                collisionMovement = GUILayout.Toggle(collisionMovement, "移动胶囊", WorkbenchChrome.Button);
+                collisionHurt = GUILayout.Toggle(collisionHurt, "受击形状", WorkbenchChrome.Button);
+                collisionAttack = GUILayout.Toggle(collisionAttack, "攻击形状", WorkbenchChrome.Button);
+                collisionProjectile = GUILayout.Toggle(collisionProjectile, "弹体形状", WorkbenchChrome.Button);
             }
         }
 
         private bool DrawCollisionInspector()
         {
             if (!Sword) return false;
-            collisionExpanded = EditorGUILayout.Foldout(collisionExpanded, "攻击碰撞体与结算窗口", true);
+            collisionExpanded = EditorGUILayout.Foldout(collisionExpanded, "攻击碰撞体与结算窗口", true, WorkbenchChrome.Foldout);
             if (!collisionExpanded) return false;
-            if (!ShowActionSidebars && GUILayout.Button("返回动作预览", EditorStyles.miniButton)) compactPage = 0;
+            if (!ShowActionSidebars && GUILayout.Button("返回动作预览", WorkbenchChrome.Small)) compactPage = 0;
             if (collisionContextWeapon && collisionWeaponKey == SequenceWorkspaceKey &&
-                GUILayout.Button($"预览采用原型武器 · {collisionContextWeapon.name} · 恢复当前装备", EditorStyles.miniButton))
+                GUILayout.Button($"预览采用原型武器 · {collisionContextWeapon.name} · 恢复当前装备", WorkbenchChrome.Small))
             {
                 collisionContextWeapon = null;
                 collisionWeaponKey = null;
@@ -74,7 +74,7 @@ namespace BladeLab.Editor
             {
                 if (ArrowAction)
                 {
-                    if (GUILayout.Button("定位发射帧", EditorStyles.miniButton))
+                    if (GUILayout.Button("定位发射帧", WorkbenchChrome.Small))
                     {
                         StopPlayback();
                         seconds = Shown.Get((SwordMove)action).Windup;
@@ -123,7 +123,7 @@ namespace BladeLab.Editor
             if (!next) return;
             if (!ActionScore.Enabled(score, 2)) EditorGUILayout.HelpBox("启用命中轨后，攻击形状才能结算。", MessageType.Info);
             var windows = score.Hits ?? Array.Empty<ActionHitWindow>();
-            if (GUILayout.Button("在当前帧添加窗口", EditorStyles.miniButton))
+            if (GUILayout.Button("在当前帧添加窗口", WorkbenchChrome.Small))
             {
                 Undo.RecordObject(draft, "添加攻击窗口");
                 int first = ActionVisuals.Frame(seconds);
@@ -138,7 +138,7 @@ namespace BladeLab.Editor
             if (windows.Length == 0) return;
             var hit = SelectedCollisionWindow(windows) ?? windows[0];
             int index = Array.IndexOf(windows, hit);
-            int chosen = EditorGUILayout.Popup("攻击窗口", index, windows.Select(w => w.Group).ToArray());
+            int chosen = WorkbenchChrome.Popup("攻击窗口", index, windows.Select(w => w.Group).ToArray());
             if (chosen != index)
             {
                 hit = windows[chosen];
@@ -152,10 +152,10 @@ namespace BladeLab.Editor
             int start = ActionVisuals.Frame(hit.From(settings)), end = ActionVisuals.Frame(hit.Until(settings));
             EditorGUI.BeginChangeCheck();
             bool active = EditorGUILayout.Toggle("启用窗口", hit.Enabled);
-            string group = EditorGUILayout.DelayedTextField("伤害组", hit.Group ?? "");
+            string group = EditorGUILayout.DelayedTextField("伤害组", hit.Group ?? "", WorkbenchChrome.Field);
             bool follow = EditorGUILayout.Toggle("跟随起手结束", hit.FollowContact);
-            start = Mathf.Clamp(EditorGUILayout.DelayedIntField("起始帧（含）", start), 0, 35999);
-            end = Mathf.Clamp(EditorGUILayout.DelayedIntField("结束帧（不含）", end), start + 1, 36000);
+            start = Mathf.Clamp(EditorGUILayout.DelayedIntField("起始帧（含）", start, WorkbenchChrome.Number), 0, 35999);
+            end = Mathf.Clamp(EditorGUILayout.DelayedIntField("结束帧（不含）", end, WorkbenchChrome.Number), start + 1, 36000);
             if (EditorGUI.EndChangeCheck())
             {
                 Undo.RecordObject(draft, "编辑攻击窗口");
@@ -169,12 +169,12 @@ namespace BladeLab.Editor
             }
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("定位起始帧", EditorStyles.miniButton))
+                if (GUILayout.Button("定位起始帧", WorkbenchChrome.Small))
                 {
                     StopPlayback();
                     seconds = TimelineSeek(hit.From(settings));
                 }
-                if (GUILayout.Button("删除窗口", EditorStyles.miniButton))
+                if (GUILayout.Button("删除窗口", WorkbenchChrome.Small))
                 {
                     Undo.RecordObject(draft, "删除攻击窗口");
                     score.Hits = windows.Where(w => w != hit).ToArray();
@@ -200,8 +200,8 @@ namespace BladeLab.Editor
 
         private void DrawAttackShapeDragSource(CombatShape shape)
         {
-            Rect rect = GUILayoutUtility.GetRect(new GUIContent("拖到命中轨以复制形状"), EditorStyles.miniButton);
-            GUI.Box(rect, "拖到命中轨以复制形状", EditorStyles.miniButton);
+            Rect rect = GUILayoutUtility.GetRect(new GUIContent("拖到命中轨以复制形状"), WorkbenchChrome.Small);
+            GUI.Box(rect, "拖到命中轨以复制形状", WorkbenchChrome.Small);
             EditorGUIUtility.AddCursorRect(rect, MouseCursor.Pan);
             var evt = Event.current;
             if (evt.type == EventType.MouseDown && evt.button == 0 && rect.Contains(evt.mousePosition))
@@ -303,7 +303,7 @@ namespace BladeLab.Editor
                 EditorGUILayout.LabelField("默认碰撞半宽", $"{working.ArrowHalfWidth:0.00} m");
             if (!saveButton) return;
             using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode || !WorkbenchDocumentStore.IsDirty(source)))
-                if (GUILayout.Button("保存武器动作集", EditorStyles.miniButton))
+                if (GUILayout.Button("保存武器动作集", WorkbenchChrome.Small))
                 {
                     if (!WorkbenchDocumentStore.SaveDocument(source, out string error)) status = error;
                     else status = "武器动作集已保存。";

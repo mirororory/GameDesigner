@@ -68,6 +68,7 @@ namespace BladeLab.Editor
         private static bool OpenAuthoredAsset(int instanceId, int line)
         {
             var asset = EditorUtility.InstanceIDToObject(instanceId);
+            if (asset && WorkbenchAssetCatalog.IsTransient(AssetDatabase.GetAssetPath(asset))) return true;
             if (asset is PetriDishLayout dish)
             {
                 var dishWindow = GetWorkbench();
@@ -247,7 +248,11 @@ namespace BladeLab.Editor
             var previousMatrix = GUI.matrix;
             GUI.matrix = previousMatrix * Matrix4x4.Scale(new Vector3(layoutScale, layoutScale, 1f));
             GUILayout.BeginArea(new Rect(0, 0, WorkspaceWidth, WorkspaceHeight + IssuesHeight));
-            try { DrawWorkspace(); }
+            try
+            {
+                WorkbenchChrome.Paint(new Rect(0, 0, WorkspaceWidth, WorkspaceHeight + IssuesHeight), WorkbenchChrome.Surface);
+                DrawWorkspace();
+            }
             finally
             {
                 GUILayout.EndArea();
@@ -272,9 +277,9 @@ namespace BladeLab.Editor
             else DrawActivePage();
             if (page != 0 && page != GraphPage) GUILayout.FlexibleSpace();
             if (issuesOpen) DrawIssues();
-            using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+            using (new EditorGUILayout.HorizontalScope(WorkbenchChrome.Bar))
             {
-                if (GUILayout.Toggle(issuesOpen, "问题", EditorStyles.toolbarButton, GUILayout.Width(46)) != issuesOpen)
+                if (GUILayout.Toggle(issuesOpen, "问题", WorkbenchChrome.Toggle, GUILayout.Width(46)) != issuesOpen)
                 {
                     issuesOpen = !issuesOpen;
                     if (issuesOpen && issueScope != 3) QueueIssues();
@@ -303,13 +308,20 @@ namespace BladeLab.Editor
         }
 
         [SerializeField] private int compactPage;
+
+        private float ActionColumnWidth => WorkspaceWidth
+            - (ShowActionSidebars ? Mathf.Min(leftWidth, WorkspaceWidth * .22f) + Mathf.Min(rightWidth, WorkspaceWidth * .29f) + 8f : 0f)
+            - (ShowGraphBesideAction ? WorkspaceWidth * (ShowActionSidebars ? .30f : .42f) : 0f);
+        private bool WrapActionToolbar => ActionColumnWidth < 480f;
+
         private void DrawActions()
         {
             bool together = ShowGraphBesideAction;
             bool sides = ShowActionSidebars;
+            bool wrapToolbar = WrapActionToolbar;
             if (!sides && !focusWorkspace)
             {
-                compactPage = GUILayout.Toolbar(compactPage, new[] { "预览", "动作", "资产", "对象", "属性" });
+                compactPage = WorkbenchChrome.Segments(compactPage, new[] { "预览", "动作", "资产", "对象", "属性" }, WorkbenchChrome.Tab);
                 if (compactPage != 0)
                 {
                     if (compactPage == 1)
@@ -325,7 +337,7 @@ namespace BladeLab.Editor
             {
                 if (sides) using (new EditorGUILayout.VerticalScope(GUILayout.Width(Mathf.Min(leftWidth, WorkspaceWidth * .22f))))
                 {
-                    libraryTab = GUILayout.Toolbar(libraryTab, new[] { "动作", "资产", "对象" });
+                    libraryTab = WorkbenchChrome.Segments(libraryTab, new[] { "动作", "资产", "对象" }, WorkbenchChrome.Tab);
                     if (libraryTab == 1) DrawLibrary();
                     else if (libraryTab == 2) DrawObjects();
                     else DrawActionBrowser();
@@ -337,40 +349,38 @@ namespace BladeLab.Editor
                     {
                         actionScroll = scroll.scrollPosition;
                         scroll.handleScrollWheel = !Event.current.control && !Event.current.command;
-                        using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+                        using (new EditorGUILayout.HorizontalScope(WorkbenchChrome.Bar))
                         {
                             GUILayout.Label(resourceAction ? resourceAction.name : Labels[action], EditorStyles.boldLabel);
                             GUILayout.FlexibleSpace();
-                            int version = GUILayout.Toolbar(baseline ? 0 : 1, new[] { "项目", "草稿" }, EditorStyles.toolbarButton);
+                            int version = WorkbenchChrome.Segments(baseline ? 0 : 1, new[] { "项目", "草稿" }, WorkbenchChrome.Toggle);
                             if (baseline != (version == 0)) StopPlayback();
                             baseline = version == 0;
-                            if (GUILayout.Button("试这一招", EditorStyles.toolbarButton)) StartTrial();
+                            if (GUILayout.Button("试这一招", WorkbenchChrome.Secondary)) StartTrial();
                         }
-                        using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+                        using (new EditorGUILayout.HorizontalScope(WorkbenchChrome.Bar))
                         {
                             bool characterSelected = ViewportObject?.Target == VisualTarget.Character;
-                            if (GUILayout.Toggle(characterSelected, "角色", EditorStyles.toolbarButton) != characterSelected)
+                            if (GUILayout.Toggle(characterSelected, "角色", WorkbenchChrome.Button) != characterSelected)
                             {
                                 if (characterSelected) SelectActionObject(null);
                                 else SelectBuiltinVisual(VisualTarget.Character, "角色");
                             }
-                            bool joints = GUILayout.Toggle(editControls && ViewportObject == null, "骨骼", EditorStyles.toolbarButton);
+                            bool joints = GUILayout.Toggle(editControls && ViewportObject == null, "骨骼", WorkbenchChrome.Button);
                             if (joints && ViewportObject != null) SelectActionJoint(editControl);
                             editControls = joints;
+                            WorkbenchChrome.Separate();
                             DrawViewportTransformToolbar();
-                            if (GUILayout.Button("记录姿势", EditorStyles.toolbarButton)) RecordPose();
-                            if (Sword && GUILayout.Button("编辑碰撞", EditorStyles.toolbarButton))
-                            {
-                                collisionExpanded = true;
-                                jointInspection = true;
-                                collisionAttack = collisionProjectile = true;
-                                focusWorkspace = false;
-                                if (!ShowActionSidebars) compactPage = 4;
-                            }
-                            if (GUILayout.Button(focusWorkspace ? "退出专注" : "专注", EditorStyles.toolbarButton)) focusWorkspace = !focusWorkspace;
+                            if (!wrapToolbar) DrawActionAuthoringCommands();
+                        }
+                        if (wrapToolbar)
+                        {
+                            using var commands = new EditorGUILayout.HorizontalScope(WorkbenchChrome.Bar);
+                            DrawActionAuthoringCommands();
                         }
                         DrawCollisionToolbar();
-                        Rect rect = GUILayoutUtility.GetRect(120, Mathf.Max(110, PreviewPaneHeight - 93 - (CollisionToolbarVisible ? 19 : 0)),
+                        Rect rect = GUILayoutUtility.GetRect(120, Mathf.Max(110, PreviewPaneHeight - 93
+                            - (CollisionToolbarVisible ? WorkbenchChrome.BarHeight : 0) - (wrapToolbar ? WorkbenchChrome.BarHeight : 0)),
                             GUILayout.ExpandWidth(true));
                         viewport ??= new WorkbenchViewport();
                         viewport.InputScreenClip = viewportInputClip;
@@ -411,20 +421,20 @@ namespace BladeLab.Editor
                         EditorGUI.BeginChangeCheck();
                         using (new EditorGUILayout.HorizontalScope())
                         {
-                            gait = EditorGUILayout.Popup(gait, new[] { "站立", "侧走", "侧跑", "后退" }, GUILayout.MinWidth(55));
+                            gait = WorkbenchChrome.Popup(gait, new[] { "站立", "侧走", "侧跑", "后退" }, GUILayout.MinWidth(55));
                             if (gait == 1 || gait == 2)
-                                side = EditorGUILayout.Popup(side < 0 ? 0 : 1, new[] { "向左", "向右" }, GUILayout.Width(55)) == 0 ? -1 : 1;
+                                side = WorkbenchChrome.Popup(side < 0 ? 0 : 1, new[] { "向左", "向右" }, GUILayout.Width(55)) == 0 ? -1 : 1;
                             if (Gun)
                             {
-                                mode = EditorGUILayout.Popup(mode, new[] { "单发", "连续六发", "换弹" });
-                                aim = GUILayout.Toggle(aim, "瞄准", GUILayout.Width(52));
+                                mode = WorkbenchChrome.Popup(mode, new[] { "单发", "连续六发", "换弹" });
+                                aim = GUILayout.Toggle(aim, "瞄准", WorkbenchChrome.Toggle, GUILayout.Width(52));
                                 GUILayout.Label("弹量", GUILayout.Width(32));
-                                ammo = Mathf.Clamp(EditorGUILayout.IntField(ammo, GUILayout.Width(34)), 0, Shown.GetGun((GunKind)(action - 5)).MagazineSize);
+                                ammo = Mathf.Clamp(EditorGUILayout.IntField(ammo, WorkbenchChrome.Number, GUILayout.Width(34)), 0, Shown.GetGun((GunKind)(action - 5)).MagazineSize);
                             }
                             if (Sword && action != 4)
                             {
                                 GUILayout.Label("蓄力", GUILayout.Width(32));
-                                charge = GUILayout.HorizontalSlider(charge, 0f, 1f);
+                                charge = WorkbenchChrome.Slider(charge, 0f, 1f);
                                 GUILayout.Label(charge.ToString("P0"), GUILayout.Width(36));
                             }
                         }
@@ -457,9 +467,28 @@ namespace BladeLab.Editor
             }
         }
 
+        private void DrawActionAuthoringCommands()
+        {
+            if (GUILayout.Button("记录姿势", WorkbenchChrome.Secondary)) RecordPose();
+            if (Sword && GUILayout.Button("编辑碰撞", WorkbenchChrome.Button))
+            {
+                collisionExpanded = true;
+                jointInspection = true;
+                collisionAttack = collisionProjectile = true;
+                focusWorkspace = false;
+                if (!ShowActionSidebars) compactPage = 4;
+            }
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Toggle(focusWorkspace, focusWorkspace ? "退出专注" : "专注", WorkbenchChrome.Button) != focusWorkspace)
+            {
+                focusWorkspace = !focusWorkspace;
+                GUIUtility.ExitGUI();
+            }
+        }
+
         private void DrawActionBrowser()
         {
-            search = EditorGUILayout.TextField(search, EditorStyles.toolbarSearchField);
+            search = WorkbenchChrome.Search(search, "搜索动作", "workbench-action-search");
             using var scroll = new EditorGUILayout.ScrollViewScope(listScroll);
             listScroll = scroll.scrollPosition;
             bool found = false;
@@ -476,7 +505,7 @@ namespace BladeLab.Editor
         private void DrawActionListRow(int index)
         {
             var label = new GUIContent(Labels[index], "双击打开动作和时间轴");
-            var style = GUI.skin.button;
+            var style = WorkbenchChrome.Row;
             var rect = GUILayoutUtility.GetRect(label, style, GUILayout.ExpandWidth(true));
             var evt = Event.current;
             if (evt.type == EventType.MouseDown && evt.button == 0 && evt.clickCount == 2 && rect.Contains(evt.mousePosition))
@@ -588,13 +617,13 @@ namespace BladeLab.Editor
             bool sidebar = WorkspaceWidth >= 620f;
             if (!sidebar)
             {
-                int next = EditorGUILayout.Popup(config, Configs, EditorStyles.toolbarPopup);
+                int next = WorkbenchChrome.Popup(config, Configs);
                 if (next != config) SelectConfig(next);
             }
             using (new EditorGUILayout.HorizontalScope(GUILayout.ExpandHeight(true)))
             {
                 if (sidebar)
-                    using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox, GUILayout.Width(152), GUILayout.ExpandHeight(true)))
+                    using (new EditorGUILayout.VerticalScope(WorkbenchChrome.Panel, GUILayout.Width(152), GUILayout.ExpandHeight(true)))
                     {
                         DrawConfigGroup("角色与战斗", 0, 1, 7, 5);
                         DrawConfigGroup("声音与表现", 2, 3, 4);
@@ -620,7 +649,7 @@ namespace BladeLab.Editor
             EditorGUILayout.Space(6);
             GUILayout.Label(title, EditorStyles.miniBoldLabel);
             foreach (int index in items)
-                if (GUILayout.Toggle(config == index, Configs[index], EditorStyles.toolbarButton, GUILayout.Height(23)) && config != index)
+                if (GUILayout.Toggle(config == index, Configs[index], WorkbenchChrome.Row) && config != index)
                     SelectConfig(index);
         }
 

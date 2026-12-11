@@ -24,7 +24,7 @@ namespace BladeLab.Editor
                 else { RecordNavigation(); LeaveResourceAction(); }
             }
             if (resourceAction) GUILayout.Label(resourceAction.name, EditorStyles.wordWrappedMiniLabel);
-            if (GUILayout.Button("新建 / 复制动作", EditorStyles.miniButton))
+            if (GUILayout.Button("新建 / 复制动作", WorkbenchChrome.Secondary, GUILayout.ExpandWidth(true)))
             {
                 var menu = new GenericMenu();
                 for (int i = 0; i <= 4; i++)
@@ -35,8 +35,8 @@ namespace BladeLab.Editor
                 AddArcExampleMenu(menu);
                 menu.ShowAsContext();
             }
-            if (presentation.SwordEquipment && GUILayout.Button("为当前武器创建变体", EditorStyles.miniButton)) CreateResourceAction(action, true);
-            if (GUILayout.Button("装备与动作集", EditorStyles.miniButton))
+            if (presentation.SwordEquipment && GUILayout.Button("为当前武器创建变体", WorkbenchChrome.Button, GUILayout.ExpandWidth(true))) CreateResourceAction(action, true);
+            if (GUILayout.Button("装备与动作集", WorkbenchChrome.Button, GUILayout.ExpandWidth(true)))
             { page = 1; config = 7; }
         }
         private void SelectResourceAction(SlashDefinition definition)
@@ -227,7 +227,7 @@ namespace BladeLab.Editor
         {
             var next = (WeaponActionSet)EditorGUILayout.ObjectField("当前武器", presentation.SwordEquipment, typeof(WeaponActionSet), false);
             if (next != presentation.SwordEquipment) EquipWeaponSet(next);
-            if (GUILayout.Button("新建武器动作集")) CreateWeaponSet();
+            if (GUILayout.Button("新建武器动作集", WorkbenchChrome.Standard)) CreateWeaponSet();
             next = presentation.SwordEquipment;
             if (!next) { EditorGUILayout.HelpBox("选择一个武器动作集后，可以为横斩、竖劈、刺击等输入指定专属动作，并挂载自己的模型。", MessageType.Info); return; }
             var working = WorkbenchDocumentStore.Edit(next);
@@ -251,9 +251,9 @@ namespace BladeLab.Editor
             foreach (var binding in working.Actions)
                 if (binding != null && binding.Action && working.For(binding.InputSlot) != binding.Action)
                     EditorGUILayout.HelpBox(binding.Action.name + " 的模板不匹配 " + SwordMoves.Label(binding.InputSlot) + " 输入槽，请选择同类模板。", MessageType.Warning);
-            if (GUILayout.Button("应用动作映射到草稿")) EquipWeaponSet(next);
-            if (GUILayout.Button("查看共享使用位置")) FindUsage(next);
-            if (GUILayout.Button("保存武器动作集") && !WorkbenchDocumentStore.SaveDocument(next, out string error)) status = error;
+            if (GUILayout.Button("应用动作映射到草稿", WorkbenchChrome.Standard)) EquipWeaponSet(next);
+            if (GUILayout.Button("查看共享使用位置", WorkbenchChrome.Standard)) FindUsage(next);
+            if (GUILayout.Button("保存武器动作集", WorkbenchChrome.Standard) && !WorkbenchDocumentStore.SaveDocument(next, out string error)) status = error;
         }
 
         private void EquipWeaponSet(WeaponActionSet set)

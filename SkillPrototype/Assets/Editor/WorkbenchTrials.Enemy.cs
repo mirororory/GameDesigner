@@ -96,7 +96,7 @@ namespace BladeLab.Editor
         {
             var history = game ? null : LastEnemyDecisions();
             if (game && (game.Encounter == null || !game.MonstersEnabled) || !game && (history?.Entries?.Length ?? 0) == 0) return;
-            enemyDecisionFold = EditorGUILayout.Foldout(enemyDecisionFold, "敌人决策调试", true);
+            enemyDecisionFold = EditorGUILayout.Foldout(enemyDecisionFold, "敌人决策调试", true, WorkbenchChrome.Foldout);
             if (!enemyDecisionFold) return;
             if (game) DrawEnemyMonitor();
             var records = game ? game.EnemyDecisions.ToArray() : history.Entries;
@@ -106,8 +106,7 @@ namespace BladeLab.Editor
             if (records.Length == 0) { EditorGUILayout.LabelField("选择一个敌人实例后开始记录。", EditorStyles.miniLabel); return; }
             var actors = records.GroupBy(e => (e.Spawn, e.Generation)).Select(group => group.First()).ToArray();
             int initial = game ? Array.FindIndex(actors, e => e.Spawn == game.MonitoredSpawn && e.Generation == game.MonitoredGeneration) : -1;
-            int actor = EditorGUILayout.Popup("回看对象", SessionState.GetInt(Session + "EnemyHistoryActor", initial + 1),
-                new[] { "全部已监视实例" }.Concat(actors.Select(e => e.Actor)).ToArray());
+            int actor = WorkbenchChrome.Popup("回看对象", SessionState.GetInt(Session + "EnemyHistoryActor", initial + 1), new[] { "全部已监视实例" }.Concat(actors.Select(e => e.Actor)).ToArray());
             SessionState.SetInt(Session + "EnemyHistoryActor", actor);
             if (actor > 0 && actor <= actors.Length)
             {
@@ -132,14 +131,14 @@ namespace BladeLab.Editor
                     EditorGUILayout.LabelField($"旧节点 {entry.NodeLabel} / {entry.Node}", EditorStyles.miniLabel);
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    if (GUILayout.Button(game ? "结束试玩并定位图" : "定位图与节点"))
+                    if (GUILayout.Button(game ? "结束试玩并定位图" : "定位图与节点", WorkbenchChrome.Standard))
                     {
                         SessionState.SetString(Session + "EnemyDecisionFocus", JsonUtility.ToJson(entry));
                         EditorWindow.GetWindow<CombatWorkbench>().FocusGraphNode(graph, entry.Node);
                         if (game) Stop();
                     }
                     if (game && (entry.Kind is EnemyDecisionKind.Enter or EnemyDecisionKind.Condition or EnemyDecisionKind.Transition) &&
-                        GUILayout.Button(entry.Kind == EnemyDecisionKind.Enter ? "节点进入断点" : entry.Kind == EnemyDecisionKind.Condition ? "条件变更断点" : "状态过渡断点"))
+                        GUILayout.Button(entry.Kind == EnemyDecisionKind.Enter ? "节点进入断点" : entry.Kind == EnemyDecisionKind.Condition ? "条件变更断点" : "状态过渡断点", WorkbenchChrome.Standard))
                     {
                         var trigger = entry.Kind switch
                         {
@@ -151,7 +150,7 @@ namespace BladeLab.Editor
                     }
                 }
             }
-            decisionCompareFold = EditorGUILayout.Foldout(decisionCompareFold, "比较同一段手动输入", true);
+            decisionCompareFold = EditorGUILayout.Foldout(decisionCompareFold, "比较同一段手动输入", true, WorkbenchChrome.Foldout);
             if (decisionCompareFold) DrawEnemyComparison(history);
         }
 
@@ -159,7 +158,7 @@ namespace BladeLab.Editor
         {
             var enemies = CurrentEnemies().ToArray();
             int old = Array.FindIndex(enemies, e => e.SpawnId == game.MonitoredSpawn && e.SpawnGeneration == game.MonitoredGeneration) + 1;
-            int next = EditorGUILayout.Popup("监视实例", old, new[] { "关闭记录" }
+            int next = WorkbenchChrome.Popup("监视实例", old, new[] { "关闭记录" }
                 .Concat(enemies.Select(e => $"{e.SpawnLabel} / 第 {e.SpawnGeneration} 次生成")).ToArray());
             if (next != old)
             {
@@ -170,7 +169,7 @@ namespace BladeLab.Editor
             }
             if (old == 0)
             {
-                if (!string.IsNullOrEmpty(game.MonitoredSpawn) && GUILayout.Button("结束监视旧实例"))
+                if (!string.IsNullOrEmpty(game.MonitoredSpawn) && GUILayout.Button("结束监视旧实例", WorkbenchChrome.Standard))
                 {
                     game.MonitorEnemy(null, 0);
                     SessionState.EraseString(Session + "MonitoredSpawn");
@@ -188,10 +187,10 @@ namespace BladeLab.Editor
                     thresholdActor = actor;
                     trialThreshold = CurrentDraftRetreat(slime);
                 }
-                trialThreshold = EditorGUILayout.FloatField("本次试招后跳距离 / 米", trialThreshold);
-                if (GUILayout.Button("读取当前出生点草稿", EditorStyles.miniButton)) trialThreshold = CurrentDraftRetreat(slime);
+                trialThreshold = EditorGUILayout.FloatField("本次试招后跳距离 / 米", trialThreshold, WorkbenchChrome.Number);
+                if (GUILayout.Button("读取当前出生点草稿", WorkbenchChrome.Small)) trialThreshold = CurrentDraftRetreat(slime);
                 using (new EditorGUI.DisabledScope(!EnemyArchetype.ValidRetreatRange(trialThreshold) || Mathf.Approximately(trialThreshold, slime.RetreatRange)))
-                    if (GUILayout.Button("下一决策步应用")) game.QueueTrialRetreat(slime.SpawnId, trialThreshold);
+                    if (GUILayout.Button("下一决策步应用", WorkbenchChrome.Standard)) game.QueueTrialRetreat(slime.SpawnId, trialThreshold);
             }
             if (game.RetreatApplicationPending(slime.SpawnId)) EditorGUILayout.LabelField("待生效 · 下一模拟步");
             if (game.RetreatApplicationActive(slime.SpawnId))
@@ -203,9 +202,9 @@ namespace BladeLab.Editor
                 EditorGUILayout.HelpBox($"断点命中 · {hit.Actor} · {hit.NodeLabel} · 步 {hit.Step} · {hit.Description}", MessageType.Info);
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("下一次决策")) game.StepToNextEnemyDecision();
-                if (GUILayout.Button(replaying ? "下一输入步" : "下一模拟步")) game.StepEnemySimulation();
-                if (!string.IsNullOrEmpty(game.BreakNode) && GUILayout.Button("清除节点断点")) SetEnemyBreakpoint(null, null);
+                if (GUILayout.Button("下一次决策", WorkbenchChrome.Standard)) game.StepToNextEnemyDecision();
+                if (GUILayout.Button(replaying ? "下一输入步" : "下一模拟步", WorkbenchChrome.Standard)) game.StepEnemySimulation();
+                if (!string.IsNullOrEmpty(game.BreakNode) && GUILayout.Button("清除节点断点", WorkbenchChrome.Standard)) SetEnemyBreakpoint(null, null);
             }
         }
 

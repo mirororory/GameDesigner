@@ -448,39 +448,47 @@ namespace BladeLab.Editor
 
         private float DrawToolbar(Rect rect, bool gun, bool groundMotion)
         {
-            float angleWidth = Mathf.Min(190f, rect.width * .51f);
-            var cameras = new Rect(rect.x, rect.y + 1f, angleWidth, 20f);
-            int next = GUI.Toolbar(cameras, cameraAngle, Angles, EditorStyles.toolbarButton);
+            const float rowHeight = WorkbenchChrome.BarHeight;
+            float angleWidth = Mathf.Min(164f, rect.width * .51f);
+            var cameras = new Rect(rect.x + 3f, rect.y + 1f, angleWidth, WorkbenchChrome.ControlHeight);
+            bool wide = rect.width >= 605f;
+            WorkbenchChrome.Paint(new Rect(rect.x, rect.y, rect.width, wide ? rowHeight : rowHeight * 2), WorkbenchChrome.BarColor);
+            int next = GUI.Toolbar(cameras, cameraAngle, Angles, WorkbenchChrome.Tab);
             if (Event.current.type == EventType.ContextClick && cameras.Contains(Event.current.mousePosition))
             { var old = orbit; orbit = previousOrbit; previousOrbit = old; cameraAngle = -1; Event.current.Use(); }
             if (next != cameraAngle && next >= 0) { previousOrbit = orbit; focusJoint = false; cameraAngle = next; orbit = PresetRotation(next); zoom = 1f; cameraPan = Vector3.zero; }
-            var toggle = new Rect(cameras.xMax + 5f, cameras.y, (rect.xMax - cameras.xMax - 5f) / 3f, 20f);
-            showActor = GUI.Toggle(toggle, showActor, "角色", EditorStyles.toolbarButton);
+            float visibilityWidth = Mathf.Min(48f, (rect.xMax - cameras.xMax - 7f) / 3f);
+            var toggle = new Rect(cameras.xMax + 5f, cameras.y, visibilityWidth, WorkbenchChrome.ControlHeight);
+            showActor = GUI.Toggle(toggle, showActor, "角色", WorkbenchChrome.Button);
             toggle.x += toggle.width;
             if (SoloEffect != null)
             {
-                if (GUI.Button(toggle, new GUIContent("退出单独", "退出特效单独预览"), EditorStyles.toolbarButton)) ExitSolo?.Invoke();
+                if (GUI.Button(toggle, new GUIContent("还原", "退出特效单独预览"), WorkbenchChrome.Secondary)) ExitSolo?.Invoke();
             }
-            else showEffects = GUI.Toggle(toggle, showEffects, "特效", EditorStyles.toolbarButton);
+            else showEffects = GUI.Toggle(toggle, showEffects, "特效", WorkbenchChrome.Button);
             toggle.x += toggle.width;
-            showTarget = GUI.Toggle(toggle, showTarget, "靶子", EditorStyles.toolbarButton);
-            toggle = new Rect(rect.x, cameras.yMax + 1f, rect.width / 4f, 20f);
-            showGuide = GUI.Toggle(toggle, showGuide, "范围", EditorStyles.toolbarButton);
+            showTarget = GUI.Toggle(toggle, showTarget, "靶子", WorkbenchChrome.Button);
+            toggle = new Rect(wide ? toggle.xMax + 6f : cameras.x, wide ? cameras.y : cameras.y + rowHeight, 41f, WorkbenchChrome.ControlHeight);
+            showGuide = GUI.Toggle(toggle, showGuide, "范围", WorkbenchChrome.Button);
             toggle.x += toggle.width;
-            showFeet = GUI.Toggle(toggle, showFeet, "落脚", EditorStyles.toolbarButton);
+            showFeet = GUI.Toggle(toggle, showFeet, "落脚", WorkbenchChrome.Button);
             toggle.x += toggle.width;
-            showGhost = GUI.Toggle(toggle, showGhost, "前后帧残影", EditorStyles.toolbarButton);
+            toggle.width = 76f;
+            showGhost = GUI.Toggle(toggle, showGhost, "前后帧残影", WorkbenchChrome.Button);
             toggle.x += toggle.width;
-            showBlade = GUI.Toggle(toggle, showBlade, "刀锋轨迹", EditorStyles.toolbarButton);
-            var extra = new Rect(rect.x, toggle.yMax + 1f, rect.width, 20f);
+            toggle.width = 66f;
+            showBlade = GUI.Toggle(toggle, showBlade, "刀锋轨迹", WorkbenchChrome.Button);
+            var extra = new Rect(rect.x, rect.y + (wide ? rowHeight : rowHeight * 2), rect.width, WorkbenchChrome.ControlHeight);
             if (JointInspection)
             {
+                WorkbenchChrome.Paint(new Rect(extra.x, extra.y, extra.width, rowHeight), WorkbenchChrome.BarColor);
                 DrawJointGuideToggles(extra);
-                extra.y += 21f;
+                extra.y += rowHeight;
             }
             if (!gun && !groundMotion) return extra.y - rect.y + 2f;
+            WorkbenchChrome.Paint(new Rect(extra.x, extra.y, extra.width, rowHeight), WorkbenchChrome.BarColor);
             if (groundMotion)
-                motionPattern = (MotionPattern)GUI.Toolbar(extra, (int)motionPattern, MotionPatterns, EditorStyles.toolbarButton);
+                motionPattern = (MotionPattern)GUI.Toolbar(extra, (int)motionPattern, MotionPatterns, WorkbenchChrome.Tab);
             else
             {
                 extra.width /= 3f;
@@ -495,7 +503,7 @@ namespace BladeLab.Editor
 
         private static bool GunGuideToggle(Rect rect, bool visible, string label, Color color)
         {
-            bool next = GUI.Toggle(rect, visible, label, EditorStyles.toolbarButton);
+            bool next = GUI.Toggle(rect, visible, label, WorkbenchChrome.Button);
             if (visible && Event.current.type == EventType.Repaint)
                 EditorGUI.DrawRect(new Rect(rect.x + 4f, rect.yMax - 3f, rect.width - 8f, 2f), color);
             return next;

@@ -19,11 +19,11 @@ namespace BladeLab.Editor
 
         private void DrawBoneTree()
         {
-            boneTreeExpanded = EditorGUILayout.Foldout(boneTreeExpanded, "实际骨骼与局部关键帧", true);
+            boneTreeExpanded = EditorGUILayout.Foldout(boneTreeExpanded, "实际骨骼与局部关键帧", true, WorkbenchChrome.Foldout);
             if (!boneTreeExpanded || viewport == null) return;
             var bones = viewport.PoseBones;
             if (bones.Count == 0) return;
-            boneSearch = EditorGUILayout.TextField("搜索骨骼", boneSearch);
+            boneSearch = EditorGUILayout.TextField("搜索骨骼", boneSearch, WorkbenchChrome.Field);
             bool searching = !string.IsNullOrWhiteSpace(boneSearch);
             using (var scroll = new EditorGUILayout.ScrollViewScope(boneTreeScroll, GUILayout.Height(148)))
             {
@@ -42,7 +42,7 @@ namespace BladeLab.Editor
                         GUILayout.Space(searching ? 0 : Mathf.Min(bone.Depth * 9, 54));
                         if (branch && !searching)
                         {
-                            if (GUILayout.Button(opened ? "▾" : "▸", EditorStyles.miniButton, GUILayout.Width(18)))
+                            if (GUILayout.Button(opened ? "▾" : "▸", WorkbenchChrome.Small, GUILayout.Width(18)))
                             {
                                 if (opened) collapsedBones.Add(bone.Key); else collapsedBones.Remove(bone.Key);
                                 opened = !opened;
@@ -50,7 +50,7 @@ namespace BladeLab.Editor
                             if (!opened) skipDepth = bone.Depth;
                         }
                         var label = new GUIContent(bone.Name, bone.DisplayPath);
-                        if (GUILayout.Toggle(selectedBoneKey == bone.Key, label, EditorStyles.miniButton))
+                        if (GUILayout.Toggle(selectedBoneKey == bone.Key, label, WorkbenchChrome.Small))
                             selectedBoneKey = bone.Key;
                     }
                 }
@@ -71,14 +71,14 @@ namespace BladeLab.Editor
                 {
                     position = EditorGUILayout.Vector3Field("局部位移 (m)", position);
                     euler = EditorGUILayout.Vector3Field("局部旋转 (°)", euler);
-                    var interpolation = (PoseInterpolation)EditorGUILayout.Popup("插值", (int)(key?.Interpolation ?? PoseInterpolation.Smooth), BoneInterpolations);
+                    var interpolation = (PoseInterpolation)WorkbenchChrome.Popup("插值", (int)(key?.Interpolation ?? PoseInterpolation.Smooth), BoneInterpolations);
                     if (changes.changed) RecordBoneKey(selected.Key, position, euler, interpolation);
                     using (new EditorGUILayout.HorizontalScope())
                     {
-                        if (GUILayout.Button(key == null ? "记录此帧" : "重置此帧", EditorStyles.miniButton))
+                        if (GUILayout.Button(key == null ? "记录此帧" : "重置此帧", WorkbenchChrome.Small))
                             RecordBoneKey(selected.Key, key == null ? position : Vector3.zero, key == null ? euler : Vector3.zero, interpolation);
                         using (new EditorGUI.DisabledScope(key == null))
-                            if (GUILayout.Button("删除关键帧", EditorStyles.miniButton) && key != null)
+                            if (GUILayout.Button("删除关键帧", WorkbenchChrome.Small) && key != null)
                                 ChangeBoneTrack(selected.Key, "删除骨骼关键帧", value => value.Keys = keys.Where(k => k != key).ToArray());
                     }
                 }
@@ -89,9 +89,9 @@ namespace BladeLab.Editor
                     using (new EditorGUILayout.HorizontalScope())
                     {
                         using (new EditorGUI.DisabledScope(previous < 0f))
-                            if (GUILayout.Button("上个关键帧", EditorStyles.miniButton)) SeekBoneKey(previous);
+                            if (GUILayout.Button("上个关键帧", WorkbenchChrome.Small)) SeekBoneKey(previous);
                         using (new EditorGUI.DisabledScope(next < 0f))
-                            if (GUILayout.Button("下个关键帧", EditorStyles.miniButton)) SeekBoneKey(next);
+                            if (GUILayout.Button("下个关键帧", WorkbenchChrome.Small)) SeekBoneKey(next);
                     }
                 }
             }

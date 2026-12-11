@@ -120,7 +120,7 @@ namespace BladeLab.Editor
             var modified = documents.Values.Where(d=>d.Dirty).Select(d=>d.source).ToArray();
             if(modified.Any(d=>d is WorkbenchGraph || d is SkillDefinition))
             {
-                foreach(string guid in AssetDatabase.FindAssets("t:SkillDefinition"))
+                foreach(string guid in WorkbenchAssetCatalog.FindActive("t:SkillDefinition"))
                 {
                     var source=AssetDatabase.LoadAssetAtPath<SkillDefinition>(AssetDatabase.GUIDToAssetPath(guid));
                     if(!source) continue;

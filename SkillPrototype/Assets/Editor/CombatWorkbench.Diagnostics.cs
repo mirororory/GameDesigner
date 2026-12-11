@@ -145,18 +145,18 @@ namespace BladeLab.Editor
 
         private void DrawIssues()
         {
-            using var panel = new EditorGUILayout.VerticalScope(EditorStyles.helpBox,GUILayout.Height(IssuesHeight));
-            using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+            using var panel = new EditorGUILayout.VerticalScope(WorkbenchChrome.Panel,GUILayout.Height(IssuesHeight));
+            using (new EditorGUILayout.HorizontalScope(WorkbenchChrome.Bar))
             {
-                int scope = EditorGUILayout.Popup(issueScope,new[]{"当前选区","当前文档","当前关卡",ProjectScope},EditorStyles.toolbarPopup,GUILayout.Width(84));
+                int scope = WorkbenchChrome.Popup(issueScope, new[]{"当前选区","当前文档","当前关卡",ProjectScope}, GUILayout.Width(84));
                 if (scope != issueScope)
                 {
                     issueScope=scope;
                     if (scope<3) QueueIssues();
                     else { issues.Clear(); checkedVersions.Clear(); issueQueue.Clear(); issuePaths.Clear(); CancelRepair(); issueNotice="点击扫描检查项目。"; }
                 }
-                if (GUILayout.Button("扫描",EditorStyles.toolbarButton)) QueueIssues();
-                if (issueQueue.Count>0 && GUILayout.Button("取消",EditorStyles.toolbarButton))
+                if (GUILayout.Button("扫描",WorkbenchChrome.Compact)) QueueIssues();
+                if (issueQueue.Count>0 && GUILayout.Button("取消",WorkbenchChrome.Compact))
                 { issueQueue.Clear(); issueNotice="已取消，显示已检查部分。"; }
                 GUILayout.Label($"已查 {checkedVersions.Count} · 待查 {issueQueue.Count} · 问题 {issues.Count}",EditorStyles.miniLabel);
                 GUILayout.FlexibleSpace();
@@ -171,7 +171,7 @@ namespace BladeLab.Editor
                 string path = issuePaths.TryGetValue(item.Source,out var value) ? value : item.Source.name;
                 GUILayout.Label(new GUIContent((item.Warning?"提示":"错误")+" · "+path+" › "+(item.Item??item.Field)+"  "+item.Message,
                     item.Rule+" · "+AssetDatabase.GetAssetPath(item.Source)),EditorStyles.wordWrappedLabel);
-                if (GUILayout.Button("定位",GUILayout.Width(44)))
+                if (GUILayout.Button("定位", WorkbenchChrome.Standard,GUILayout.Width(44)))
                 {
                     if (item.Rule=="timeline.window") LocateFrameIssue(item);
                     else if (item.Source is WorkbenchGraph graph) FocusGraphNode(graph,item.Item);
@@ -194,7 +194,7 @@ namespace BladeLab.Editor
                     EditorGUILayout.LabelField("本次扫描发现的使用位置",uses,EditorStyles.wordWrappedMiniLabel);
                 using var actions=new EditorGUILayout.HorizontalScope();
                 using (new EditorGUI.DisabledScope(issueSuggestion!=null))
-                    if (GUILayout.Button("AI 建议替换项"))
+                    if (GUILayout.Button("AI 建议替换项", WorkbenchChrome.Standard))
                     {
                         issueCandidates=AssetDatabase.FindAssets("t:Prefab",new[]{"Assets"}).Select(AssetDatabase.GUIDToAssetPath)
                             .OrderByDescending(s=>s.Contains("箭") || s.IndexOf("arrow",StringComparison.OrdinalIgnoreCase)>=0).Take(80).ToArray();
@@ -202,7 +202,7 @@ namespace BladeLab.Editor
                         issueSuggestion=GetAssistantPanel().SuggestIssue(repair.Message,issueCandidates,issueCancel.Token);
                     }
                 using (new EditorGUI.DisabledScope(!replacement || EditorApplication.isPlayingOrWillChangePlaymode))
-                    if (GUILayout.Button("应用到草稿"))
+                    if (GUILayout.Button("应用到草稿", WorkbenchChrome.Standard))
                     {
                         if (!AssetDatabase.Contains(replacement) || WorkbenchIssues.Revision(repair.Source)!=repair.Revision)
                             issueNotice="请选择项目资产，或重新定位已发生变化的字段。";
@@ -277,17 +277,17 @@ namespace BladeLab.Editor
             if(targets.Length==0) return;
             using var row=new EditorGUILayout.HorizontalScope();
             EditorGUILayout.LabelField("当前："+old,GUILayout.MaxWidth(130));
-            var chosen=EditorGUILayout.Popup(Array.IndexOf(targets,linkTarget),targets);
+            var chosen=WorkbenchChrome.Popup(Array.IndexOf(targets,linkTarget), targets);
             if(chosen>=0) linkTarget=targets[chosen];
             using(new EditorGUI.DisabledScope(issueSuggestion!=null))
-                if(GUILayout.Button("AI 建议"))
+                if(GUILayout.Button("AI 建议", WorkbenchChrome.Standard))
                 {
                     issueCandidates=targets;
                     issueCancel?.Dispose();issueCancel=new CancellationTokenSource();
                     issueSuggestion=GetAssistantPanel().SuggestIssue(repair.Message,targets,issueCancel.Token);
                 }
             using(new EditorGUI.DisabledScope(!targets.Contains(linkTarget) || EditorApplication.isPlayingOrWillChangePlaymode))
-                if(GUILayout.Button("应用到草稿"))
+                if(GUILayout.Button("应用到草稿", WorkbenchChrome.Standard))
                 {
                     if(WorkbenchIssues.Revision(repair.Source)!=repair.Revision) {issueNotice="文档已变化，请重新定位。";return;}
                     write(linkTarget); WorkbenchDocumentStore.Notify(); QueueIssues(); GUIUtility.ExitGUI();

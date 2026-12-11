@@ -71,7 +71,7 @@ namespace BladeLab.Editor
         private static IEnumerable<SkillDefinition> GraphDependents(WorkbenchGraph source)
         {
             if (!source || source.Kind != WorkbenchGraphKind.SkillFlow) yield break;
-            foreach (string guid in AssetDatabase.FindAssets("t:SkillDefinition", new[] { "Assets" }).OrderBy(value => value, StringComparer.Ordinal))
+            foreach (string guid in WorkbenchAssetCatalog.FindActive("t:SkillDefinition").OrderBy(value => value, StringComparer.Ordinal))
             {
                 var skill = AssetDatabase.LoadAssetAtPath<SkillDefinition>(AssetDatabase.GUIDToAssetPath(guid));
                 var draft = WorkbenchDocumentStore.ExistingDraft(skill) ?? skill;
@@ -96,7 +96,7 @@ namespace BladeLab.Editor
             var skill = GraphSkill(source);
             var statuses = graph.Kind == WorkbenchGraphKind.SkillFlow
                 ? ReferencedStatuses(skill).Select(AssetDatabase.GetAssetPath)
-                    .Concat(AssetDatabase.FindAssets("t:SkillStatusDefinition", new[] { "Assets" }).Select(AssetDatabase.GUIDToAssetPath)
+                    .Concat(WorkbenchAssetCatalog.FindActive("t:SkillStatusDefinition").Select(AssetDatabase.GUIDToAssetPath)
                         .OrderBy(p => p, StringComparer.Ordinal)).Distinct(StringComparer.Ordinal).Take(32)
                     .Select(p => (path: p, status: AssetDatabase.LoadAssetAtPath<SkillStatusDefinition>(p)))
                     .Where(item => item.status).Select(item => $"{item.path} · 引用#{item.status.GetInstanceID()} · 键={item.status.Key}")
@@ -360,7 +360,7 @@ namespace BladeLab.Editor
                 GUILayout.Label(line, EditorStyles.wordWrappedMiniLabel);
             using (new EditorGUI.DisabledScope(!graphCanApply))
             {
-                if (!GUILayout.Button("采纳已验证的修改")) return;
+                if (!GUILayout.Button("采纳已验证的修改", WorkbenchChrome.Standard)) return;
                 try
                 {
                     ReviewGraphProposal(true);

@@ -21,7 +21,7 @@ namespace BladeLab.Editor
             var filter=Selected<ScriptableObject>("CaseFilter");
             var choice=(ScriptableObject)EditorGUILayout.ObjectField("用例引用筛选",filter,typeof(ScriptableObject),false);
             if(choice!=filter)SelectDocument("CaseFilter",choice);
-            if(GUILayout.Button(choice?"运行引用此资产的试招用例":"运行项目技能试招用例"))
+            if(GUILayout.Button(choice?"运行引用此资产的试招用例":"运行项目技能试招用例", WorkbenchChrome.Standard))
             {
                 string dependency=AssetDatabase.GetAssetPath(choice);
                 var ids=AssetDatabase.FindAssets("t:WorkbenchSkillCase").Where(id=>!choice ||

@@ -16,7 +16,7 @@ namespace BladeLab.Editor
         private void DrawEffectSolo(VisualAttachment layer)
         {
             bool solo = soloEffect == layer.Id;
-            if (GUILayout.Toggle(solo, solo ? "退出单独预览" : "单独预览", EditorStyles.miniButton) != solo)
+            if (GUILayout.Toggle(solo, solo ? "退出单独预览" : "单独预览", WorkbenchChrome.Small) != solo)
             {
                 soloEffect = solo ? null : layer.Id;
                 Repaint();
@@ -27,13 +27,11 @@ namespace BladeLab.Editor
         {
             EditorGUI.BeginChangeCheck();
             bool enabled = EditorGUILayout.Toggle("特效层启用", layer.EffectEnabled);
-            string title = EditorGUILayout.TextField("名称", layer.Name);
-            WorkbenchEffectTrigger trigger = (WorkbenchEffectTrigger)EditorGUILayout.Popup("触发", (int)layer.EffectTrigger,
-                new[] { "固定帧", "真实命中" });
-            var playback = (WorkbenchEffectPlayback)EditorGUILayout.Popup("播放方式", (int)layer.EffectPlayback,
-                new[] { "拉伸到区间", "裁切 / 单次", "循环", "保持末帧" });
-            float duration = EditorGUILayout.DelayedFloatField("源时长 (秒)", layer.EffectDuration);
-            var socket = (VisualSocket)EditorGUILayout.Popup("挂点", (int)layer.Socket, SocketLabels);
+            string title = EditorGUILayout.TextField("名称", layer.Name, WorkbenchChrome.Field);
+            WorkbenchEffectTrigger trigger = (WorkbenchEffectTrigger)WorkbenchChrome.Popup("触发", (int)layer.EffectTrigger, new[] { "固定帧", "真实命中" });
+            var playback = (WorkbenchEffectPlayback)WorkbenchChrome.Popup("播放方式", (int)layer.EffectPlayback, new[] { "拉伸到区间", "裁切 / 单次", "循环", "保持末帧" });
+            float duration = EditorGUILayout.DelayedFloatField("源时长 (秒)", layer.EffectDuration, WorkbenchChrome.Number);
+            var socket = (VisualSocket)WorkbenchChrome.Popup("挂点", (int)layer.Socket, SocketLabels);
             Vector3 position = EditorGUILayout.Vector3Field("位置偏移", layer.Position);
             Vector3 euler = EditorGUILayout.Vector3Field("旋转角度", layer.Euler);
             Vector3 scale = EditorGUILayout.Vector3Field("缩放", layer.Scale);
@@ -42,6 +40,7 @@ namespace BladeLab.Editor
                 prefab = (GameObject)EditorGUILayout.ObjectField("特效 Prefab", prefab, typeof(GameObject), false);
             if (EditorGUI.EndChangeCheck())
             {
+                if (prefab && !WorkbenchAssetCatalog.IsUsable(prefab)) { status = "请先在资产管理器中手动入库。"; return; }
                 if (prefab && !IsEffectPrefab(prefab)) { status = "请选择含粒子或特效取样脚本的 Prefab"; return; }
                 EditVisuals("编辑特效层");
                 if (trigger != layer.EffectTrigger && socket == layer.Socket)
@@ -61,7 +60,7 @@ namespace BladeLab.Editor
             if (layer.EffectTrigger == WorkbenchEffectTrigger.Contact && viewport != null)
             {
                 GUILayout.Label("区间内命中后开始播放。", EditorStyles.wordWrappedMiniLabel);
-                if (GUILayout.Button(viewport.PreviewHit < 0 ? "模拟在当前帧接触" : "取消模拟接触", EditorStyles.miniButton))
+                if (GUILayout.Button(viewport.PreviewHit < 0 ? "模拟在当前帧接触" : "取消模拟接触", WorkbenchChrome.Small))
                     viewport.PreviewHit = viewport.PreviewHit < 0 ? seconds : -1f;
             }
             if ((int)layer.BuiltinEffect >= (int)BuiltinWorkbenchEffect.BladeTrail &&
@@ -125,11 +124,11 @@ namespace BladeLab.Editor
                 EditorGUI.DrawRect(new Rect(area.x, y, area.width, rowHeight - 1), new Color(.15f, .22f, .22f));
                 using (new EditorGUI.DisabledScope(baseline || lockedObjects.Contains(layer.Id)))
                 {
-                    bool enabled = GUI.Toggle(new Rect(area.x + 3, y + 4, 17, 18), layer.EffectEnabled, new GUIContent("", "启用特效层"));
+                    bool enabled = GUI.Toggle(new Rect(area.x + 3, y + 4, 17, 18), layer.EffectEnabled, new GUIContent("", "启用特效层"), WorkbenchChrome.Standard);
                     if (enabled != layer.EffectEnabled) { EditVisuals("启停特效层"); layer.EffectEnabled = enabled; }
                 }
                 if (GUI.Toggle(new Rect(area.x + 23, y + 3, content.x - area.x - 26, 20), selectedObjectId == layer.Id,
-                    new GUIContent(layer.Name, layer.EffectTrigger == WorkbenchEffectTrigger.Contact ? "真实命中" : "固定帧"), EditorStyles.miniButton))
+                    new GUIContent(layer.Name, layer.EffectTrigger == WorkbenchEffectTrigger.Contact ? "真实命中" : "固定帧"), WorkbenchChrome.Small))
                     selectedObjectId = layer.Id;
                 DrawObjectTrack(layer, new Rect(content.x, y + 2, content.width, rowHeight - 4), length);
             }
@@ -177,8 +176,7 @@ namespace BladeLab.Editor
             AddEffectLayer(layer);
         }
 
-        private static bool IsEffectPrefab(GameObject prefab) => prefab && (prefab.GetComponentInChildren<ParticleSystem>(true) ||
-            Array.Exists(prefab.GetComponentsInChildren<MonoBehaviour>(true), component => component is IWorkbenchEffectSampler));
+        private static bool IsEffectPrefab(GameObject prefab) => WorkbenchAssetCatalog.IsEffect(prefab);
 
         private void AddEffectPrefab(GameObject prefab, VisualSocket? socket, float time)
         {
@@ -192,7 +190,7 @@ namespace BladeLab.Editor
             });
         }
 
-        private static float EffectPrefabDuration(GameObject prefab)
+        internal static float EffectPrefabDuration(GameObject prefab)
         {
             float duration = .5f;
             foreach (var particle in prefab.GetComponentsInChildren<ParticleSystem>(true))
@@ -215,7 +213,7 @@ namespace BladeLab.Editor
                     DragAndDrop.StartDrag(EffectNames[i]);
                     e.Use();
                 }
-                if (GUI.Toggle(row, libraryEffect == i, new GUIContent(EffectNames[i], "内置特效，拖入时间轴"), EditorStyles.miniButton) && libraryEffect != i)
+                if (GUI.Toggle(row, libraryEffect == i, new GUIContent(EffectNames[i], "内置特效，拖入时间轴"), WorkbenchChrome.Small) && libraryEffect != i)
                 {
                     SelectAsset(null);
                     libraryEffect = i;
@@ -241,11 +239,11 @@ namespace BladeLab.Editor
             GUILayout.Label(title, EditorStyles.boldLabel);
             effectPreview.Draw(GUILayoutUtility.GetRect(60, 124, GUILayout.ExpandWidth(true)), duration);
             if (effectPreview.Playing) Repaint();
-            if (GUILayout.Button("添加到当前帧", EditorStyles.miniButton))
+            if (GUILayout.Button("添加到当前帧", WorkbenchChrome.Small))
             {
                 if (prefab) AddEffectPrefab(prefab, null, seconds); else AddLibraryEffect(libraryEffect, seconds);
             }
-            if (libraryEffect >= 0 && GUILayout.Button("另存为特效 Prefab…", EditorStyles.miniButton))
+            if (libraryEffect >= 0 && GUILayout.Button("另存为特效 Prefab…", WorkbenchChrome.Small))
             {
                 string path = EditorUtility.SaveFilePanelInProject("保存可组合的特效", title, "prefab", "选择特效 Prefab 保存位置");
                 if (!string.IsNullOrEmpty(path))
@@ -255,7 +253,7 @@ namespace BladeLab.Editor
                     {
                         source.AddComponent<WorkbenchBuiltinEffect>().Effect = effect;
                         SelectAsset(PrefabUtility.SaveAsPrefabAsset(source, path));
-                        libraryPaths = null;
+                        lastLibraryFilter = null;
                     }
                     finally { DestroyImmediate(source); }
                 }
@@ -268,17 +266,18 @@ namespace BladeLab.Editor
             effectPreview = null;
         }
 
-        private sealed class EffectLibraryPreview : IDisposable
+        internal sealed class EffectLibraryPreview : IDisposable
         {
             private readonly PreviewRenderUtility renderer;
             private readonly WorkbenchEffectInstance instance;
             private readonly BuiltinWorkbenchEffect effect;
             private float position;
             private double lastTick;
-            internal bool Playing { get; private set; } = true;
+            internal bool Playing { get; private set; }
 
-            internal EffectLibraryPreview(string name, GameObject prefab, BuiltinWorkbenchEffect effect)
+            internal EffectLibraryPreview(string name, GameObject prefab, BuiltinWorkbenchEffect effect, bool autoplay = true)
             {
+                Playing = autoplay;
                 this.effect = effect;
                 renderer = new PreviewRenderUtility();
                 instance = new WorkbenchEffectInstance(null, name, prefab, effect);
@@ -297,8 +296,8 @@ namespace BladeLab.Editor
             {
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    Playing = GUILayout.Toggle(Playing, Playing ? "暂停" : "播放", EditorStyles.miniButton, GUILayout.Width(42));
-                    float next = GUILayout.HorizontalSlider(position, 0, .9999f);
+                    Playing = GUILayout.Toggle(Playing, Playing ? "暂停" : "播放", WorkbenchChrome.Small, GUILayout.Width(42));
+                    float next = WorkbenchChrome.Slider(position, 0, .9999f);
                     if (!Mathf.Approximately(next, position)) { position = next; Playing = false; }
                 }
                 if (Event.current.type != EventType.Repaint || rect.width < 20 || rect.height < 20) return;

@@ -3,6 +3,8 @@
 /Logs/
 /obj/
 /UserSettings/
+/Assets/Editor/BladeLabPreviewCache/
+/Assets/Editor/BladeLabPreviewCache.meta
 /MemoryCaptures/
 /.vs/
 *.csproj

@@ -45,7 +45,7 @@ namespace BladeLab.Editor
             if (action == 0) Fields(p, "Angle", "扇形角度 (°)");
             if (action <= 2)
             {
-                shapeDetails = EditorGUILayout.Foldout(shapeDetails, "判定区间与朝向", true);
+                shapeDetails = EditorGUILayout.Foldout(shapeDetails, "判定区间与朝向", true, WorkbenchChrome.Foldout);
                 if (shapeDetails)
                 {
                     Fields(p, "ActiveSeconds", "判定持续 (s)", "HitForward", "前后偏移 (m)", "HitSide", "左右偏移 (m)", "HitYaw", "朝向偏移 (°)", "VerticalReach","高差容限 (m)");
@@ -81,7 +81,7 @@ namespace BladeLab.Editor
                 Fields(p, "CustomSoundTime", "单招挥刀声时机");
                 if (Shown.Get((SwordMove)action).CustomSoundTime) Fields(p, "SoundOffset", "距刀锋接触 (s)");
             }
-            posePhase = GUILayout.Toolbar(posePhase, new[] { "起手", "接触", "随挥" });
+            posePhase = WorkbenchChrome.Segments(posePhase, new[] { "起手", "接触", "随挥" }, WorkbenchChrome.Toggle);
             string key = p + new[] { "DrawPose.", "ContactPose.", "FollowPose." }[posePhase];
             Fields(key, "BladeYaw", "刀身转角 (°)", "BladePitch", "刀身俯仰 (°)", "TorsoYaw", "转腰 (°)",
                 "HandHeight", "手部升降 (m)", "HandReach", "手臂伸出 (m)", "LeftFootForward", "左脚前移 (m)",
@@ -129,7 +129,7 @@ namespace BladeLab.Editor
 
         private void DrawWeapons()
         {
-            weapon = GUILayout.Toolbar(weapon, new[] { "手枪", "机枪", "剑气", "黏液球" });
+            weapon = WorkbenchChrome.Segments(weapon, new[] { "手枪", "机枪", "剑气", "黏液球" }, WorkbenchChrome.Tab);
             if (weapon < 2) GunFields(weapon == 0 ? "Pistol" : "MachineGun");
             if (weapon == 2) Fields("Wave.", "WaveRange", "飞行距离 (m)", "WaveSpeed", "飞行速度 (m/s)", "Damage", "命中伤害");
             if (weapon == 3) WorkbenchPresentation.Draw(presentation, 3);
@@ -154,7 +154,7 @@ namespace BladeLab.Editor
             Section("瞄准与连射");
             Fields(p, "SpreadDegrees", "散布 (°)", "HipBurstStability", "腰射稳定", "AimBurstStability", "瞄射稳定",
                 "HipRecoilYaw", "腰射后坐 (°)", "AimRecoilYaw", "瞄射后坐 (°)", "RecoilDistance", "后坐位移 (m)");
-            extraHandling = EditorGUILayout.Foldout(extraHandling, "跟枪、摇摆与恢复", true);
+            extraHandling = EditorGUILayout.Foldout(extraHandling, "跟枪、摇摆与恢复", true, WorkbenchChrome.Foldout);
             if (extraHandling) Fields(p, "AimHalfLife", "跟枪半衰期 (s)", "AimTurnSpeed", "转向速度 (°/s)", "IdleSway", "站立摇摆",
                 "WalkSway", "走动摇摆", "RunSway", "跑动摇摆", "AimSwayScale", "瞄射摇摆倍率",
                 "HeatPerShot", "单发热量", "HeatHalfLife", "回稳半衰期 (s)", "PushThreshold", "后移触发阈值");

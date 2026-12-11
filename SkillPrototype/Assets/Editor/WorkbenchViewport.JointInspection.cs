@@ -16,13 +16,13 @@ namespace BladeLab.Editor
         private void DrawJointGuideToggles(Rect row)
         {
             row.width /= 4f;
-            showSkeleton = GUI.Toggle(row, showSkeleton, "骨架", EditorStyles.toolbarButton);
+            showSkeleton = GUI.Toggle(row, showSkeleton, "骨架", WorkbenchChrome.Compact);
             row.x += row.width;
-            showCollision = GUI.Toggle(row, showCollision, "近战碰撞体", EditorStyles.toolbarButton);
+            showCollision = GUI.Toggle(row, showCollision, "近战碰撞体", WorkbenchChrome.Compact);
             row.x += row.width;
-            showHitWindow = GUI.Toggle(row, showHitWindow, "命中窗口", EditorStyles.toolbarButton);
+            showHitWindow = GUI.Toggle(row, showHitWindow, "命中窗口", WorkbenchChrome.Compact);
             row.x += row.width;
-            showProjectile = GUI.Toggle(row, showProjectile, "弹体轨迹", EditorStyles.toolbarButton);
+            showProjectile = GUI.Toggle(row, showProjectile, "弹体轨迹", WorkbenchChrome.Compact);
         }
 
         private void SampleReceiptContacts(float seconds)

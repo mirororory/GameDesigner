@@ -19,9 +19,9 @@ namespace BladeLab.Editor
             if (selection.Length > 0)
             {
                 int index = Mathf.Max(0, Array.FindIndex(selection, e => e.Id == templateAnchorId));
-                index = EditorGUILayout.Popup("模板锚点", index, selection.Select(e => e.DisplayName).ToArray());
+                index = WorkbenchChrome.Popup("模板锚点", index, selection.Select(e => e.DisplayName).ToArray());
                 templateAnchorId = selection[index].Id;
-                if (GUILayout.Button($"将勾选的 {selection.Length} 项存为遭遇模板"))
+                if (GUILayout.Button($"将勾选的 {selection.Length} 项存为遭遇模板", WorkbenchChrome.Standard))
                     Run(() => SaveEncounterTemplate(selection, selection[index]));
             }
             var chosen = (LevelEncounterTemplate)EditorGUILayout.ObjectField("遭遇模板", encounterTemplate,
@@ -35,7 +35,7 @@ namespace BladeLab.Editor
             templatePosition = EditorGUILayout.Vector3Field("落地位置", templatePosition);
             templateRotation = EditorGUILayout.Vector3Field("落地旋转", templateRotation);
             if (SelectedIndex >= 0 && CanEditElement(Elements[SelectedIndex]) &&
-                GUILayout.Button("沿用当前元素位置与朝向", EditorStyles.miniButton))
+                GUILayout.Button("沿用当前元素位置与朝向", WorkbenchChrome.Small))
             {
                 templatePosition = Elements[SelectedIndex].Position;
                 templateRotation = Elements[SelectedIndex].Rotation;
@@ -60,12 +60,12 @@ namespace BladeLab.Editor
                     links.Add(target.Id);
                 }
                 templateLinks.TryGetValue(part.Id, out string link);
-                int value = EditorGUILayout.Popup(part.DisplayName, Mathf.Max(0, links.IndexOf(link)), labels.ToArray());
+                int value = WorkbenchChrome.Popup(part.DisplayName, Mathf.Max(0, links.IndexOf(link)), labels.ToArray());
                 templateLinks[part.Id] = links[value];
                 allResolved &= value > 0;
             }
             using (new EditorGUI.DisabledScope(!allResolved || templateElements.Length == 0))
-                if (GUILayout.Button("放置遭遇模板")) Run(PlaceEncounterTemplate);
+                if (GUILayout.Button("放置遭遇模板", WorkbenchChrome.Standard)) Run(PlaceEncounterTemplate);
         }
 
         private void SaveEncounterTemplate(LevelElement[] selection, LevelElement anchor)

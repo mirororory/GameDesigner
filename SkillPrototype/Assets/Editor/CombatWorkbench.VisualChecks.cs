@@ -20,17 +20,25 @@ namespace BladeLab.Editor
         {
             string source = Path.GetFullPath(Path.Combine(Application.dataPath, "../Temp/asset-import-" + Guid.NewGuid().ToString("N") + ".obj"));
             bool hadImportFolder = AssetDatabase.IsValidFolder("Assets/WorkbenchImports");
-            string target = null;
+            string folder = "Assets/WorkbenchImports/" + Guid.NewGuid().ToString("N");
+            string guid = null;
             try
             {
                 File.WriteAllText(source, "o Preview\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
-                var first = ImportDiskFile(source); target = AssetDatabase.GetAssetPath(first);
-                Check(first is GameObject && ImportDiskFile(source) == first, "Disk import and repeated source reuse");
+                var item = WorkbenchExternalAssets.LooseFile(source);
+                var first = WorkbenchExternalAssets.Import(item, folder, false, out _);
+                guid = AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(first));
+                Check(first is GameObject && WorkbenchExternalAssets.Import(item, folder, false, out _) == first, "Manual disk import and repeated source reuse");
             }
             finally
             {
                 if (File.Exists(source)) File.Delete(source);
-                if (!string.IsNullOrEmpty(target)) AssetDatabase.DeleteAsset(Path.GetDirectoryName(target).Replace('\\','/'));
+                if (!string.IsNullOrEmpty(guid))
+                {
+                    WorkbenchLocalAssetStore.instance.imports.RemoveAll(item => item.guid == guid);
+                    WorkbenchLocalAssetStore.instance.Persist();
+                }
+                if (AssetDatabase.IsValidFolder(folder)) AssetDatabase.DeleteAsset(folder);
                 if (!hadImportFolder && Directory.Exists("Assets/WorkbenchImports") && !Directory.EnumerateFileSystemEntries("Assets/WorkbenchImports").Any()) AssetDatabase.DeleteAsset("Assets/WorkbenchImports");
             }
         }
@@ -101,6 +109,12 @@ namespace BladeLab.Editor
                 DragAndDrop.PrepareStartDrag();
                 var obj = w.SelectedObject;
                 Check(obj != null && obj.Model == prefab, "Asset add keeps the model and socket");
+                int beforeExternalDrop = w.Visuals.Objects.Count;
+                DragAndDrop.PrepareStartDrag();
+                DragAndDrop.paths = new[] { Path.GetFullPath("Temp/ExternalAssetNotImported.obj") };
+                w.SendEvent(new Event { type = EventType.DragPerform, mousePosition = handPoint });
+                Check(w.Visuals.Objects.Count == beforeExternalDrop && w.status.Contains("手动入库"), "Raw disk drag requests manual import without changing the action");
+                DragAndDrop.PrepareStartDrag();
                 obj.Windows.Add(new FrameSpan { First = 12, End = 30 });
                 var output = Instantiate(w.presentation);
                 AssetDatabase.CreateAsset(output, folder + "/Visuals.asset");

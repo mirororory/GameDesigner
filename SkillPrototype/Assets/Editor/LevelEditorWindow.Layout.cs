@@ -215,7 +215,7 @@ namespace BladeLab.Editor
             {
                 bool clean = baseline == JsonUtility.ToJson(layout.Data);
                 using (new EditorGUI.DisabledScope(!clean || !report.CanPlay))
-                    if (GUILayout.Button("采纳草稿")) Run(() =>
+                    if (GUILayout.Button("采纳草稿", WorkbenchChrome.Standard)) Run(() =>
                     {
                         foreach (LevelElement existing in Elements)
                             if (!CanEditElement(existing) && !staged.Elements.Contains(existing))
@@ -231,7 +231,7 @@ namespace BladeLab.Editor
                         report = accepted;
                         SetStatus("草稿已采纳并保存。");
                     });
-                if (GUILayout.Button("放弃草稿"))
+                if (GUILayout.Button("放弃草稿", WorkbenchChrome.Standard))
                 {
                     staged = null;
                     baseline = null;

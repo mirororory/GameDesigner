@@ -37,11 +37,11 @@ namespace BladeLab.Editor
             else
             {
                 int shapeIndex = Mathf.Max(0, Array.FindIndex(shapes, shape => shape.Id == selectedHurtbox));
-                shapeIndex = EditorGUILayout.Popup("受击形状", shapeIndex, shapes.Select(shape => shape.DisplayName).ToArray());
+                shapeIndex = WorkbenchChrome.Popup("受击形状", shapeIndex, shapes.Select(shape => shape.DisplayName).ToArray());
                 selectedHurtbox = shapes[shapeIndex].Id;
                 var label = new GUIContent("拖到受击轨 · 或点击在当前帧关闭");
-                Rect rect = GUILayoutUtility.GetRect(label, EditorStyles.miniButton);
-                if (GUI.Button(rect, label, EditorStyles.miniButton))
+                Rect rect = GUILayoutUtility.GetRect(label, WorkbenchChrome.Small);
+                if (GUI.Button(rect, label, WorkbenchChrome.Small))
                     AddHurtboxWindow(selectedHurtbox, seconds);
                 var evt = Event.current;
                 if (evt.rawType == EventType.MouseDown && evt.button == 0 && rect.Contains(evt.mousePosition))
@@ -60,7 +60,7 @@ namespace BladeLab.Editor
             }
             if (windows.Length == 0) return;
             int index = Mathf.Max(0, Array.FindIndex(windows, w => w.Id == selectedHurtWindow));
-            index = EditorGUILayout.Popup("关闭窗口", index, windows.Select(w =>
+            index = WorkbenchChrome.Popup("关闭窗口", index, windows.Select(w =>
             {
                 var shape = Array.Find(shapes, item => item.Id == w.HurtboxId);
                 return $"{shape.DisplayName ?? w.HurtboxId} · {ActionVisuals.Frame(w.Start)}f";
@@ -69,8 +69,8 @@ namespace BladeLab.Editor
             selectedHurtWindow = selected.Id;
             EditorGUI.BeginChangeCheck();
             bool enabled = EditorGUILayout.Toggle("启用关闭窗口", selected.Enabled);
-            int start = Mathf.Clamp(EditorGUILayout.DelayedIntField("关闭始帧（含）", ActionVisuals.Frame(selected.Start)), 0, 35999);
-            int end = Mathf.Clamp(EditorGUILayout.DelayedIntField("恢复帧（不含）", ActionVisuals.Frame(selected.End)), start + 1, 36000);
+            int start = Mathf.Clamp(EditorGUILayout.DelayedIntField("关闭始帧（含）", ActionVisuals.Frame(selected.Start), WorkbenchChrome.Number), 0, 35999);
+            int end = Mathf.Clamp(EditorGUILayout.DelayedIntField("恢复帧（不含）", ActionVisuals.Frame(selected.End), WorkbenchChrome.Number), start + 1, 36000);
             if (EditorGUI.EndChangeCheck())
             {
                 Undo.RecordObject(draft, "编辑受击关闭窗口");
@@ -79,7 +79,7 @@ namespace BladeLab.Editor
                 selected.End = end / 60f;
                 StopPlayback();
             }
-            if (!GUILayout.Button("删除关闭窗口", EditorStyles.miniButton)) return;
+            if (!GUILayout.Button("删除关闭窗口", WorkbenchChrome.Small)) return;
             Undo.RecordObject(draft, "删除受击关闭窗口");
             EditableScore().HurtboxWindows = windows.Where(window => window != selected).ToArray();
             selectedHurtWindow = null;

@@ -38,8 +38,8 @@ namespace BladeLab.Editor
         private static void DrawReplayTake(string settings, CombatPresentation presentation)
         {
             if (!File.Exists(TakePath)) return;
-            bool original = GUILayout.Button("按上次试玩版本重放手动输入");
-            bool current = GUILayout.Button("按当前草稿重放同一段手动输入");
+            bool original = GUILayout.Button("按上次试玩版本重放手动输入", WorkbenchChrome.Standard);
+            bool current = GUILayout.Button("按当前草稿重放同一段手动输入", WorkbenchChrome.Standard);
             if (original || current) ReplaySavedTake(original, settings, presentation);
         }
 

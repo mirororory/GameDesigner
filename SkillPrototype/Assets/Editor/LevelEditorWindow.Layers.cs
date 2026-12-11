@@ -58,7 +58,7 @@ namespace BladeLab.Editor
                 checkedLayout = LayoutGuid;
                 checkedElements.Clear();
             }
-            groupByEncounter = GUILayout.Toolbar(groupByEncounter ? 1 : 0, new[] { "按图层", "按遭遇" }) == 1;
+            groupByEncounter = WorkbenchChrome.Segments(groupByEncounter ? 1 : 0, new[] { "按图层", "按遭遇" }, WorkbenchChrome.Toggle) == 1;
             if (groupByEncounter)
             {
                 LevelElement[] encounters = Elements.Where(e => e.Kind == LevelElementKind.Encounter).ToArray();
@@ -85,11 +85,11 @@ namespace BladeLab.Editor
                     bool visible = (HiddenLayers & LayerBit(layer)) == 0;
                     bool isLocked = (LockedLayers & LayerBit(layer)) != 0;
                     bool solo = soloLayout == LayoutGuid && soloLayer == i;
-                    if (GUILayout.Button(visible ? "隐藏" : "显示", EditorStyles.miniButton))
+                    if (GUILayout.Button(visible ? "隐藏" : "显示", WorkbenchChrome.Small))
                         SetLayerBit("hidden", HiddenLayers, layer);
-                    if (GUILayout.Button(isLocked ? "解锁" : "锁定", EditorStyles.miniButton))
+                    if (GUILayout.Button(isLocked ? "解锁" : "锁定", WorkbenchChrome.Small))
                         SetLayerBit("locked", LockedLayers, layer);
-                    if (GUILayout.Button(solo ? "还原" : "独显", EditorStyles.miniButton))
+                    if (GUILayout.Button(solo ? "还原" : "独显", WorkbenchChrome.Small))
                     {
                         soloLayout = LayoutGuid;
                         soloLayer = solo ? -1 : i;
@@ -97,7 +97,7 @@ namespace BladeLab.Editor
                     }
                 }
                 if (!expanded) continue;
-                string name = EditorGUILayout.DelayedTextField("图层名称", names[i]);
+                string name = EditorGUILayout.DelayedTextField("图层名称", names[i], WorkbenchChrome.Field);
                 if (!string.IsNullOrWhiteSpace(name) && name != names[i])
                 {
                     var changed = layout.Data?.Copy() ?? new LevelLayoutData();
@@ -114,7 +114,7 @@ namespace BladeLab.Editor
         {
             string preference = LayerPreference(key);
             bool expanded = EditorPrefs.GetBool(preference, true);
-            bool next = EditorGUILayout.Foldout(expanded, label, true);
+            bool next = EditorGUILayout.Foldout(expanded, label, true, WorkbenchChrome.Foldout);
             if (expanded != next) EditorPrefs.SetBool(preference, next);
             return next;
         }
@@ -134,7 +134,7 @@ namespace BladeLab.Editor
             if (EditorGUILayout.Toggle(included, GUILayout.Width(20)) != included)
                 SelectElement(element.Id, true);
             string label = element.DisplayName + (CanEditElement(element) ? "" : " · 已锁定");
-            if (GUILayout.Toggle(selectedId == element.Id, label, EditorStyles.miniButton) && selectedId != element.Id)
+            if (GUILayout.Toggle(selectedId == element.Id, label, WorkbenchChrome.Small) && selectedId != element.Id)
                 SelectElement(element.Id, false);
         }
     }

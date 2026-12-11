@@ -54,7 +54,7 @@ namespace BladeLab.Editor
             var chosen = (LevelLayout)EditorGUILayout.ObjectField("关卡布局", current, typeof(LevelLayout), false);
             if (chosen != current) SelectedLevel = chosen;
             using (new EditorGUI.DisabledScope(!chosen || EditorApplication.isPlayingOrWillChangePlaymode))
-                if (GUILayout.Button("使用当前工作台草稿进入关卡"))
+                if (GUILayout.Button("使用当前工作台草稿进入关卡", WorkbenchChrome.Standard))
                     StartLevel(chosen, action, settingsJson, presentation, target, charge, options, prepare, begin);
             EditorGUILayout.Space(6);
             EditorGUILayout.LabelField("固定编排试验", EditorStyles.boldLabel);

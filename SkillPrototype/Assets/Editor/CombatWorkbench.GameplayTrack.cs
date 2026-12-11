@@ -41,17 +41,17 @@ namespace BladeLab.Editor
         private void DrawGameplayTrackEditor()
         {
             if (!Sword || baseline) return;
-            gameplayFold = EditorGUILayout.Foldout(gameplayFold, "玩法事件与命名窗口", true);
+            gameplayFold = EditorGUILayout.Foldout(gameplayFold, "玩法事件与命名窗口", true, WorkbenchChrome.Foldout);
             if (!gameplayFold) return;
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("在此帧加事件")) AddGameplayItem(false);
-                if (GUILayout.Button("在此帧开窗口")) AddGameplayItem(true);
+                if (GUILayout.Button("在此帧加事件", WorkbenchChrome.Standard)) AddGameplayItem(false);
+                if (GUILayout.Button("在此帧开窗口", WorkbenchChrome.Standard)) AddGameplayItem(true);
             }
             var items = GameplayItems;
             if (items.Length == 0) return;
             int index = Mathf.Max(0, Array.FindIndex(items, i => i != null && i.Id == gameplaySelection));
-            index = EditorGUILayout.Popup(index, items.Select(i => i?.EventId ?? "缺失事件").ToArray());
+            index = WorkbenchChrome.Popup(index, items.Select(i => i?.EventId ?? "缺失事件").ToArray());
             var item = items[index];
             if (item == null) return;
             if (gameplaySelection != item.Id)
@@ -63,10 +63,10 @@ namespace BladeLab.Editor
             EditorGUILayout.SelectableLabel(item.Id, EditorStyles.miniLabel, GUILayout.Height(16));
             EditorGUI.BeginChangeCheck();
             bool enabled = EditorGUILayout.Toggle("启用",item.Enabled);
-            string label = EditorGUILayout.DelayedTextField("事件名称",item.EventId);
+            string label = EditorGUILayout.DelayedTextField("事件名称",item.EventId, WorkbenchChrome.Field);
             bool relative=EditorGUILayout.Toggle("相对出刀帧",item.FollowWindup);
-            int start = Mathf.Max(0,EditorGUILayout.DelayedIntField("起始帧",ActionVisuals.Frame(item.Time)));
-            int frames = Mathf.Max(0,EditorGUILayout.DelayedIntField("持续帧（0 为标记）",ActionVisuals.Frame(item.Duration)));
+            int start = Mathf.Max(0,EditorGUILayout.DelayedIntField("起始帧",ActionVisuals.Frame(item.Time), WorkbenchChrome.Number));
+            int frames = Mathf.Max(0,EditorGUILayout.DelayedIntField("持续帧（0 为标记）",ActionVisuals.Frame(item.Duration), WorkbenchChrome.Number));
             if (EditorGUI.EndChangeCheck())
             {
                 Undo.RecordObject(EventOwner(item),"修改玩法窗口");
@@ -74,8 +74,8 @@ namespace BladeLab.Editor
                 item.Enabled = enabled; item.EventId = label.Trim(); item.Time = start/60f; item.Duration = frames/60f;
             }
             var skillOwner=GameplaySkill;
-            if(skillOwner && skillOwner.Flow && GUILayout.Button("查看引用此窗口的技能规则")) ShowWindowRule(skillOwner,item);
-            if (GUILayout.Button("删除选中事件"))
+            if(skillOwner && skillOwner.Flow && GUILayout.Button("查看引用此窗口的技能规则", WorkbenchChrome.Standard)) ShowWindowRule(skillOwner,item);
+            if (GUILayout.Button("删除选中事件", WorkbenchChrome.Standard))
             {
                 var owner=EventOwner(item);
                 Undo.RecordObject(owner,"删除玩法事件");
@@ -137,7 +137,7 @@ namespace BladeLab.Editor
         {
             if (!Sword || baseline) return;
             Rect line = GUILayoutUtility.GetRect(80,20,GUILayout.ExpandWidth(true));
-            if (GUI.Button(new Rect(line.x,line.y,left-3,line.height),"玩法事件  ＋",EditorStyles.miniButton))
+            if (GUI.Button(new Rect(line.x,line.y,left-3,line.height),"玩法事件  ＋",WorkbenchChrome.Small))
             { gameplayFold = true; AddGameplayItem(false); }
             var track = new Rect(line.x+left,line.y,Mathf.Max(1,line.width-left-8),line.height);
             EditorGUI.DrawRect(track,new Color(.13f,.15f,.17f));

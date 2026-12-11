@@ -332,8 +332,15 @@ namespace BladeLab.Editor
 
         internal static void PlayPreview(AudioClip sample, int start, bool loop)
         {
+            TryPlayPreview(sample, start, loop);
+        }
+
+        internal static bool TryPlayPreview(AudioClip sample, int start, bool loop)
+        {
+            if (!sample || PlayClip == null) return false;
             PlayClip.Invoke(null, new object[] { sample, start, loop });
             previewPlaying = true;
+            return true;
         }
 
         private static AudioClip BuildPreview(string name, float[] data)

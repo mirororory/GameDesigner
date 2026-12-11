@@ -91,7 +91,7 @@ namespace BladeLab.Editor
             var loadout = JsonUtility.FromJson<GraphLoadout>(json);
             var skill = Restore<SkillDefinition>(loadout.Skill);
             game.TrialSeedStatus = Restore<SkillStatusDefinition>(loadout.SeedStatus);
-            foreach(string id in AssetDatabase.FindAssets("t:WorkbenchGraph",new[]{"Assets"}))
+            foreach(string id in WorkbenchAssetCatalog.FindActive("t:WorkbenchGraph"))
             {
                 var source=AssetDatabase.LoadAssetAtPath<WorkbenchGraph>(AssetDatabase.GUIDToAssetPath(id));
                 if(source) game.TrialGraphIds[source]=id;

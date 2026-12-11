@@ -96,7 +96,11 @@ namespace BladeLab.Editor
             else Repaint();
         }
 
-        private void OnGUI() => DrawPanel();
+        private void OnGUI()
+        {
+            WorkbenchChrome.Paint(new Rect(0, 0, position.width, position.height), WorkbenchChrome.Surface);
+            DrawPanel();
+        }
 
         internal void DrawPanel()
         {
@@ -110,7 +114,7 @@ namespace BladeLab.Editor
                     if (!string.IsNullOrEmpty(running.ActiveCheckpoint))
                         EditorGUILayout.LabelField("已记录检查点", running.ActiveCheckpoint);
                 }
-                if (GUILayout.Button("退出实战")) EditorApplication.ExitPlaymode();
+                if (GUILayout.Button("退出实战", WorkbenchChrome.Standard)) EditorApplication.ExitPlaymode();
                 return;
             }
 
@@ -120,9 +124,9 @@ namespace BladeLab.Editor
                 {
                     var next = (LevelLayout)EditorGUILayout.ObjectField(layoutSource, typeof(LevelLayout), false);
                     if (next != layoutSource) SelectLayout(next);
-                    if (GUILayout.Button("新建", GUILayout.Width(60f))) Create();
+                    if (GUILayout.Button("新建", WorkbenchChrome.Standard, GUILayout.Width(60f))) Create();
                 }
-                if (layoutSource && GUILayout.Button("定位", GUILayout.Width(60f))) EditorGUIUtility.PingObject(layoutSource);
+                if (layoutSource && GUILayout.Button("定位", WorkbenchChrome.Standard, GUILayout.Width(60f))) EditorGUIUtility.PingObject(layoutSource);
             }
             if (!string.IsNullOrEmpty(status)) EditorGUILayout.HelpBox(status, statusType);
             if (!layout) return;
@@ -134,18 +138,18 @@ namespace BladeLab.Editor
 
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("保存布局")) Run(() => { Save(); SetStatus("布局已保存。"); });
-                if (GUILayout.Button("检查")) Run(() => { report = LevelLayoutValidation.Check(layout.Data); status = null; });
-                if (GUILayout.Button("实战试玩"))
+                if (GUILayout.Button("保存布局", WorkbenchChrome.Standard)) Run(() => { Save(); SetStatus("布局已保存。"); });
+                if (GUILayout.Button("检查", WorkbenchChrome.Standard)) Run(() => { report = LevelLayoutValidation.Check(layout.Data); status = null; });
+                if (GUILayout.Button("实战试玩", WorkbenchChrome.Standard))
                     Run(() => { if (owner) owner.StartLevelTrial(); else LevelSceneAuthoring.Play(LevelSceneAuthoring.Generate(layoutSource, layout)); });
             }
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("生成场景")) Run(() => EditorGUIUtility.PingObject(Generate()));
+                if (GUILayout.Button("生成场景", WorkbenchChrome.Standard)) Run(() => EditorGUIUtility.PingObject(Generate()));
                 var scene = AssetDatabase.LoadAssetAtPath<SceneAsset>(LevelSceneAuthoring.ScenePath(layoutSource));
                 using (new EditorGUI.DisabledScope(!scene))
-                    if (GUILayout.Button("打开场景")) Run(() => OpenScene(scene));
-                if (GUILayout.Button("构建 Windows")) Run(Build);
+                    if (GUILayout.Button("打开场景", WorkbenchChrome.Standard)) Run(() => OpenScene(scene));
+                if (GUILayout.Button("构建 Windows", WorkbenchChrome.Standard)) Run(Build);
             }
 
             scroll = EditorGUILayout.BeginScrollView(scroll);
@@ -244,9 +248,9 @@ namespace BladeLab.Editor
             EditorGUILayout.Space(7f);
             using (new EditorGUILayout.HorizontalScope())
             {
-                palette = (LevelElementKind)EditorGUILayout.Popup((int)palette, KindNames);
-                if (GUILayout.Button("添加")) Run(() => Add(DefaultPlacement()));
-                if (GUILayout.Toggle(placing, "场景拾取", "Button") != placing)
+                palette = (LevelElementKind)WorkbenchChrome.Popup((int)palette, KindNames);
+                if (GUILayout.Button("添加", WorkbenchChrome.Standard)) Run(() => Add(DefaultPlacement()));
+                if (GUILayout.Toggle(placing, "场景拾取", WorkbenchChrome.Standard) != placing)
                 {
                     placing = !placing;
                     preview = true;
@@ -265,7 +269,7 @@ namespace BladeLab.Editor
                 snap = EditorGUILayout.ToggleLeft("贴地吸附", snap, GUILayout.Width(95f));
                 bool show = EditorGUILayout.ToggleLeft("场景预览", preview, GUILayout.Width(95f));
                 if (show != preview) { preview = show; SceneView.RepaintAll(); }
-                if (GUILayout.Button("定位布局")) Frame();
+                if (GUILayout.Button("定位布局", WorkbenchChrome.Standard)) Frame();
             }
         }
 
@@ -282,10 +286,10 @@ namespace BladeLab.Editor
             LevelElement e = elements[index];
             using var locked = new EditorGUI.DisabledScope(!CanEditElement(e));
             EditorGUI.BeginChangeCheck();
-            e.WorkLayer = (LevelWorkLayer)EditorGUILayout.Popup("工作图层", (int)e.WorkLayer, LayerNames());
-            if (e.TemplateSource && GUILayout.Button("定位来源模板 · " + e.TemplateSource.name, EditorStyles.miniButton))
+            e.WorkLayer = (LevelWorkLayer)WorkbenchChrome.Popup("工作图层", (int)e.WorkLayer, LayerNames());
+            if (e.TemplateSource && GUILayout.Button("定位来源模板 · " + e.TemplateSource.name, WorkbenchChrome.Small))
                 EditorGUIUtility.PingObject(e.TemplateSource);
-            e.Label = EditorGUILayout.TextField("名称", e.Label ?? "");
+            e.Label = EditorGUILayout.TextField("名称", e.Label ?? "", WorkbenchChrome.Field);
             e.Position = EditorGUILayout.Vector3Field("位置", e.Position);
             e.Rotation = EditorGUILayout.Vector3Field("旋转", e.Rotation);
             if (e.IsSolid || e.IsVolume) e.Size = EditorGUILayout.Vector3Field("尺寸", e.Size);
@@ -308,15 +312,15 @@ namespace BladeLab.Editor
             }
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("贴地")) Run(() => Replace(Snap(e)));
-                if (GUILayout.Button("转 90°")) Run(() =>
+                if (GUILayout.Button("贴地", WorkbenchChrome.Standard)) Run(() => Replace(Snap(e)));
+                if (GUILayout.Button("转 90°", WorkbenchChrome.Standard)) Run(() =>
                 {
                     e.Rotation.y = Mathf.Repeat(e.Rotation.y + 90f, 360f);
                     Replace(e);
                 });
                 using (new EditorGUI.DisabledScope(e.Kind == LevelElementKind.PlayerSpawn))
-                    if (GUILayout.Button("复制")) Run(() => Duplicate(e));
-                if (GUILayout.Button("删除")) Run(() => Remove(e));
+                    if (GUILayout.Button("复制", WorkbenchChrome.Standard)) Run(() => Duplicate(e));
+                if (GUILayout.Button("删除", WorkbenchChrome.Standard)) Run(() => Remove(e));
             }
         }
 
@@ -327,7 +331,7 @@ namespace BladeLab.Editor
                 e.Kind == LevelElementKind.Exit ? "全部遭遇与入场敌人" : "只发出触发提示";
             string[] labels = new[] { defaultLabel }.Concat(choices.Select(item => item.DisplayName)).ToArray();
             int selected = Array.FindIndex(choices, item => item.Id == e.EncounterId) + 1;
-            selected = EditorGUILayout.Popup("遭遇", selected, labels);
+            selected = WorkbenchChrome.Popup("遭遇", selected, labels);
             return selected == 0 ? null : choices[selected - 1].Id;
         }
 
@@ -352,6 +356,12 @@ namespace BladeLab.Editor
             if (EditorGUI.EndChangeCheck())
                 Run(() => ApplyOperations(new LevelDraftOperation { Kind = LevelDraftOperationKind.SetAtmosphere, Atmosphere = a }));
             var clip = (AudioClip)EditorGUILayout.ObjectField("循环环境音", layout.AmbientClip, typeof(AudioClip), false);
+            if (clip && !WorkbenchAssetCatalog.IsUsable(clip))
+            {
+                SetStatus("请先在资产管理器中手动入库。");
+                return;
+            }
+            WorkbenchAssetManagerWindow.RejectExternalDrop(GUILayoutUtility.GetLastRect(), () => SetStatus("请先在资产管理器中手动入库。"));
             if (clip == layout.AmbientClip) return;
             Undo.RecordObject(layout, "更改关卡环境音");
             layout.AmbientClip = clip;

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using UnityEditor;
 using UnityEngine;
@@ -20,7 +19,7 @@ namespace BladeLab.Editor
         private Vector2 libraryScroll;
         [SerializeField] private Object librarySelection;
         private UnityEditor.Editor assetPreview;
-        private string[] libraryPaths;
+        private int libraryCatalogVersion = -1, libraryOrganizationVersion = -1;
         private readonly List<Object> libraryItems = new List<Object>();
         private string lastLibraryFilter;
         private static readonly string[] SocketLabels = { "右手", "左手", "头部", "身体", "地面", "接触点", "枪口", "武器" };
@@ -58,7 +57,7 @@ namespace BladeLab.Editor
             Undo.RecordObject(presentation, label);
             StopPlayback();
         }
-        private void OnProjectChange() { libraryPaths = null; Repaint(); }
+        private void OnProjectChange() { lastLibraryFilter = null; Repaint(); }
         private void SelectAsset(Object asset)
         {
             if (librarySelection == asset && libraryEffect < 0) return;
@@ -69,59 +68,54 @@ namespace BladeLab.Editor
             assetPreview = asset ? UnityEditor.Editor.CreateEditor(asset) : null;
             if (asset) RememberAsset("recent", asset, true);
         }
-        private string AssetToken(Object asset) => GlobalObjectId.GetGlobalObjectIdSlow(asset).ToString();
-        private string[] AssetList(string list) => EditorPrefs.GetString(StateKey + "." + list, "").Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries);
-        private void RememberAsset(string list, Object asset, bool keep)
+        private static string AssetToken(Object asset) => WorkbenchAssetCatalog.Id(asset);
+        internal static string[] AssetList(string list) => EditorPrefs.GetString(AssetHistoryKey(list), "").Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries);
+        private static string AssetHistoryKey(string list) => "BladeLab.Workbench." + Application.dataPath + "." + list;
+        internal static void UpdateAssetHistory(string list, Object asset, bool keep)
         {
             string token = AssetToken(asset);
             var values = AssetList(list).Where(s => s != token);
             if (keep) values = new[] { token }.Concat(values);
-            EditorPrefs.SetString(StateKey + "." + list, string.Join("|", values.Take(list == "recent" ? 32 : 512)));
+            EditorPrefs.SetString(AssetHistoryKey(list), string.Join("|", values.Take(list == "recent" ? 32 : 512)));
+        }
+        private void RememberAsset(string list, Object asset, bool keep)
+        {
+            UpdateAssetHistory(list, asset, keep);
             lastLibraryFilter = null;
         }
         private void RefreshLibrary()
         {
             RefreshAssetCategories();
-            string filter = libraryType + "|" + registeredAssetCategory + "|" + assetQuery + "|" + compatibleOnly + "|" + (presentation.Character ? presentation.Character.GetInstanceID() : 0);
-            if (libraryPaths == null)
+            var items = WorkbenchAssetCatalog.ProjectItems;
+            if (libraryCatalogVersion != WorkbenchAssetCatalog.Version || libraryOrganizationVersion != WorkbenchAssetOrganization.Version)
             {
-                var types = new[] { "t:GameObject", "t:AnimationClip", "t:AudioClip", "t:SlashDefinition", "t:WeaponActionSet", "t:LevelLayout",
-                        "t:WorkbenchGraph", "t:SkillDefinition", "t:EnemyArchetype", "t:SkillStatusDefinition" }
-                    .Concat(WorkbenchAssetRegistry.Entries.Select(entry => "t:" + entry.Type.Name));
-                libraryPaths = types.SelectMany(t => AssetDatabase.FindAssets(t, new[] { "Assets" })).Distinct()
-                    .Select(AssetDatabase.GUIDToAssetPath).OrderBy(p => p).ToArray();
+                libraryCatalogVersion = WorkbenchAssetCatalog.Version;
+                libraryOrganizationVersion = WorkbenchAssetOrganization.Version;
                 lastLibraryFilter = null;
             }
+            var saved = libraryType == 6 ? AssetList("favorites") : libraryType == 7 ? AssetList("recent") : Array.Empty<string>();
+            string filter = libraryType + "|" + registeredAssetCategory + "|" + assetQuery + "|" + compatibleOnly + "|" +
+                (presentation.Character ? presentation.Character.GetInstanceID() : 0) + "|" + string.Join("|", saved);
             if (filter == lastLibraryFilter) return;
             libraryItems.Clear();
-            var search = new AssetSearch(assetQuery);
-            var saved = libraryType == 6 ? AssetList("favorites") : libraryType == 7 ? AssetList("recent") : Array.Empty<string>();
+            var search = new WorkbenchAssetSearch(assetQuery);
             var savedTokens = new HashSet<string>(saved);
-            foreach (var path in libraryPaths)
+            foreach (var item in items)
             {
-                var main = AssetDatabase.LoadMainAssetAtPath(path);
-                var labels = main ? AssetDatabase.GetLabels(main) : Array.Empty<string>();
-                foreach (var item in AssetDatabase.LoadAllAssetsAtPath(path))
-                {
-                    if (!item || item.name.StartsWith("__preview__", StringComparison.Ordinal)) continue;
-                    var extension = WorkbenchAssetRegistry.Find(item);
-                    if (!(item is AudioClip || item is AnimationClip || item is SlashDefinition || item is WeaponActionSet || item is LevelLayout
-                        || item is WorkbenchGraph || item is SkillDefinition || item is EnemyArchetype || item is SkillStatusDefinition
-                        || item is GameObject && item == main || extension != null)) continue;
-                    bool match = !string.IsNullOrEmpty(registeredAssetCategory) ? extension?.Category == registeredAssetCategory
-                        : libraryType switch
-                        {
-                            1 => item is GameObject, 2 => item is GameObject g && g.GetComponentInChildren<Animator>(true),
-                            3 => item is AnimationClip || item is SlashDefinition, 4 => item is AudioClip,
-                            5 => item is GameObject fx && IsEffectPrefab(fx),
-                            6 or 7 => savedTokens.Contains(AssetToken(item)),
-                            EquipmentAssetType => item is WeaponActionSet, LevelAssetType => item is LevelLayout,
-                            GraphAssetType => item is WorkbenchGraph, SkillAssetType => item is SkillDefinition,
-                            12 => item is EnemyArchetype, 13 => item is SkillStatusDefinition, _ => true
-                        };
-                    if (match && search.Matches(item.name, path, labels) && (!compatibleOnly ||
-                        !(item is AnimationClip animation) || presentation.Character && animation.humanMotion)) libraryItems.Add(item);
-                }
+                var asset = item.Asset;
+                var note = WorkbenchAssetOrganization.Note(item.Id);
+                if (!asset || note?.archived == true || asset is Texture or Sprite or Material or SceneAsset or LevelEncounterTemplate) continue;
+                bool match = !string.IsNullOrEmpty(registeredAssetCategory) ? item.Category == registeredAssetCategory
+                    : libraryType switch
+                    {
+                        1 => asset is GameObject, 2 => item.Character,
+                        3 => asset is AnimationClip or SlashDefinition, 4 => asset is AudioClip, 5 => item.Effect,
+                        6 or 7 => savedTokens.Contains(item.Id), EquipmentAssetType => asset is WeaponActionSet,
+                        LevelAssetType => asset is LevelLayout, GraphAssetType => asset is WorkbenchGraph,
+                        SkillAssetType => asset is SkillDefinition, 12 => asset is EnemyArchetype, 13 => asset is SkillStatusDefinition, _ => true
+                    };
+                if (match && search.Matches(item, WorkbenchAssetOrganization.Tags(item.Id), "项目", "已入库") &&
+                    (!compatibleOnly || !(asset is AnimationClip animation) || presentation.Character && animation.humanMotion)) libraryItems.Add(asset);
             }
             if (libraryType == 7) libraryItems.Sort((a,b) => Array.IndexOf(saved, AssetToken(a)).CompareTo(Array.IndexOf(saved, AssetToken(b))));
             lastLibraryFilter = filter;
@@ -129,13 +123,7 @@ namespace BladeLab.Editor
         private void AddMenu()
         {
             var menu = new GenericMenu();
-            menu.AddItem(new GUIContent("导入磁盘素材…"), false, () =>
-            {
-                string file = EditorUtility.OpenFilePanelWithFilters("选择模型或声音", "", new[] { "模型与声音", "fbx,obj,dae,wav,mp3,ogg,aif,aiff" });
-                if (string.IsNullOrEmpty(file)) return;
-                try { var imported = ImportDiskFile(file); libraryTab = 1; compactPage = 2; SelectAsset(imported); libraryPaths = null; Repaint(); }
-                catch (Exception error) { status = error.Message; }
-            });
+            menu.AddItem(new GUIContent("导入磁盘素材…"), false, WorkbenchAssetManagerWindow.BrowseImport);
             menu.AddItem(new GUIContent("新建武器动作集…"),false,CreateWeaponSet);
             for (int i = 0; i < 5; i++)
             {
@@ -147,13 +135,14 @@ namespace BladeLab.Editor
         }
         private void DrawLibrary()
         {
-            if (GUILayout.Button("＋ 添加武器、动作或素材…", EditorStyles.miniButton)) AddMenu();
+            if (GUILayout.Button("打开资产管理器", WorkbenchChrome.Secondary, GUILayout.ExpandWidth(true))) WorkbenchAssetManagerWindow.Open();
+            if (GUILayout.Button("＋ 添加武器、动作或素材…", WorkbenchChrome.Button, GUILayout.ExpandWidth(true))) AddMenu();
             assetQuery = EditorGUILayout.TextField(new GUIContent("", "可组合名称、路径、标签。例如 name:长剑 path:Weapons label:近战。引号可匹配连续词组。"),
-                assetQuery, EditorStyles.toolbarSearchField);
+                assetQuery, WorkbenchChrome.Field);
             using (new EditorGUILayout.HorizontalScope())
             {
                 DrawAssetType();
-                compatibleOnly = GUILayout.Toggle(compatibleOnly, "兼容", EditorStyles.miniButton, GUILayout.Width(38));
+                compatibleOnly = GUILayout.Toggle(compatibleOnly, "兼容", WorkbenchChrome.Toggle, GUILayout.Width(38));
             }
             RefreshLibrary();
             using (var scroll = new EditorGUILayout.ScrollViewScope(libraryScroll))
@@ -174,7 +163,7 @@ namespace BladeLab.Editor
                     {
                         DragAndDrop.PrepareStartDrag(); DragAndDrop.objectReferences = new[] { asset }; DragAndDrop.StartDrag(asset.name); Event.current.Use();
                     }
-                    if (GUI.Toggle(row, asset == librarySelection, new GUIContent(asset.name, AssetPreview.GetMiniThumbnail(asset), AssetDatabase.GetAssetPath(asset)), EditorStyles.miniButton) && librarySelection != asset)
+                    if (GUI.Toggle(row, asset == librarySelection, new GUIContent(asset.name, AssetPreview.GetMiniThumbnail(asset), AssetDatabase.GetAssetPath(asset)), WorkbenchChrome.Row) && librarySelection != asset)
                         SelectAsset(asset);
                     if (row.Contains(Event.current.mousePosition) && Event.current.type == EventType.ContextClick)
                     { SelectAsset(asset); AssetMenu(asset); Event.current.Use(); }
@@ -187,13 +176,13 @@ namespace BladeLab.Editor
                 GUILayout.Label(librarySelection.name, EditorStyles.boldLabel);
                 if (!assetPreview) assetPreview = UnityEditor.Editor.CreateEditor(librarySelection);
                 if (!DrawRegisteredAssetPreview(librarySelection) && assetPreview && assetPreview.HasPreviewGUI())
-                    assetPreview.OnInteractivePreviewGUI(GUILayoutUtility.GetRect(60, 96, GUILayout.ExpandWidth(true)), GUI.skin.box);
+                    assetPreview.OnInteractivePreviewGUI(GUILayoutUtility.GetRect(60, 96, GUILayout.ExpandWidth(true)), WorkbenchChrome.Panel);
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    if (GUILayout.Button("添加到…")) AssetMenu(librarySelection);
-                    if (GUILayout.Button("收藏", GUILayout.Width(44))) RememberAsset("favorites", librarySelection, !AssetList("favorites").Contains(AssetToken(librarySelection)));
+                    if (GUILayout.Button("添加到…", WorkbenchChrome.Standard)) AssetMenu(librarySelection);
+                    if (GUILayout.Button("收藏", WorkbenchChrome.Standard, GUILayout.Width(44))) RememberAsset("favorites", librarySelection, !AssetList("favorites").Contains(AssetToken(librarySelection)));
                 }
-                if (librarySelection is AudioClip sound && GUILayout.Button("试听")) WorkbenchPresentation.PlayPreview(sound, 0, false);
+                if (librarySelection is AudioClip sound && GUILayout.Button("试听", WorkbenchChrome.Standard)) WorkbenchPresentation.PlayPreview(sound, 0, false);
             }
             HandleDrop(new Rect(0, 24 + ShellExtraToolbarHeight, ShowActionSidebars ? Mathf.Min(leftWidth, WorkspaceWidth * .22f) : WorkspaceWidth,
                 WorkspaceHeight - 48 - ShellExtraToolbarHeight), null, seconds, false);
@@ -257,6 +246,43 @@ namespace BladeLab.Editor
             else EditorGUIUtility.PingObject(asset);
         }
 
+        internal static void OpenAssetFromManager(Object asset)
+        {
+            if (!WorkbenchAssetCatalog.IsUsable(asset)) return;
+            if (asset is WorkbenchGraph or SkillDefinition or SlashDefinition or LevelLayout or EnemyArchetype or WeaponActionSet or CombatPresentation)
+            {
+                var window = GetWorkbench();
+                window.EnsureDraft();
+                window.OpenReference(asset);
+            }
+            else if (asset is SceneAsset) AssetDatabase.OpenAsset(asset);
+            else EditorGUIUtility.PingObject(asset);
+        }
+
+        internal static IEnumerable<WorkbenchAssetReference> AssetManagerReferences(Object target, string path, bool wholeFile)
+        {
+            var results = new List<WorkbenchAssetReference>();
+            foreach (var window in Resources.FindObjectsOfTypeAll<CombatWorkbench>())
+            {
+                if (!window || !window.presentation ||
+                    !WorkbenchAssetReferences.Contains(window.presentation, target, path, wholeFile)) continue;
+                bool Matches(Object asset) => asset && (wholeFile ? AssetDatabase.GetAssetPath(asset) == path : asset == target);
+                foreach (var sequence in window.presentation.VisualActions)
+                {
+                    Object used = sequence.Objects.Select(item => (Object)item.Model)
+                        .Concat(sequence.Clips.SelectMany(clip => new Object[] { clip.Animation, clip.Sound })).FirstOrDefault(Matches);
+                    if (!used) continue;
+                    string key = sequence.Key;
+                    int index = Array.IndexOf(Actions, key);
+                    results.Add(new WorkbenchAssetReference { Label = "工作台动作 · " + (index >= 0 ? Labels[index] : key),
+                        Exact = !wholeFile, Navigate = () => window.LocateVisualReference(key, used) });
+                }
+                results.Add(new WorkbenchAssetReference { Label = "当前工作台表现草稿", Exact = !wholeFile,
+                    Navigate = () => window.OpenReference(WorkbenchDraft.Presentation) });
+            }
+            return results;
+        }
+
         private void OpenEnemyPalette(EnemyArchetype enemy)
         {
             SwitchPage(LevelPage);
@@ -293,8 +319,8 @@ namespace BladeLab.Editor
             string path = AssetDatabase.GetAssetPath(asset);
             foreach (string ownerPath in AssetDatabase.GetAllAssetPaths())
             {
-                if (!ownerPath.StartsWith("Assets/", StringComparison.Ordinal) || ownerPath == path) continue;
-                string extension = Path.GetExtension(ownerPath);
+                if (!ownerPath.StartsWith("Assets/", StringComparison.Ordinal) || ownerPath == path || WorkbenchAssetCatalog.IsTransient(ownerPath)) continue;
+                string extension = System.IO.Path.GetExtension(ownerPath);
                 if (extension != ".asset" && extension != ".prefab" && extension != ".unity") continue;
                 var owner = AssetDatabase.LoadMainAssetAtPath(ownerPath);
                 if (!owner || owner == WorkbenchDraft.Presentation) continue;
@@ -342,6 +368,7 @@ namespace BladeLab.Editor
         }
         private void SetCharacter(GameObject model)
         {
+            if (model && !WorkbenchAssetCatalog.IsUsable(model)) { status = "请先在资产管理器中手动入库。"; return; }
             var rig = model ? model.GetComponentInChildren<Animator>(true) : null;
             if (model && (!rig || !rig.avatar || !rig.avatar.isValid || !rig.avatar.isHuman))
             { status = "角色需要有效的人形 Avatar，请在模型的 Rig 页检查映射"; return; }
@@ -350,6 +377,7 @@ namespace BladeLab.Editor
         }
         private void ReplaceModel(GameObject model)
         {
+            if (model && !WorkbenchAssetCatalog.IsUsable(model)) { status = "请先在资产管理器中手动入库。"; return; }
             if (SelectedObject == null || lockedObjects.Contains(selectedObjectId)) return;
             EditVisuals("替换模型"); SelectedObject.Model = model;
         }
@@ -359,6 +387,7 @@ namespace BladeLab.Editor
         private void AddBuiltInAsset(Object asset, VisualSocket slot, float time, bool timed)
         {
             if (!asset) return;
+            if (!WorkbenchAssetCatalog.IsUsable(asset)) { status = "请先在资产管理器中手动入库。"; return; }
             if (asset is LevelLayout level) { UseLibraryLevel(level); return; }
             if (asset is SlashDefinition definition)
             {
@@ -385,20 +414,6 @@ namespace BladeLab.Editor
             else seq.Clips.Add(new VisualClip { Animation = asset as AnimationClip, Sound = asset as AudioClip, First = frame });
             status = $"已添加 {asset.name} · 第 {frame} 帧"; Repaint();
         }
-        private static Object ImportDiskFile(string path)
-        {
-            string full = Path.GetFullPath(path);
-            string relative = FileUtil.GetProjectRelativePath(full.Replace('\\','/'));
-            if (!string.IsNullOrEmpty(relative) && relative.StartsWith("Assets/")) return AssetDatabase.LoadMainAssetAtPath(relative);
-            string ext = Path.GetExtension(full).ToLowerInvariant();
-            if (!new[] { ".fbx", ".obj", ".dae", ".wav", ".mp3", ".ogg", ".aif", ".aiff" }.Contains(ext)) throw new ArgumentException("不支持的导入格式 " + ext);
-            string directory = "Assets/WorkbenchImports/" + Hash128.Compute(full.ToUpperInvariant());
-            Directory.CreateDirectory(directory);
-            string target = directory + "/" + Path.GetFileName(full);
-            if (!File.Exists(target)) File.Copy(full, target);
-            AssetDatabase.ImportAsset(target, ImportAssetOptions.ForceSynchronousImport);
-            return AssetDatabase.LoadMainAssetAtPath(target);
-        }
         private void HandleDrop(Rect area, VisualSocket? socket, float time, bool timed, bool character = false, bool inView = false)
         {
             var e = Event.current;
@@ -418,7 +433,16 @@ namespace BladeLab.Editor
             }
             bool placing = character || socket.HasValue || timed;
             var drop = AssetDrop(socket, time, timed, character, inView);
-            var references = DragAndDrop.objectReferences.Where(asset => asset && EditorUtility.IsPersistent(asset)).ToArray();
+            if (WorkbenchAssetManagerWindow.IsExternalDrop())
+            {
+                DragAndDrop.visualMode = DragAndDropVisualMode.Rejected;
+                status = "请先在资产管理器中手动入库。";
+                e.Use();
+                Repaint();
+                return;
+            }
+            var references = DragAndDrop.objectReferences.Where(WorkbenchAssetCatalog.IsUsable).ToArray();
+            if (references.Length == 0) return;
             if (placing && references.Length > 0 && references.Any(asset => !AllowsAssetDrop(asset, drop)))
             {
                 DragAndDrop.visualMode = DragAndDropVisualMode.Rejected;
@@ -431,17 +455,9 @@ namespace BladeLab.Editor
             DragAndDrop.visualMode = DragAndDropVisualMode.Copy;
             if (e.type == EventType.DragPerform)
             {
-                var assets = DragAndDrop.objectReferences.Where(a => a && EditorUtility.IsPersistent(a)).ToList();
-                var paths = DragAndDrop.paths.ToArray();
                 DragAndDrop.AcceptDrag(); e.Use();
                 var errors = new List<string>();
-                foreach (string path in paths)
-                {
-                    if (assets.Any(a => AssetDatabase.GetAssetPath(a) == path)) continue;
-                    try { var asset = ImportDiskFile(path); if (asset) assets.Add(asset); else errors.Add(path); }
-                    catch (Exception error) { errors.Add(Path.GetFileName(path) + " · " + error.Message); }
-                }
-                foreach (var asset in assets.Distinct())
+                foreach (var asset in references.Distinct())
                 {
                     if (placing && WorkbenchAssetRegistry.Find(asset) != null)
                     {
@@ -481,9 +497,9 @@ namespace BladeLab.Editor
                     else { libraryTab = 1; SelectAsset(asset); }
                 }
                 if (errors.Count > 0) status = string.Join("；", errors);
-                libraryPaths = null; Repaint();
+                lastLibraryFilter = null; Repaint();
             }
-            else { status = character ? "替换角色" : timed ? $"添加到第 {ActionVisuals.Frame(time)} 帧" : socket.HasValue ? "挂到" + SocketLabels[(int)socket] : "导入资产库"; e.Use(); Repaint(); }
+            else { status = character ? "替换角色" : timed ? $"添加到第 {ActionVisuals.Frame(time)} 帧" : socket.HasValue ? "挂到" + SocketLabels[(int)socket] : "在侧栏查看资产"; e.Use(); Repaint(); }
         }
     }
 }

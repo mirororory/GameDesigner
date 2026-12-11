@@ -79,10 +79,10 @@ namespace BladeLab.Editor
         {
             ReadRecovery();
             if (recovery == null) return;
-            using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
+            using (new EditorGUILayout.HorizontalScope(WorkbenchChrome.Panel))
             {
                 GUILayout.Label(recovery.Title + " · " + recovery.Timestamp + (recovery.PendingPose ? " · 含未记录姿势" : " · 含动作或表现修改"), EditorStyles.wordWrappedMiniLabel);
-                if (GUILayout.Button("恢复", GUILayout.Width(44)))
+                if (GUILayout.Button("恢复", WorkbenchChrome.Standard, GUILayout.Width(44)))
                 {
                     if (PracticeSettingsData.TryRead(recovery.Data, out var restored))
                     {
@@ -99,7 +99,7 @@ namespace BladeLab.Editor
                     }
                     recovery = null;
                 }
-                if (GUILayout.Button("忽略", GUILayout.Width(44))) { recovery = null; File.Delete(RecoveryPath); }
+                if (GUILayout.Button("忽略", WorkbenchChrome.Standard, GUILayout.Width(44))) { recovery = null; File.Delete(RecoveryPath); }
             }
         }
         private void ReviewSave()

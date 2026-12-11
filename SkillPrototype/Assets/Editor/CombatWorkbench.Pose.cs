@@ -17,33 +17,33 @@ namespace BladeLab.Editor
         {
             using (new EditorGUILayout.VerticalScope())
             {
-                editControls = GUILayout.Toggle(editControls, "摆姿势", EditorStyles.miniButton, GUILayout.Width(56));
+                editControls = GUILayout.Toggle(editControls, "摆姿势", WorkbenchChrome.Small, GUILayout.Width(56));
                 if (!editControls) return;
                 if (fixedJoint >= 0) EditorGUILayout.LabelField(ControlNames[fixedJoint]);
                 else
                 {
-                    int next = EditorGUILayout.Popup(editControl, ControlNames);
+                    int next = WorkbenchChrome.Popup(editControl, ControlNames);
                     if (next != editControl) SelectActionJoint(next);
                 }
-                rotateControl = GUILayout.Toolbar(rotateControl ? 1 : 0, new[] { "移动", "旋转" }, EditorStyles.miniButton) == 1;
+                rotateControl = WorkbenchChrome.Segments(rotateControl ? 1 : 0, new[] { "移动", "旋转" }, WorkbenchChrome.Toggle) == 1;
                 using (new EditorGUI.DisabledScope(false))
                 {
-                    if (GUILayout.Button("记录", EditorStyles.miniButton, GUILayout.Width(40))) RecordPose();
-                    if (poseDirty && GUILayout.Button("放弃", EditorStyles.miniButton, GUILayout.Width(40))) poseDirty = false;
+                    if (GUILayout.Button("记录", WorkbenchChrome.Small, GUILayout.Width(40))) RecordPose();
+                    if (poseDirty && GUILayout.Button("放弃", WorkbenchChrome.Small, GUILayout.Width(40))) poseDirty = false;
                 }
             }
             if (poseDirty)
             {
                 EditorGUILayout.LabelField($"待记录姿势在 {poseDraftTime:F3}s；可以自由拖动时间轴。", EditorStyles.wordWrappedMiniLabel);
-                if (GUILayout.Button("返回待记录帧", EditorStyles.miniButton)) seconds = poseDraftTime;
+                if (GUILayout.Button("返回待记录帧", WorkbenchChrome.Small)) seconds = poseDraftTime;
             }
             if (editControls)
             {
                 EditorGUILayout.LabelField("肩/髋旋转带动整段肢体；肘/膝控制弯曲。W 移动，E 旋转。", EditorStyles.wordWrappedMiniLabel);
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    if (GUILayout.Button("左脚贴地", EditorStyles.miniButton)) SnapFoot(4);
-                    if (GUILayout.Button("右脚贴地", EditorStyles.miniButton)) SnapFoot(5);
+                    if (GUILayout.Button("左脚贴地", WorkbenchChrome.Small)) SnapFoot(4);
+                    if (GUILayout.Button("右脚贴地", WorkbenchChrome.Small)) SnapFoot(5);
                 }
                 if (!poseDirty) poseDraft = SampleCurrentPose();
                 using (new EditorGUI.DisabledScope(false))
@@ -56,7 +56,7 @@ namespace BladeLab.Editor
                     if (EditorGUI.EndChangeCheck()) ChangePoseDraft(SetControl(displayedPose, joint, rotateControl, value));
                     using (new EditorGUILayout.HorizontalScope())
                     {
-                        if (GUILayout.Button("镜像姿势", EditorStyles.miniButton))
+                        if (GUILayout.Button("镜像姿势", WorkbenchChrome.Small))
                         {
                             var p = displayedPose;
                             Vector3 Mirror(Vector3 v) => new Vector3(-v.x, v.y, v.z);
@@ -77,8 +77,8 @@ namespace BladeLab.Editor
                             p.WeaponEuler = new Vector3(p.WeaponEuler.x, -p.WeaponEuler.y, -p.WeaponEuler.z);
                             ChangePoseDraft(p);
                         }
-                        if (GUILayout.Button("重置当前关节", EditorStyles.miniButton)) ChangePoseDraft(SetControl(displayedPose, joint, rotateControl, Vector3.zero));
-                        if (GUILayout.Button("清除整姿势", EditorStyles.miniButton)) ChangePoseDraft(default);
+                        if (GUILayout.Button("重置当前关节", WorkbenchChrome.Small)) ChangePoseDraft(SetControl(displayedPose, joint, rotateControl, Vector3.zero));
+                        if (GUILayout.Button("清除整姿势", WorkbenchChrome.Small)) ChangePoseDraft(default);
                     }
                 }
             }
