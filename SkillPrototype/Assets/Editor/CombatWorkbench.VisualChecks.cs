@@ -10,10 +10,40 @@ namespace BladeLab.Editor
     {
         public static void VerifyVisualWorkbench()
         {
+            VerifyUiScale();
             VerifyEditor();
             VerifyWorkspaceLayout();
             WorkbenchViewport.VerifyBatch();
             VerifyAssetEditing();
+        }
+
+        public static void VerifyUiScale()
+        {
+            var standard = new Rect(0, 0, 1920, 1080);
+            var dense = new Rect(1920, -360, 2560, 1440);
+            var small = new Rect(-1536, 83, 1536, 864);
+            Rect DisplayAt(Vector2 point) => dense.Contains(point) ? dense : small.Contains(point) ? small : standard;
+
+            var window = new Rect(1425, 100, 1000, 600);
+            Check(FindWorkspaceDisplay(window, standard, DisplayAt) == standard, "Straddling displays does not toggle around the midpoint");
+            window.x += 65f;
+            Check(FindWorkspaceDisplay(window, standard, DisplayAt) == dense, "The display covering most of the moved window wins");
+            window.x -= 150f;
+            Check(FindWorkspaceDisplay(window, dense, DisplayAt) == standard, "Moving the window back selects the original display");
+            window.x = -1000f;
+            Check(FindWorkspaceDisplay(window, standard, DisplayAt) == small, "A display left of the origin is detected");
+
+            var wide = new Vector2(2200, 1200);
+            const float manual = 1.6f;
+            Check(Mathf.Approximately(ResolveUiScale(true, manual, standard.height, wide), 1f), "Auto fits the standard display");
+            Check(Mathf.Approximately(ResolveUiScale(true, manual, small.height, wide), .8f), "Auto reduces scale on a smaller display");
+            float denseScale = ResolveUiScale(true, manual, dense.height, wide);
+            Check(Mathf.Approximately(denseScale, 1.35f), "Auto increases scale at higher logical resolution");
+            Check(ResolveUiScale(true, manual, dense.height, new Vector2(640, 440)) < 1f, "Auto reduces scale for a narrow window");
+            Check(Mathf.Approximately(ResolveUiScale(true, manual, dense.height, wide), denseScale), "Auto restores scale when the window grows again");
+            Check(Mathf.Approximately(ResolveUiScale(false, manual, standard.height, new Vector2(640, 440)), manual) &&
+                Mathf.Approximately(ResolveUiScale(false, manual, dense.height, wide), manual), "Manual stays at the saved scale across displays and window sizes");
+            Debug.Log("WORKBENCH AUTO SCALE VERIFIED · monitor overlap, boundary stability, logical resolution, narrow window and manual scale");
         }
 
         private static void VerifyDiskImport()
@@ -99,7 +129,8 @@ namespace BladeLab.Editor
                 tip.transform.localScale = new Vector3(.1f,.1f,1f);
                 var prefab = PrefabUtility.SaveAsPrefabAsset(source, folder + "/Sword.prefab");
                 w.position = new Rect(40,40,1180,780); w.ShowUtility();
-                w.EnsureDraft(); w.Reload(); w.recoveryChecked = true; w.uiScale = 1;
+                w.EnsureDraft(); w.Reload(); w.recoveryChecked = true; w.autoUiScale = false; w.uiScale = 1;
+                w.floatLayout = new FloatLayout();
                 w.page = w.action = 0; w.VisualResetForCheck(); w.PaintForCheck(); w.PaintForCheck();
                 var handPoint = w.viewport.HandScreenPoint - w.guiOrigin;
                 DragAndDrop.PrepareStartDrag();
@@ -198,7 +229,8 @@ namespace BladeLab.Editor
                 w.seconds = 0; w.viewStart = 0; w.viewLength = w.Duration(); w.PaintForCheck(); w.PaintForCheck();
                 w.SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = w.rulerProbe });
                 w.SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = w.rulerProbe });
-                Check(Mathf.Abs(w.seconds - w.Duration() * .4f) < .025f, "Scaled ruler hit testing uses the rendered point");
+                Check(Mathf.Abs(w.seconds - w.Duration() * .4f) < .025f,
+                    $"Scaled ruler hit testing uses the rendered point: at {w.rulerProbe}, time {w.seconds:F3} of {w.Duration():F3}, tool {w.HitFloatingTool(w.rulerProbe / w.layoutScale)}");
                 Check(Mathf.Abs(w.layoutScale-1.5f) < .001f && w.viewport.ViewForCheck.width > 60, "Scaled window retains preview");
                 Debug.Log("VISUAL WORKBENCH VERIFIED · 30/12/11/29, persistence, 1mm grip, independent wrist, 14 action families and UI scale");
             }

@@ -301,13 +301,12 @@ namespace BladeLab
             sample.CancelDelay = .10f;
             sample.CancelEnd = .28f;
             game.Settings = sample;
-            Object.FindObjectOfType<PracticeHud>().SetTuningOpen(true);
+
             game.BeginPosePreview(.24f);
         }
 
         internal static void FinishScreenshot(PracticeGame game)
         {
-            Object.FindObjectOfType<PracticeHud>().SetTuningOpen(false);
             game.EndPosePreview();
             UseDefaults(game);
             game.ResetTrial();

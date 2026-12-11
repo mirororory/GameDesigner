@@ -153,12 +153,12 @@ namespace BladeLab
                 game.Simulate(settings.ChargeSeconds, Vector3.zero);
                 origin = hero.position;
                 game.Encounter.Reset(origin);
-                foreach (SlimeArt slime in Object.FindObjectsOfType<SlimeArt>())
-                    slime.transform.position = origin + Vector3.forward * (slime.name == "Hopper slime" ? 1.30f : 2.65f);
-                game.ReleaseCharge(Vector3.forward);
-                game.Simulate(settings.Windup, Vector3.zero);
                 SlimeAgent front = game.Encounter[0];
                 SlimeAgent back = game.Encounter[1];
+                front.VisualRoot.position = origin + Vector3.forward * 1.30f;
+                back.VisualRoot.position = origin + Vector3.forward * 2.65f;
+                game.ReleaseCharge(Vector3.forward);
+                game.Simulate(settings.Windup, Vector3.zero);
                 float clearance = 1.30f - ForwardTravel(hero, origin);
                 check(front.Health == front.MaxHealth - game.ActiveDamage && back.Health == back.MaxHealth
                     && Near(clearance, front.BodyRadius + SlimeMotion.FighterRadius),

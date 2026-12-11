@@ -473,7 +473,7 @@ namespace BladeLab
                 Phase == SlimePhase.Telegraph && presentation().Effects.EnemyWarning);
         }
 
-        private static float HopArc(float progress, float peak)
+        internal static float HopArc(float progress, float peak)
         {
             return 4f * peak * progress * (1f - progress);
         }

@@ -212,8 +212,8 @@ namespace BladeLab
             Transform hero = Object.FindObjectOfType<FighterArt>().transform;
             // Put the encounter's second actor closer than its first. List order must not determine a hit.
             Vector3 forward = hero.forward;
-            game.transform.Find("Slime encounter/Spitter slime").position = hero.position + forward * 3f;
-            game.transform.Find("Slime encounter/Hopper slime").position = hero.position + forward * 4.4f;
+            far.VisualRoot.position = hero.position + forward * 3f;
+            near.VisualRoot.position = hero.position + forward * 4.4f;
             game.TryFireGun(near.Position);
             game.Simulate(.17f, Vector3.zero);
             check(far.Health == far.MaxHealth - shot.Damage && near.Health == near.MaxHealth,
@@ -237,10 +237,10 @@ namespace BladeLab
                 game.SelectGun(GunKind.Pistol);
                 game.ResetTrial();
                 game.PositionDummy(3f, 0f);
-                hud.SetTuningOpen(true);
+
                 yield return new WaitForEndOfFrame();
                 capture("GunTuning.png");
-                hud.SetTuningOpen(false);
+                game.EndPosePreview();
                 hud.enabled = false;
                 scene.enabled = false;
                 game.ShowSector = false;

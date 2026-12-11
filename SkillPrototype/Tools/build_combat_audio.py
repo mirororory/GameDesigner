@@ -64,26 +64,27 @@ def recipes():
         "WoodLight": (.62, [[wood(n,t,length=.17), wood(3,.155,crack=True,gain=.21,length=.103,offset=.025,highpass=1100)] for n,t in wood_taps]),
         "WoodHeavy": (.73, [[wood(n,t,crack=True,length=.23), wood(7,.13,gain=.65,speed=.79,length=.21,offset=.005,lowpass=2500),
                              nearby("punch.wav",.025,.38,.74,.16,.006,65,1250)] for n,t in wood_cracks]),
-        "GelLight": (.57, [[gel(n,t,length=.20,speed=1.09), nearby("splash.wav",.058,.28,1.04,.17,.024,275)] for n,t in wets]),
+        "GelLight": (.57, [[gel(n,t,length=.20,speed=.97,lowpass=4400), nearby("splash.wav",.058,.23,.94,.17,.024,275,4700)] for n,t in wets]),
         "GelHeavy": (.72, [[gel(n,t,length=.27,speed=.81,lowpass=9200), nearby("punch.wav",.024,.36,.80,.14,.008,50,1100),
                             nearby("splash.wav",.065,.19,.88,.19,.050,235,9200)] for n,t in wets]),
         "BodyLight": (.60, [[nearby("punch.wav",.027,1,speed,.17,0,65,7100),
                              nearby("rope.wav",.279,.20,1.35,.16,.026,350,4900)] for speed in (1.08,1.17)]),
         "BodyHeavy": (.75, [[nearby("punch.wav",.025,1,speed,.24,0,58,6900),
                              wood(n,t,gain=.27,speed=.76,length=.17,offset=.007,lowpass=2900)] for speed,(n,t) in zip((.78,.89),wood_taps)]),
-        "BulletWood": (.57, [[wood(n,t,crack=True,speed=1.27,length=.112,highpass=580),
-                              nearby("bolt.wav",.085,.23,1.31,.073,.012,1500)] for n,t in wood_cracks]),
-        "PistolShot": (.79, [[nearby("sounds/cz.wav",t,1,1.02,.225,0,72,14400),
-                               nearby("report.wav",.022,.18,1.14,.24,.011,72,365),
-                               nearby("bolt.wav",.345,.13,1.12,.11,.019,400,11500)] for t in pistol]),
-        "MachineShot": (.73, [[nearby("sounds/sks.wav",t,1,1.16,.120,0,115,11700),
-                               nearby("reload-assaultriflereload1_0.wav",.267,.20,1.41,.085,.012,750,9400),
-                               nearby("report.wav",.022,.18,1.33,.16,.006,93,460)] for t in rifle]),
+        "BulletWood": (.57, [[wood(n,t,crack=True,speed=1.11,length=.112,highpass=330,lowpass=5700),
+                              wood(7,.131,gain=.37,speed=1.03,length=.11,offset=.005,lowpass=2700)] for n,t in wood_cracks]),
+        "PistolShot": (.79, [[nearby("sounds/cz.wav",t,.91,1.02,.225,0,72,7600),
+                               nearby("report.wav",.022,.24,1.14,.24,.011,72,365),
+                               nearby("bolt.wav",.345,.16,1.12,.11,.019,400,6350)] for t in pistol]),
+        "MachineShot": (.73, [[nearby("sounds/sks.wav",t,.84,1.10,.120,0,115,7300),
+                               nearby("reload-assaultriflereload1_0.wav",.267,.28,1.20,.085,.012,500,6200),
+                               nearby("report.wav",.022,.22,1.33,.16,.006,93,460)] for t in rifle]),
         "PistolRemove": (.47, [[nearby("reload-gunreload1.wav",.139,1,speed,.22,0,190,10700)] for speed in (.91,1.06)]),
         "PistolSeat": (.56, [[nearby("load.wav",.515,1,1.06,.168,0,125,12100),
                               nearby("reload-gunreload1.wav",1.265,.38,1.17,.149,.012,145,8000)],
                              [nearby("reload-gunreload1.wav",1.265,1,1.12,.21,0,120,11100)]]),
-        "PistolReady": (.51, [[nearby("bolt.wav",t,1,1.11,.118,0,190,11800)] for t in (.068,.318)]),
+        "PistolReady": (.51, [[nearby("bolt.wav",t,1,1.02,.118,0,165,4800),
+                               nearby("load.wav",.514,.21,.86,.11,.009,180,2900)] for t in (.068,.318)]),
         "MachineRemove": (.54, [[nearby("reload-assaultriflereload1_0.wav",.212,1,speed,.245,0,94,10500)] for speed in (.84,.93)]),
         "MachineSeat": (.61, [[nearby("reload-assaultriflereload1_0.wav",1.216,1,speed,.23,0,85,12300),
                                 nearby("load.wav",.514,.26,.78,.14,.017,103,8100)] for speed in (.93,1.04)]),
@@ -140,6 +141,29 @@ def tighten_attack(cue, mix):
     return trimmed
 
 
+def master(cue, mix, target):
+    # Let blade air and wood texture stay audible while rounding the sharpest mechanical/wet accents.
+    cutoff, attack = {
+        "BulletWood": (5400, .0024), "PistolReady": (5200, .0032), "PistolShot": (6300, .0024),
+        "MachineShot": (5900, .0027), "MachineSeat": (5900, .0025), "MachineReady": (5700, .0025),
+        "GelLight": (4500, .0028), "GelHeavy": (4800, .0028), "GooImpact": (4600, .0031),
+        "SlimeLand": (5500, .0032), "SlimeDefeat": (5300, .0032),
+    }.get(cue, (7600, .0020))
+    biquad(mix, cutoff, False)
+    rise = round(RATE * attack)
+    for i in range(min(rise, len(mix))):
+        mix[i] *= .5 - .5 * cos(pi * i / rise)
+    for i in range(min(120, len(mix))):
+        mix[-1-i] *= .5 - .5 * cos(pi * i / 120)
+    peak = max(map(abs, mix))
+    if peak < .015:
+        raise ValueError(f"Silent sample {cue}")
+    # Reserve space for music and several simultaneous effects. Compression rounds the peaks
+    # without bringing up layer tails as aggressively as hard peak normalization.
+    gain = .81 * target / peak
+    return [tanh(sample * gain) for sample in mix]
+
+
 def make_bank(source, output, ffmpeg):
     output.mkdir(parents=True, exist_ok=True)
 
@@ -167,17 +191,13 @@ def make_bank(source, output, ffmpeg):
                 for i, sample in enumerate(stretch):
                     fade = min(1, (i + 1) / 90, (len(stretch) - i) / 1600)
                     mix[round(layer.offset * RATE) + i] += fade * layer.gain * sample / max(peak, .04)
-            mix = tighten_attack(cue, mix)
-            peak = max(map(abs, mix))
-            if peak < .05:
-                raise ValueError(f"Silent sample {cue}-{index}")
-            output_audio = [tanh(.80 * sample / peak) * level / tanh(.80) for sample in mix]
+            output_audio = master(cue, tighten_attack(cue, mix), level)
             write_wave(output / f"{cue}-{index}.wav", 1, output_audio)
             voices[cue, index] = output_audio
     return voices
 
 
-def audition(file, voices):
+def audition_mix(voices):
     # An A/B-friendly series of short encounters, ending with the three reload contacts and wet creature cues.
     events = [(0, "Horizontal", 1, .60), (.092, "WoodLight", 1, .67), (.8, "Vertical", 1, .65),
               (.88, "WoodHeavy", 1, .71), (1.65, "Thrust", 1, .60), (1.73, "GelLight", 1, .65),
@@ -198,7 +218,30 @@ def audition(file, voices):
         for i, sample in enumerate(voices[cue, take]):
             stereo[start + 2 * i] += sample * volume * left
             stereo[start + 2 * i + 1] += sample * volume * right
-    write_wave(file, 2, stereo)
+    return stereo
+
+
+def load_reference(folder):
+    clips = {}
+    for cue, (_, variants) in recipes().items():
+        for index in range(1, len(variants) + 1):
+            with wave.open(str(folder / f"{cue}-{index}.wav"), "rb") as wav:
+                if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) != (1, 2, RATE):
+                    raise ValueError(f"Invalid A/B reference format: {cue}-{index}")
+                clips[cue, index] = [value / 32768 for value in array("h", wav.readframes(wav.getnframes()))]
+    return clips
+
+
+def compare(file, before, after):
+    # Match integrated RMS across the identical sequence of events, including the same pauses.
+    def rms(samples):
+        return sqrt(sum(sample * sample for sample in samples) / len(samples))
+
+    before_level, after_level = rms(before), rms(after)
+    target = min(before_level, after_level)
+    combined = ([sample * target / before_level for sample in before] + [0.0] * RATE * 2
+                + [sample * target / after_level for sample in after])
+    write_wave(file, 2, combined)
 
 
 if __name__ == "__main__":
@@ -207,8 +250,16 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("reel", type=Path)
     parser.add_argument("--ffmpeg", default=shutil.which("ffmpeg"))
+    parser.add_argument("--reference", type=Path, help="Original WAV bank for the level-matched comparison")
+    parser.add_argument("--comparison", type=Path, help="Write a reel with the original first and the remaster second")
     arguments = parser.parse_args()
+    if bool(arguments.reference) != bool(arguments.comparison):
+        parser.error("--reference and --comparison must be used together")
     if arguments.ffmpeg is None:
         from imageio_ffmpeg import get_ffmpeg_exe
         arguments.ffmpeg = get_ffmpeg_exe()
-    audition(arguments.reel, make_bank(arguments.source, arguments.output, arguments.ffmpeg))
+    reference = load_reference(arguments.reference) if arguments.reference else None
+    remaster = audition_mix(make_bank(arguments.source, arguments.output, arguments.ffmpeg))
+    write_wave(arguments.reel, 2, remaster)
+    if reference is not None:
+        compare(arguments.comparison, audition_mix(reference), remaster)

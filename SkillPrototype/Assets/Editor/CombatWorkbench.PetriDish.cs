@@ -55,18 +55,29 @@ namespace BladeLab.Editor
                 }
                 if (!petriLayout) { EditorGUILayout.HelpBox("请选择培养皿布局。", MessageType.Info); return; }
                 petriIndex = Mathf.Clamp(petriIndex, 0, petriLayout.Others.Count);
-                using (new EditorGUILayout.HorizontalScope(GUILayout.ExpandHeight(true)))
+                if (floatingBodySize.x < 510f)
+                {
+                    bool inspector = GUILayout.Toggle(petriCompactInspector, "菌体参数", WorkbenchChrome.Toggle);
+                    petriCompactInspector = inspector;
+                    if (!inspector) DrawDishCanvas(GUILayoutUtility.GetRect(100, 110, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true)));
+                    else DrawPetriInspectorPanel();
+                }
+                else using (new EditorGUILayout.HorizontalScope(GUILayout.ExpandHeight(true)))
                 {
                     Rect canvas = GUILayoutUtility.GetRect(100, 180, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
                     DrawDishCanvas(canvas);
-                    using (new EditorGUILayout.VerticalScope(GUILayout.Width(Mathf.Clamp(WorkspaceWidth * .34f, 182, 295))))
-                    using (var scroll = new EditorGUILayout.ScrollViewScope(petriScroll))
-                    {
-                        petriScroll = scroll.scrollPosition;
-                        DrawDishInspector();
-                    }
+                    using (new EditorGUILayout.VerticalScope(GUILayout.Width(Mathf.Clamp(floatingBodySize.x * .34f, 182, 295))))
+                        DrawPetriInspectorPanel();
                 }
             }
+        }
+
+        private bool petriCompactInspector;
+        private void DrawPetriInspectorPanel()
+        {
+            using var scroll = new EditorGUILayout.ScrollViewScope(petriScroll);
+            petriScroll = scroll.scrollPosition;
+            DrawDishInspector();
         }
 
         private void DrawDishInspector()

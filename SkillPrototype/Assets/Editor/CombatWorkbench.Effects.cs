@@ -218,6 +218,7 @@ namespace BladeLab.Editor
                     SelectAsset(null);
                     libraryEffect = i;
                     DisposeEffectPreview();
+                    if (AssetPreviewEnabled) ShowAssetPreview();
                 }
             }
         }

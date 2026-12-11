@@ -29,22 +29,26 @@ namespace BladeLab.Editor
         private int catalogVersion = -1;
         private bool dirty = true;
         private string anchor, status;
+        private CombatWorkbench host;
+        private bool standaloneVerification, standalonePreview, redirectScheduled, narrowNavigation;
+        private float panelWidth;
+        private Rect verificationBrowser;
 
         [MenuItem("Blade Lab/资产管理器", false, 2)]
-        internal static void Open()
-        {
-            var window = GetWindow<WorkbenchAssetManagerWindow>("资产管理器");
-            window.minSize = new Vector2(620, 420);
-            window.Show();
-        }
+        internal static void Open() => CombatWorkbench.OpenAssetManagerPanel();
+
+        internal void Attach(CombatWorkbench owner) { host = owner; }
+        private new void Repaint() { if (host) host.Repaint(); else base.Repaint(); }
+        internal bool AssetPreviewEnabled => host ? host.AssetPreviewEnabled : showPreview;
+        private bool AssetPreviewVisible => host ? host.AssetPreviewVisible : showPreview;
+        internal void SuspendPreview() => ReleasePreview();
 
         internal static void BrowseImport()
         {
             string file = EditorUtility.OpenFilePanelWithFilters("选择要手动入库的素材", "", new[] {
                 "模型、贴图、声音", "fbx,obj,dae,png,jpg,jpeg,tga,psd,mtl,wav,mp3,ogg,aif,aiff" });
             if (string.IsNullOrEmpty(file)) return;
-            Open();
-            GetWindow<WorkbenchAssetManagerWindow>().StageFiles(new[] { file });
+            CombatWorkbench.OpenAssetManagerPanel().StageFiles(new[] { file });
         }
 
         internal static bool IsExternalDrop()
@@ -99,36 +103,80 @@ namespace BladeLab.Editor
 
         private void OnGUI()
         {
-            WorkbenchChrome.Paint(new Rect(0, 0, position.width, position.height), WorkbenchChrome.Surface);
+            if (standaloneVerification)
+            {
+                WorkbenchChrome.Paint(new Rect(Vector2.zero, position.size), WorkbenchChrome.Surface);
+                if (standalonePreview) DrawAssetPreviewPanel(position.size);
+                else DrawPanel(position.size);
+                return;
+            }
+            // Older editor layouts may still restore a standalone asset tab.
+            if (host || redirectScheduled) return;
+            redirectScheduled = true;
+            EditorApplication.delayCall += () => { if (this) { Open(); Close(); } };
+        }
+
+        internal void DrawPanel(Vector2 size)
+        {
+            panelWidth = size.x;
             if (staged != null) { DrawImportReview(); return; }
             Rebuild();
-            DrawSearch();
+            bool wide = size.x >= 785f;
+            bool compact = size.x < 460f;
+            DrawSearch(wide, compact);
             var body = GUILayoutUtility.GetRect(1, 1, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
+            if (Event.current.type == EventType.Layout) body = new Rect(0f, 0f, size.x, Mathf.Max(1f, size.y - 72f));
             HandleKeyboard();
-            float left = position.width >= 920 ? 198 : 146;
-            float right = showPreview ? Mathf.Clamp(position.width * .33f, 206, 400) : 0;
-            DrawNavigation(new Rect(body.x, body.y, left, body.height));
-            var browser = new Rect(body.x + left + 1, body.y, body.width - left - right - 2, body.height);
-            WorkbenchChrome.Paint(browser, WorkbenchChrome.Recess);
-            if (scope == Recycle) DrawTrash(browser);
-            else DrawResults(browser);
-            if (right > 0) DrawDetails(new Rect(body.xMax - right, body.y, right, body.height));
-            HandleFileDrop(browser);
+            if (!wide && narrowNavigation) DrawNavigation(body);
+            else
+            {
+                GetBrowserRegions(body, wide, out var navigation, out var browser);
+                if (standaloneVerification && Event.current.type == EventType.Repaint) verificationBrowser = browser;
+                if (navigation.width > 0f) DrawNavigation(navigation);
+                WorkbenchChrome.Paint(browser, WorkbenchChrome.Recess);
+                if (scope == Recycle) DrawTrash(browser);
+                else DrawResults(browser, grid && !compact);
+                HandleFileDrop(browser);
+            }
             DrawFooter();
         }
 
-        private void DrawSearch()
+        private static void GetBrowserRegions(Rect body, bool wide, out Rect navigation, out Rect browser)
+        {
+            float left = wide ? Mathf.Clamp(body.width * .22f, 160f, 206f) : 0f;
+            navigation = new Rect(body.x, body.y, left, body.height);
+            browser = Rect.MinMaxRect(navigation.xMax, body.y, body.xMax, body.yMax);
+        }
+
+        private void DrawSearch(bool wide, bool compact)
         {
             using (new EditorGUILayout.HorizontalScope(WorkbenchChrome.Bar))
             {
-                if (GUILayout.Button("选择入库文件…", WorkbenchChrome.Primary)) BrowseImport();
-                if (GUILayout.Button("连接外部库…", WorkbenchChrome.Secondary)) AddLibrary();
                 EditorGUI.BeginChangeCheck();
                 query = WorkbenchChrome.Search(query, "搜索名称、目录或标签", "asset-search", GUILayout.MinWidth(80), GUILayout.ExpandWidth(true));
                 if (EditorGUI.EndChangeCheck()) { dirty = true; browseScroll = Vector2.zero; }
-                bool nextGrid = WorkbenchChrome.Segments(grid ? 0 : 1, ResultViews, WorkbenchChrome.Toggle) == 0;
-                if (nextGrid != grid) { grid = nextGrid; browseScroll = Vector2.zero; }
-                if (GUILayout.Toggle(showPreview, "详情", WorkbenchChrome.Toggle) != showPreview) TogglePreview();
+                bool previewVisible = AssetPreviewVisible;
+                if (wide)
+                {
+                    if (GUILayout.Button("入库…", WorkbenchChrome.Primary)) BrowseImport();
+                    if (GUILayout.Button("连接外部库…", WorkbenchChrome.Secondary)) AddLibrary();
+                }
+                else
+                {
+                    if (GUILayout.Button(narrowNavigation ? "返回" : "目录", WorkbenchChrome.Button))
+                        narrowNavigation = !narrowNavigation;
+                }
+                if (GUILayout.Toggle(previewVisible, "预览", WorkbenchChrome.Toggle) != previewVisible) TogglePreview();
+            }
+            if (!wide)
+            {
+                using var tools = new EditorGUILayout.HorizontalScope(WorkbenchChrome.Bar);
+                if (GUILayout.Button("入库…", WorkbenchChrome.Primary)) BrowseImport();
+                if (GUILayout.Button("筛选", WorkbenchChrome.Button)) ShowCompactFilters();
+                if (!compact) DrawResultView();
+                GUILayout.FlexibleSpace();
+                if (GUILayout.Button("更多", WorkbenchChrome.Button)) ShowBrowserCommands();
+                return;
             }
             using (new EditorGUILayout.HorizontalScope(WorkbenchChrome.Bar))
             {
@@ -143,10 +191,49 @@ namespace BladeLab.Editor
                 var folder = new GUIContent(label, "选择目录，包含子目录");
                 if (WorkbenchChrome.DropDown(WorkbenchChrome.DropDownRect(folder, GUILayout.MaxWidth(195)), folder)) ShowDirectories();
                 GUILayout.FlexibleSpace();
+                DrawResultView();
                 var organize = new GUIContent("整理", "收藏、归档、移动及回收站操作");
                 if (WorkbenchChrome.DropDown(WorkbenchChrome.DropDownRect(organize), organize)) ShowOrganize();
             }
         }
+
+        private void DrawResultView()
+        {
+            bool next = WorkbenchChrome.Segments(grid ? 0 : 1, ResultViews, WorkbenchChrome.Toggle) == 0;
+            if (grid == next) return;
+            grid = next;
+            browseScroll = Vector2.zero;
+        }
+
+        private void ShowBrowserCommands()
+        {
+            var menu = new GenericMenu();
+            menu.AddItem(new GUIContent("连接外部库…"), false, AddLibrary);
+            menu.AddItem(new GUIContent("整理资产…"), false, ShowOrganize);
+            menu.ShowAsContext();
+        }
+
+        private void ShowCompactFilters()
+        {
+            var menu = new GenericMenu();
+            menu.AddItem(new GUIContent("目录…"), false, ShowDirectories);
+            foreach (var item in new[] { "" }.Concat(types))
+                menu.AddItem(new GUIContent("类型/" + (item.Length == 0 ? "全部类型" : item)), item == type,
+                    () => { type = item; ApplyFilters(); });
+            for (int index = 0; index < States.Length; index++)
+            {
+                int option = index;
+                menu.AddItem(new GUIContent("状态/" + States[index]), index == state, () => { state = option; ApplyFilters(); });
+            }
+            for (int index = 0; index < Sorts.Length; index++)
+            {
+                int option = index;
+                menu.AddItem(new GUIContent("排序/" + Sorts[index]), index == sort, () => { sort = option; ApplyFilters(); });
+            }
+            menu.ShowAsContext();
+        }
+
+        private void ApplyFilters() { browseScroll = Vector2.zero; Invalidate(); }
 
         private void DrawNavigation(Rect area)
         {
@@ -185,6 +272,7 @@ namespace BladeLab.Editor
 
         private void Navigate(string next, string collection = null)
         {
+            narrowNavigation = false;
             scope = next;
             collectionId = collection;
             directory = "";
@@ -249,10 +337,10 @@ namespace BladeLab.Editor
             return scope == All || (scope == Project ? !item.External : item.Library == scope);
         }
 
-        private void DrawResults(Rect area)
+        private void DrawResults(Rect area, bool drawGrid)
         {
-            float pitch = grid ? CardHeight : ListHeight;
-            int columns = grid ? Mathf.Max(1, (int)(area.width - 17) / 114) : 1;
+            float pitch = drawGrid ? CardHeight : ListHeight;
+            int columns = drawGrid ? Mathf.Max(1, (int)(area.width - 17) / 114) : 1;
             float width = Mathf.Max(56, (area.width - 17) / columns);
             int rows = (results.Length + columns - 1) / columns;
             if (results.Length == 0) GUI.Label(new Rect(area.x + 8, area.y + 10, area.width - 16, 38), "没有匹配的资产。可更改筛选或连接外部库。", EditorStyles.wordWrappedMiniLabel);
@@ -263,33 +351,32 @@ namespace BladeLab.Editor
             for (int i = first; i < end; i++)
             {
                 var rect = new Rect(i % columns * width + 2, i / columns * pitch + 2, width - 4, pitch - 4);
-                DrawItem(rect, results[i]);
+                DrawItem(rect, results[i], drawGrid);
             }
             GUI.EndScrollView();
         }
 
-        private void DrawItem(Rect rect, WorkbenchAssetItem item)
+        private void DrawItem(Rect rect, WorkbenchAssetItem item, bool drawGrid)
         {
             var input = Event.current;
             bool selected = selection.Contains(item.Id);
             if (input.type == EventType.Repaint)
             {
-                (grid ? WorkbenchChrome.Card : WorkbenchChrome.Row).Draw(rect, GUIContent.none, rect.Contains(input.mousePosition), false, selected, false);
+                (drawGrid ? WorkbenchChrome.Card : WorkbenchChrome.Row).Draw(rect, GUIContent.none, rect.Contains(input.mousePosition), false, selected, false);
                 if (selected) EditorGUI.DrawRect(new Rect(rect.x + 1, rect.y + 5, 2, rect.height - 10), WorkbenchChrome.Accent);
-                Texture icon = Thumbnail(item);
-                var image = grid ? new Rect(rect.x + 4, rect.y + 4, rect.width - 8, rect.height - 36) : new Rect(rect.x + 4, rect.y + 2, 18, 18);
-                if (grid) WorkbenchChrome.Paint(image, WorkbenchChrome.Recess);
+                Texture icon = Thumbnail(item, drawGrid);
+                var image = drawGrid ? new Rect(rect.x + 4, rect.y + 4, rect.width - 8, rect.height - 36) : new Rect(rect.x + 4, rect.y + 2, 18, 18);
+                if (drawGrid) WorkbenchChrome.Paint(image, WorkbenchChrome.Recess);
                 if (icon) GUI.DrawTexture(image, icon, ScaleMode.ScaleToFit);
-                var name = grid ? new Rect(rect.x + 5, image.yMax + 1, rect.width - 10, 16) : new Rect(rect.x + 26, rect.y + 2, rect.width - 30, 18);
+                var name = drawGrid ? new Rect(rect.x + 5, image.yMax + 1, rect.width - 10, 16) : new Rect(rect.x + 26, rect.y + 2, rect.width - 30, 18);
                 GUI.Label(name, new GUIContent(item.Name, item.Path), EditorStyles.miniLabel);
-                if (grid) GUI.Label(new Rect(name.x, name.yMax - 1, name.width, 15), item.Type + " · " + Source(item), WorkbenchChrome.Hint);
+                if (drawGrid) GUI.Label(new Rect(name.x, name.yMax - 1, name.width, 15), item.Type + " · " + Source(item), WorkbenchChrome.Hint);
             }
             if (!rect.Contains(input.mousePosition)) return;
             if (input.type == EventType.MouseDown && input.button == 0)
             {
                 Pick(item, input.control || input.command, input.shift);
                 GUI.FocusControl(null);
-                if (input.clickCount == 2) OpenItem(item);
                 input.Use();
             }
             if (input.type == EventType.ContextClick)
@@ -321,8 +408,16 @@ namespace BladeLab.Editor
             }
             else { if (!toggle || !selection.Remove(item.Id)) selection.Add(item.Id); anchor = item.Id; }
             string next = selection.Contains(item.Id) ? item.Id : selection.FirstOrDefault();
-            if (next != primary) { ReleasePreview(); detailScroll = Vector2.zero; referenceItem = null; }
+            bool changed = next != primary;
+            if (changed)
+            {
+                ReleasePreview();
+                detailScroll = Vector2.zero;
+                detailMetadata = false;
+                referenceItem = null;
+            }
             primary = next;
+            if (changed && primary != null && host && AssetPreviewEnabled) host.ShowAssetPreview();
             if (primary == item.Id && !range)
             {
                 if (item.External) WorkbenchLocalAssetStore.instance.Remember(item.Id);
@@ -335,9 +430,19 @@ namespace BladeLab.Editor
         {
             var input = Event.current;
             if (input.type != EventType.KeyDown || EditorGUIUtility.editingTextField) return;
-            if (input.keyCode == KeyCode.Escape && showPreview) { TogglePreview(); input.Use(); return; }
+            if (input.keyCode == KeyCode.Escape && panelWidth < 785f && narrowNavigation)
+            {
+                narrowNavigation = false;
+                input.Use();
+                return;
+            }
             if (primary == null || results.Length == 0) return;
-            if (input.keyCode == KeyCode.Space) { TogglePreview(); input.Use(); return; }
+            if (input.keyCode == KeyCode.Space)
+            {
+                TogglePreview();
+                input.Use();
+                return;
+            }
             int direction = input.keyCode == KeyCode.DownArrow || input.keyCode == KeyCode.RightArrow ? 1 :
                 input.keyCode == KeyCode.UpArrow || input.keyCode == KeyCode.LeftArrow ? -1 : 0;
             if (direction == 0) return;
@@ -347,14 +452,17 @@ namespace BladeLab.Editor
             input.Use();
         }
 
-        private void TogglePreview() { showPreview = !showPreview; if (!showPreview) ReleasePreview(); }
-        private WorkbenchAssetItem[] Selected() => results.Where(item => selection.Contains(item.Id)).ToArray();
-
-        private void OpenItem(WorkbenchAssetItem item)
+        private void TogglePreview()
         {
-            if (item.External) { showPreview = true; detailScroll = Vector2.zero; }
-            else CombatWorkbench.OpenAssetFromManager(item.Asset);
+            if (host)
+            {
+                host.SetAssetPreviewVisible(!AssetPreviewVisible);
+                return;
+            }
+            showPreview = !showPreview;
+            if (!showPreview) SuspendPreview();
         }
+        private WorkbenchAssetItem[] Selected() => results.Where(item => selection.Contains(item.Id)).ToArray();
 
         private void DrawFooter()
         {
@@ -363,34 +471,114 @@ namespace BladeLab.Editor
                 GUILayout.Label(scope == Recycle ? "回收站" : $"{results.Length} 项 · 已选 {selection.Count} 项", EditorStyles.miniLabel);
                 GUILayout.FlexibleSpace();
                 if (!string.IsNullOrEmpty(status))
-                    GUILayout.Label(new GUIContent(status, status), WorkbenchChrome.Hint, GUILayout.MaxWidth(position.width * .69f));
+                    GUILayout.Label(new GUIContent(status, status), WorkbenchChrome.Hint, GUILayout.MaxWidth(panelWidth * .54f));
             }
         }
 
         internal static void VerifySurface()
         {
             var window = CreateInstance<WorkbenchAssetManagerWindow>();
+            bool graphics = SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null;
             try
             {
-                window.position = new Rect(30, 30, 1050, 700);
-                window.ShowUtility();
+                window.standaloneVerification = true;
+                window.position = new Rect(30, 30, 346, 430);
+                if (graphics) window.ShowUtility();
                 window.Navigate(Project);
-                window.Rebuild();
-                var item = window.results.FirstOrDefault(candidate => candidate.Asset is AudioClip);
-                if (item == null) throw new InvalidOperationException("Asset manager did not find a Unity AudioClip.");
-                window.Pick(item, false, false);
-                window.SendEvent(new Event { type = EventType.Layout });
-                window.SendEvent(new Event { type = EventType.Repaint });
                 window.grid = false;
-                window.position = new Rect(30, 30, 630, 480);
+                window.query = "name:BehaviorTree";
+                window.Rebuild();
+                var item = window.results.FirstOrDefault();
+                if (!(item?.Asset is WorkbenchGraph graph) || graph.Kind != WorkbenchGraphKind.BehaviorTree)
+                    throw new InvalidOperationException("BehaviorTree fixture was not found in the browser.");
+                ClickFirstRow();
+                Rect browserBeforePreview = window.verificationBrowser;
+                if (window.primary != item.Id || window.previewAsset)
+                    throw new InvalidOperationException("Selecting a browser row must not render a preview inside the browser.");
+                RenderPreview();
+                if (window.primary != item.Id || window.previewAsset != graph || window.detailMetadata)
+                    throw new InvalidOperationException("The separate preview must load the selected graph without opening its metadata.");
+                RenderBrowser();
+                if (window.verificationBrowser != browserBeforePreview || window.results.FirstOrDefault()?.Id != item.Id)
+                    throw new InvalidOperationException("Opening the separate preview must preserve the browser geometry and result.");
+                ClickFirstRow(2);
+                foreach (float width in new[] { 346f, 480f, 630f, 1050f })
+                {
+                    window.position = new Rect(30, 30, width, 480);
+                    RenderBrowser();
+                    var body = new Rect(0f, 0f, width, 380f);
+                    GetBrowserRegions(body, width >= 785f, out var navigation, out var browser);
+                    if (browser.width + navigation.width != body.width || browser.height != body.height ||
+                        graphics && (window.verificationBrowser.width <= 0f || window.verificationBrowser.height <= 0f) ||
+                        window.primary != item.Id || window.previewAsset != graph)
+                        throw new InvalidOperationException($"Opening the preview must not consume any browser area at width {width}.");
+                    window.position = new Rect(30, 30, Mathf.Max(235f, width * .64f), 300f);
+                    RenderPreview();
+                    var plot = new Rect(0f, 0f, window.position.width - 18f, 241f);
+                    var nodes = GraphPreviewNodes(graph, plot);
+                    if (nodes.Count != graph.Nodes.Count ||
+                        nodes.Values.Any(bounds => !plot.Contains(bounds.center)) ||
+                        graph.Edges.Count(edge => nodes.ContainsKey(edge.From) && nodes.ContainsKey(edge.To)) != graph.Edges.Count)
+                        throw new InvalidOperationException($"Graph preview loses authored nodes or edges at width {width}.");
+                }
+                window.query = "type:声音";
+                window.ApplyFilters();
+                window.Rebuild();
+                var audio = window.results.FirstOrDefault(candidate => candidate.Asset is AudioClip);
+                if (audio == null) throw new InvalidOperationException("Asset manager did not find a Unity AudioClip.");
+                window.Pick(audio, false, false);
+                RenderPreview();
+                if (window.previewAsset != audio.Asset || window.primary != audio.Id)
+                    throw new InvalidOperationException("Selecting a different asset type did not refresh the preview.");
+                window.TogglePreview();
+                if (window.previewAsset || window.primary != audio.Id)
+                    throw new InvalidOperationException("Closing the preview must preserve selection.");
+                window.TogglePreview();
+                RenderPreview();
+                if (window.previewAsset != audio.Asset)
+                    throw new InvalidOperationException("Reopening the preview must restore the selection.");
+                Debug.Log("WORKBENCH ASSET MANAGER WINDOW VERIFIED | independent graph and audio preview, four widths" +
+                    (graphics ? ", mouse input" : ", headless layout"));
+            }
+            finally
+            {
+                if (graphics) window.Close();
+                else DestroyImmediate(window);
+            }
+
+            void RenderBrowser()
+            {
+                if (!graphics) return;
+                window.standalonePreview = false;
                 window.SendEvent(new Event { type = EventType.Layout });
                 window.SendEvent(new Event { type = EventType.Repaint });
-                if (window.previewAsset != item.Asset) throw new InvalidOperationException("Selected asset was not handed to the detail preview.");
-                window.TogglePreview();
-                if (window.previewAsset) throw new InvalidOperationException("Closing detail left a preview object behind.");
-                Debug.Log("WORKBENCH ASSET MANAGER WINDOW VERIFIED");
             }
-            finally { if (window) window.Close(); }
+
+            void RenderPreview()
+            {
+                if (!graphics)
+                {
+                    if (window.showPreview && window.primary != null && window.available.TryGetValue(window.primary, out var selected))
+                        window.EnsurePreview(selected);
+                    return;
+                }
+                window.standalonePreview = true;
+                window.SendEvent(new Event { type = EventType.Layout });
+                window.SendEvent(new Event { type = EventType.Repaint });
+            }
+
+            void ClickFirstRow(int count = 1)
+            {
+                if (!graphics)
+                {
+                    window.Pick(window.results[0], false, false);
+                    return;
+                }
+                RenderBrowser();
+                var pointer = window.verificationBrowser.position + new Vector2(23f, 12f);
+                window.SendEvent(new Event { type = EventType.MouseDown, button = 0, clickCount = count, mousePosition = pointer });
+                window.SendEvent(new Event { type = EventType.MouseUp, button = 0, clickCount = count, mousePosition = pointer });
+            }
         }
     }
 }

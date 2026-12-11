@@ -199,11 +199,11 @@ namespace BladeLab
 
                 SlashSettings inspection = game.Settings;
                 hud.enabled = true;
-                hud.SetTuningOpen(true);
+
                 game.BeginPosePreview(inspection.Windup + .025f);
                 yield return new WaitForEndOfFrame();
                 capture("WaveSweep/Controls.png");
-                hud.SetTuningOpen(false);
+                game.EndPosePreview();
             }
             finally
             {

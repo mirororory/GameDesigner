@@ -83,6 +83,10 @@ namespace BladeLab.Editor
                 var layout = ScriptableObject.CreateInstance<LevelLayout>();
                 layout.Data = authored;
                 layout.AmbientClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Resources/CombatAudio/GooImpact-3.wav");
+                layout.MusicClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Resources/LevelAudio/StoneAndRain.ogg");
+                layout.MusicVolume = .28f;
+                Require(layout.MusicClip && layout.MusicClip.channels == 2 && layout.MusicClip.length > 60f,
+                    "The original looping soundtrack imports as a stereo clip");
                 string assetPath = $"Assets/BladeLabLevelVerification_{Guid.NewGuid():N}.asset";
                 AssetDatabase.CreateAsset(layout, assetPath);
                 AssetDatabase.SaveAssetIfDirty(layout);
@@ -106,6 +110,8 @@ namespace BladeLab.Editor
                     var audio = level.GetComponent<AudioSource>();
                     Require(audio && audio.loop && audio.clip == layout.AmbientClip && Mathf.Abs(audio.volume - .21f) < .001f,
                         "Ambient sound is baked into the playable scene");
+                    Require(level.MusicClip == layout.MusicClip && Mathf.Abs(level.MusicVolume - .28f) < .001f,
+                        "The new scene snapshots the authored music and its independent volume");
                     Require(roots.Sum(root => root.GetComponentsInChildren<Light>().Length) == 2, "Authored lights are baked");
                 }
                 finally { EditorSceneManager.CloseScene(reopened, true); }
@@ -153,6 +159,10 @@ namespace BladeLab.Editor
                     "The selected action, unsaved damage and unsaved presentation are active in play");
                 Require(RenderSettings.fog, "Authored fog is active");
                 Require(level && game.Encounter.Count == 1 && !game.Encounter[0].Alive, "Play uses only the markers in the authored layout");
+                AudioSource[] beds = practice.GetComponents<AudioSource>();
+                Require(beds.Length == 2 && beds.Count(source => source.clip == level.MusicClip && source.loop) == 1 &&
+                    beds.Count(source => source.clip == level.AmbientClip && source.loop) == 1,
+                    "Play creates one music loop and reuses the authored ambience source");
                 fighter.position = new Vector3(0f, 0f, 4.8f);
                 game.Simulate(PracticeGame.StepSeconds, Vector3.zero);
                 Require(!level.Completed, "Encounter gates the exit");
@@ -161,6 +171,7 @@ namespace BladeLab.Editor
                 Require(level.ActiveCheckpoint == "checkpoint", "Entering a checkpoint records a respawn");
                 game.ResetTrial();
                 Require((fighter.position - new Vector3(0f, 0f, -2.2f)).sqrMagnitude < .001f, "Reset spawns the fighter at the checkpoint");
+                Require(beds.SequenceEqual(practice.GetComponents<AudioSource>()), "Reset keeps the existing level audio voices");
                 fighter.position = new Vector3(0f, 0f, -1.35f);
                 game.Simulate(PracticeGame.StepSeconds, Vector3.zero);
                 Require(game.Encounter[0].Alive, "The trigger starts the linked authored encounter");

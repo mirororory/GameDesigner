@@ -7,6 +7,17 @@ namespace BladeLab.Editor
 {
     public sealed partial class CombatWorkbench
     {
+        private Rect sceneFrameForCheck;
+        private Vector2 timelinePlayheadForCheck, timelineScrollForCheck;
+
+        private void VerifySceneFrame(string context)
+        {
+            var actual = viewport.ViewForCheck;
+            Check(Vector2.Distance(actual.min, sceneFrameForCheck.min) < 1.5f &&
+                Vector2.Distance(actual.max, sceneFrameForCheck.max) < 1.5f,
+                $"Rendered 3D view matches the on-screen frame {context}: preview={actual}, frame={sceneFrameForCheck}");
+        }
+
         internal static void VerifyPreviewAfterPlay(bool afterStop)
         {
             var window = GetWindow<CombatWorkbench>("战斗工作台");
@@ -45,7 +56,8 @@ namespace BladeLab.Editor
                 w.Reload();
                 w.action = 0; w.page = 0;
                 // This gesture uses unscaled coordinates over the complete action. Other checks can persist a zoomed timeline.
-                w.uiScale = 1f; w.selectedObjectId = null; w.seconds = 0f; w.verticalScroll = Vector2.zero;
+                w.autoUiScale = false; w.uiScale = 1f; w.floatLayout = new FloatLayout();
+                w.selectedObjectId = null; w.seconds = 0f; w.verticalScroll = Vector2.zero;
                 w.hiddenRows.Clear(); w.lockedRows.Clear(); w.FitTimeline();
                 w.PaintForCheck(); w.PaintForCheck();
                 float initial = w.draft.Data.Horizontal.Windup;
@@ -98,60 +110,322 @@ namespace BladeLab.Editor
         public static void VerifyWorkspaceLayout()
         {
             var w = CreateInstance<CombatWorkbench>();
+            bool hadLayout = EditorPrefs.HasKey(w.FloatingLayoutKey);
+            string storedLayout = EditorPrefs.GetString(w.FloatingLayoutKey);
             try
             {
                 w.ShowUtility(); w.EnsureDraft(); w.Reload(); w.action = 0; w.page = 0;
+                w.autoUiScale = false; w.uiScale = 1f; w.floatLayout = new FloatLayout();
                 w.editControls = false; w.assetInventory = false;
                 foreach (var size in new[] { new Vector2(1180, 780), new Vector2(800, 600), new Vector2(3840, 2160) })
                 {
-                    w.position = new Rect(40, 40, size.x, size.y); w.timelineHeight = 240;
+                    w.position = new Rect(40, 40, size.x, size.y);
                     w.PaintForCheck(); w.PaintForCheck();
-                    Check(w.viewportInputClip.height + w.timelineRect.height > w.position.height * .7f,
-                        $"Preview and timeline use the window height at {size}: preview={w.viewportInputClip} timeline={w.timelineRect}");
-                    if (w.position.height > 1000)
-                        Check(w.viewportInputClip.height > w.position.height * .55f, "Large windows must give the preview their remaining height");
-                    if (size.y > 1000) continue; // The batch display cannot send mouse input beyond its physical desktop.
-                    float oldHeight = w.timelineHeight, oldPreview = w.viewportInputClip.height;
-                    Vector2 at = w.previewSplitterRect.center;
-                    w.SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = at });
-                    w.SendEvent(new Event { type = EventType.MouseDrag, button = 0, mousePosition = at + Vector2.up * 60, delta = Vector2.up * 60 });
-                    w.SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = at + Vector2.up * 60 });
-                    Check(Mathf.Abs(w.timelineHeight - (oldHeight - 60)) < .01f, $"Dragging the divider downward enlarges the preview old={oldHeight} new={w.timelineHeight} at={at} bar={w.previewSplitterRect} clip={w.viewportInputClip} hot={GUIUtility.hotControl}");
-                    w.PaintForCheck(); w.PaintForCheck();
-                    Check(w.viewportInputClip.height > oldPreview + 50, "The visible preview grows when its divider moves down");
-                    at = w.previewSplitterRect.center;
-                    w.SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = at });
-                    w.SendEvent(new Event { type = EventType.MouseDrag, button = 0, mousePosition = at - Vector2.up * 45, delta = -Vector2.up * 45 });
-                    w.SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = at - Vector2.up * 45 });
-                    Check(Mathf.Abs(w.timelineHeight - (oldHeight - 15)) < .01f, "Dragging the divider upward enlarges the timeline");
+                    Rect scene = w.floatFrames.Find(frame => frame.Tool == FloatTool.Scene).Rect;
+                    Check(scene.width >= 270f && scene.height > 125f && w.floatBounds.Contains(scene.center),
+                        $"The scene is usable in its own frame at {size}: {scene}");
+                    Check(scene.width <= 860f && scene.height <= 520f && scene.width < w.floatBounds.width && scene.height < w.floatBounds.height,
+                        $"The default scene has room to move and resize at {size}: scene={scene}, workspace={w.floatBounds}");
+                    w.VerifySceneFrame($"at {size}");
+                    Rect timeline = w.floatFrames.Find(frame => frame.Tool == FloatTool.Timeline).Rect;
+                    Check(timeline.width > 100f && w.floatBounds.Contains(timeline.center), $"Timeline is an accessible floating panel at {size}");
+                    Check(scene.yMax < timeline.yMin, $"The default scene and timeline leave a gap at {size}");
                 }
-                Debug.Log("WORKBENCH RESPONSIVE HEIGHT VERIFIED · 1180x780, 800x600, 3840x2160; TWO-WAY SPLITTER VERIFIED at desktop sizes");
+
+                w.position = new Rect(40, 40, 1180, 780);
+                w.PaintForCheck(); w.PaintForCheck();
+                Check(w.floatFrames.Exists(frame => frame.Tool == FloatTool.Assets), "The main workbench includes the asset manager");
+                Check(w.HitFloatingTool(w.floatBounds.min + Vector2.one * 4f) == FloatTool.None,
+                    "Uncovered workspace has no camera input");
+                Rect originalScene = w.floatFrames.Find(frame => frame.Tool == FloatTool.Scene).Rect;
+                Vector2 sceneOffset = new Vector2(46f, 36f);
+                w.VerifyFloatDrag(new Vector2(originalScene.x + 84f, originalScene.y + 10f), sceneOffset);
+                Rect movedScene = w.floatFrames.Find(frame => frame.Tool == FloatTool.Scene).Rect;
+                Check(Vector2.Distance(movedScene.position, originalScene.position + sceneOffset) < .01f,
+                    "Dragging the scene title moves the camera frame and brings it forward");
+                Vector2 sizeDelta = new Vector2(-48f, -43f);
+                w.VerifyFloatDrag(FloatResizeRect(movedScene).center, sizeDelta);
+                Rect resizedScene = w.floatFrames.Find(frame => frame.Tool == FloatTool.Scene).Rect;
+                Check(Vector2.Distance(resizedScene.size, movedScene.size + sizeDelta) < .01f, "The scene resize adjusts both dimensions");
+                w.VerifySceneFrame("after resizing");
+                w.VerifyFloatClick(new Vector2(resizedScene.xMax - 38f, resizedScene.y + 13f));
+                Check(!w.ScenePanelVisible && w.floatFrames.Exists(frame => frame.Tool == FloatTool.Scene && frame.Collapsed),
+                    "Collapsing the scene hides the camera and keeps its title");
+                Rect collapsedScene = w.floatFrames.Find(frame => frame.Tool == FloatTool.Scene).Rect;
+                w.VerifyFloatClick(new Vector2(collapsedScene.xMax - 14f, collapsedScene.y + 13f));
+                Check(!w.floatFrames.Exists(frame => frame.Tool == FloatTool.Scene), "Closing the scene removes the frame");
+                w.OpenFloatingTool(FloatTool.Scene);
+                w.PaintForCheck(); w.PaintForCheck();
+                Check(w.floatFrames.Find(frame => frame.Tool == FloatTool.Scene).Rect == resizedScene &&
+                    w.HitFloatingTool(FloatBodyRect(resizedScene).center) == FloatTool.Scene,
+                    "Reopening the scene restores its previous bounds and camera input");
+
+                Rect before = w.floatFrames.Find(frame => frame.Tool == FloatTool.Timeline).Rect;
+                w.VerifyFloatDrag(new Vector2(before.x + 84f, before.y + 10f), new Vector2(0f, -45f));
+                Rect moved = w.floatFrames.Find(frame => frame.Tool == FloatTool.Timeline).Rect;
+                Check(Mathf.Abs(moved.y - before.y + 45f) < .01f, "Dragging the title moves the timeline panel");
+                w.VerifyFloatDrag(FloatResizeRect(moved).center, new Vector2(-52f, -36f));
+                Rect resized = w.floatFrames.Find(frame => frame.Tool == FloatTool.Timeline).Rect;
+                Check(Vector2.Distance(resized.size, moved.size - new Vector2(52f, 36f)) < .01f, "Dragging the corner resizes the timeline panel");
+                Check(w.floatFrames.Find(frame => frame.Tool == FloatTool.Scene).Rect == resizedScene,
+                    "Moving or resizing the timeline leaves the positioned scene intact");
+                Check(w.HitFloatingTool(resized.center) == FloatTool.Timeline, "The timeline receives input in front of the scene");
+
+                w.position = new Rect(40, 40, 620, 450);
+                w.PaintForCheck(); w.PaintForCheck();
+                Rect compact = w.floatFrames.Find(frame => frame.Tool == FloatTool.Timeline).Rect;
+                Check(w.floatBounds.Contains(FloatHeaderRect(compact).center), "A positioned panel remains reachable at smaller sizes");
+                w.OpenFloatingTool(FloatTool.Assets);
+                w.PaintForCheck(); w.PaintForCheck();
+                Check(w.floatFrames.Count > 0 && w.floatFrames[w.floatFrames.Count - 1].Tool == FloatTool.Assets,
+                    "The asset manager can be brought in front on a narrow window");
+                w.floatLayout = null;
+                w.PaintForCheck(); w.PaintForCheck();
+                Check(w.floatOrder.Count > 0 && w.floatOrder[w.floatOrder.Count - 1] == FloatTool.Assets,
+                    "Panel stacking order survives loading the workspace layout");
+                w.position = new Rect(40, 40, 1180, 780);
+                w.PaintForCheck(); w.PaintForCheck();
+                Check(w.floatFrames.Find(frame => frame.Tool == FloatTool.Timeline).Rect == resized,
+                    "Returning to the larger window restores the user's panel placement");
+                Check(w.floatFrames.Find(frame => frame.Tool == FloatTool.Scene).Rect == resizedScene,
+                    "Loading the layout and returning to the larger window restores the scene frame");
+                w.page = 1;
+                w.PaintForCheck(); w.PaintForCheck();
+                Rect configPanel = w.floatFrames.Find(frame => frame.Tool == FloatTool.Parameters).Rect;
+                Check(configPanel.width > 100f && configPanel.width < w.floatBounds.width * .8f,
+                    "Configuration uses a compact panel and leaves room to inspect the scene");
+                w.uiScale = 1.5f;
+                w.PaintForCheck(); w.PaintForCheck();
+                Check(Mathf.Approximately(w.layoutScale, 1.5f), "Manual scale applies to the scene");
+                w.VerifySceneFrame("at 150% scale");
+                Debug.Log("WORKBENCH FLOATING LAYOUT VERIFIED · scene frame and tool panels, drag and resize, collapse and reopen, input routing and layout restoration");
             }
-            finally { w.Close(); }
+            finally
+            {
+                w.Close();
+                if (hadLayout) EditorPrefs.SetString(w.FloatingLayoutKey, storedLayout);
+                else EditorPrefs.DeleteKey(w.FloatingLayoutKey);
+            }
+        }
+
+        private void VerifyFloatDrag(Vector2 from, Vector2 offset, bool resetNativeCapture = false)
+        {
+            Vector2 start = from * layoutScale;
+            Vector2 delta = offset * layoutScale;
+            var target = HitFloatingTool(from);
+            SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = start });
+            bool began = target == FloatTool.Shell || target == FloatTool.Recovery ? floatBarDragging : floatDragging;
+            Check(began, $"Pressing the visible grip starts a drag at {from} ({target})");
+            PaintForCheck();
+            if (resetNativeCapture) GUIUtility.hotControl = 0;
+            SendEvent(new Event { type = EventType.MouseDrag, button = 0, mousePosition = start + delta * .5f, delta = delta * .5f });
+            PaintForCheck();
+            SendEvent(new Event { type = EventType.MouseDrag, button = 0, mousePosition = start + delta, delta = delta * .5f });
+            PaintForCheck();
+            SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = start + delta });
+            PaintForCheck(); PaintForCheck();
+        }
+
+        private void VerifyFloatClick(Vector2 point)
+        {
+            var pointer = point * layoutScale;
+            SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = pointer });
+            SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = pointer });
+            PaintForCheck(); PaintForCheck();
+        }
+
+        public static void VerifyTopFloatingPlacement()
+        {
+            var window = CreateInstance<CombatWorkbench>();
+            string key = window.FloatingLayoutKey;
+            bool hadLayout = EditorPrefs.HasKey(key);
+            string storedLayout = EditorPrefs.GetString(key);
+            FloatFrame Frame(FloatTool tool) => window.floatFrames.Find(frame => frame.Tool == tool);
+
+            try
+            {
+                window.ShowUtility();
+                window.position = new Rect(50f, 50f, 1620f, 860f);
+                window.autoUiScale = false;
+                window.uiScale = 1f;
+                window.recoveryChecked = true;
+                window.floatLayout = new FloatLayout();
+                window.page = 0;
+                window.OpenFloatingTool(FloatTool.Actions);
+                window.PaintForCheck(); window.PaintForCheck();
+
+                FloatFrame actions = Frame(FloatTool.Actions);
+                var topLeft = window.floatWorkspaceBounds.min + new Vector2(5f, 0f);
+                Check(actions.Rect.yMin >= window.floatBounds.yMin && topLeft.y < window.floatBounds.yMin,
+                    "The default placement leaves the navigation strip clear");
+                window.VerifyFloatDrag(window.FloatTitleGrip(actions).center, topLeft - actions.Rect.position);
+                Rect placed = Frame(FloatTool.Actions).Rect;
+                var leftGrip = new Vector2(placed.xMin + 17f, placed.yMin + 14f);
+                Check(Vector2.Distance(placed.position, topLeft) < .1f && window.HitFloatingTool(leftGrip) == FloatTool.Actions,
+                    "The top-left workspace accepts a real panel drag and the title stays interactive");
+                Check(window.HitFloatingTool(window.floatShellRect.center) == FloatTool.Shell,
+                    "The navigation strip retains its input priority");
+
+                window.floatLayout = null;
+                window.PaintForCheck(); window.PaintForCheck();
+                Check(Frame(FloatTool.Actions).Rect == placed, "A panel saved in the top strip restores the same position");
+                var navGrip = FloatingBarGrip(window.floatShellRect).center;
+                window.VerifyFloatDrag(navGrip, new Vector2(placed.xMax - 52f - window.floatShellRect.xMin, 0f));
+                var sharedPoint = new Vector2(placed.xMax - 12f, placed.yMin + 14f);
+                Check(window.HitFloatingTool(sharedPoint) == FloatTool.Shell &&
+                    window.HitFloatingTool(leftGrip) == FloatTool.Actions,
+                    "An overlapping navigation strip keeps priority while the exposed title remains draggable");
+                navGrip = FloatingBarGrip(window.floatShellRect).center;
+                window.VerifyFloatDrag(navGrip, new Vector2(0f, 62f));
+                Check(Frame(FloatTool.Actions).Rect == placed, "Moving the navigation strip leaves the panel at the top");
+
+                window.position = new Rect(70f, 65f, 2310f, 1220f);
+                window.uiScale = 1.5f;
+                window.OpenFloatingTool(FloatTool.Objects);
+                window.PaintForCheck(); window.PaintForCheck();
+                FloatFrame objects = Frame(FloatTool.Objects);
+                var topRight = new Vector2(window.floatWorkspaceBounds.xMax - objects.Rect.width - 5f, window.floatWorkspaceBounds.yMin + 12f);
+                window.VerifyFloatDrag(window.FloatTitleGrip(objects).center, topRight - objects.Rect.position);
+                Rect right = Frame(FloatTool.Objects).Rect;
+                Check(Vector2.Distance(right.position, topRight) < .1f,
+                    "A panel can also move into the top-right workspace at 150% zoom");
+                window.VerifyFloatDrag(new Vector2(right.center.x, right.yMin + 2f), new Vector2(0f, -22f));
+                Rect resized = Frame(FloatTool.Objects).Rect;
+                Check(Mathf.Abs(resized.yMin - window.floatWorkspaceBounds.yMin) < .1f &&
+                    Mathf.Abs(resized.yMax - right.yMax) < .1f, "The top resize edge can use the same workspace boundary");
+                Debug.Log("WORKBENCH TOP FLOATING PLACEMENT VERIFIED · left and right drag, restore, navigation hit priority, 150% resize");
+            }
+            finally
+            {
+                window.recovery = new RecoveryData();
+                window.Close();
+                if (hadLayout) EditorPrefs.SetString(key, storedLayout);
+                else EditorPrefs.DeleteKey(key);
+            }
+        }
+
+        public static void VerifySceneGestures()
+        {
+            var window = CreateInstance<CombatWorkbench>();
+            string key = window.FloatingLayoutKey;
+            bool hadLayout = EditorPrefs.HasKey(key);
+            string stored = EditorPrefs.GetString(key);
+            var exceptions = new List<string>();
+            void CaptureException(string message, string stackTrace, LogType type)
+            {
+                if (type == LogType.Exception) exceptions.Add(message);
+            }
+            try
+            {
+                Application.logMessageReceived += CaptureException;
+                window.ShowUtility();
+                window.position = new Rect(60, 55, 1180, 780);
+                window.autoUiScale = false;
+                window.uiScale = 1f;
+                window.recoveryChecked = true;
+                window.floatLayout = new FloatLayout();
+                window.page = 0;
+                window.PaintForCheck(); window.PaintForCheck();
+
+                FloatFrame SceneFrame() => window.floatFrames.Find(frame => frame.Tool == FloatTool.Scene);
+                var scene = SceneFrame();
+                var scenePlacement = window.FloatState(FloatTool.Scene);
+                scenePlacement.Positioned = true;
+                scenePlacement.Offset = scene.Rect.position - window.floatBounds.position;
+                scenePlacement.Size = scene.Rect.size;
+                var overlap = window.FloatState(FloatTool.Parameters);
+                overlap.Positioned = true;
+                overlap.Offset = scene.Rect.position - window.floatBounds.position;
+                overlap.Size = new Vector2(350f, 135f);
+                window.BringForward(FloatTool.Parameters);
+                window.PaintForCheck();
+                var coveredTitle = scene.Rect.position + new Vector2(84f, 15f);
+                Check(window.HitFloatingTool(coveredTitle) == FloatTool.Parameters, "A floating inspector can obscure the scene title");
+                window.VerifyFloatClick(new Vector2(scene.Rect.x + 60f, scene.Rect.yMax - 50f));
+                Check(window.HitFloatingTool(coveredTitle) == FloatTool.Scene, "Clicking the exposed scene brings its title forward on the first click");
+                var delta = new Vector2(31f, 26f);
+                window.VerifyFloatDrag(coveredTitle, delta, resetNativeCapture: true);
+                Check(Vector2.Distance(SceneFrame().Rect.position, scene.Rect.position + delta) < .01f,
+                    "The first title drag survives repaint and native capture reset");
+
+                scenePlacement.UsesWorkspaceBounds = true;
+                scenePlacement.Right = scenePlacement.Bottom = false;
+                scenePlacement.Offset = new Vector2(9f, 26f);
+                scenePlacement.Size = window.floatWorkspaceBounds.size - new Vector2(18f, 62f);
+                window.PaintForCheck();
+                Rect customTall = SceneFrame().Rect;
+                var tallOffset = new Vector2(3f, 17f);
+                window.VerifyFloatDrag(customTall.position + new Vector2(25f, 14f), tallOffset);
+                Check(SceneFrame().Rect.size == customTall.size &&
+                    Vector2.Distance(SceneFrame().Rect.position, customTall.position + tallOffset) < .01f,
+                    "A custom scene with room to move keeps its size beside the top strip");
+
+                window.position = new Rect(125, 95, 1200, 860);
+                window.uiScale = 1.5f;
+                window.PaintForCheck(); window.PaintForCheck();
+                var placed = window.FloatState(FloatTool.Scene);
+                placed.Positioned = true;
+                placed.UsesWorkspaceBounds = false;
+                placed.Right = placed.Bottom = false;
+                placed.Offset = Vector2.one * 9f;
+                placed.Size = window.floatBounds.size - Vector2.one * 18f;
+                window.PaintForCheck();
+                Rect large = SceneFrame().Rect;
+                window.VerifyFloatDrag(window.FloatTitleGrip(SceneFrame()).center, new Vector2(34f, 39f));
+                Rect restored = SceneFrame().Rect;
+                Check(restored.width < large.width - 40f && restored.height < large.height - 40f &&
+                    Vector2.Distance(restored.position, large.position) > 20f,
+                    "Dragging a saved nearly full-size scene restores and moves it at 150%");
+                var edge = new Vector2(restored.xMax - 6f, restored.center.y);
+                window.VerifyFloatDrag(edge, new Vector2(-35f, 0f));
+                Rect resized = SceneFrame().Rect;
+                Check(Mathf.Abs(resized.width - (restored.width - 35f)) < .01f && resized.height == restored.height &&
+                    resized.position == restored.position, "The right resize edge works at 150% and preserves the opposing edge");
+                window.VerifySceneFrame("after a scaled edge resize");
+
+                window.focusWorkspace = true;
+                window.PaintForCheck();
+                Rect focused = SceneFrame().Rect;
+                window.VerifyFloatClick(new Vector2(focused.xMax - 84f, focused.y + 13f));
+                Check(!window.focusWorkspace, "The scene title provides a direct exit from focus mode");
+                Check(exceptions.Count == 0, string.Join("\n", exceptions));
+                Debug.Log("WORKBENCH SCENE GESTURES VERIFIED · first click raise, frame-interleaved drag, capture recovery, legacy restore, scaled edge resize and exit focus");
+            }
+            finally
+            {
+                Application.logMessageReceived -= CaptureException;
+                window.Close();
+                if (hadLayout) EditorPrefs.SetString(key, stored);
+                else EditorPrefs.DeleteKey(key);
+            }
         }
 
         private void VerifyInteractionRepairs()
         {
             Check((draft.hideFlags & HideFlags.NotEditable) == 0 && (presentation.hideFlags & HideFlags.NotEditable) == 0,
                 "Serialized draft and presentation controls must remain editable");
-            baseline = false; seconds = Duration() * .35f; PaintForCheck();
-            Rect t = timelineRect;
-            float x = t.x + 128 + (t.width - 136) * seconds / Duration();
-            Vector2 from = new Vector2(x, t.y + 105), to = from + Vector2.right * 20;
+            baseline = false; FitTimeline(); seconds = Duration() * .35f; PaintForCheck();
+            Vector2 from = timelinePlayheadForCheck, to = from + Vector2.right * 20;
+            Check(HitFloatingTool(from / layoutScale) == FloatTool.Timeline,
+                $"The rendered playhead body receives timeline input at {from}");
             float before = seconds;
             SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = from });
             SendEvent(new Event { type = EventType.MouseDrag, button = 0, mousePosition = to });
             SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = to });
-            Check(seconds > before, "Dragging the playhead body scrubs forward");
-            Vector2 at = viewport.ViewForCheck.position + new Vector2(60, 30) - guiOrigin;
+            Check(seconds > before, $"Dragging the playhead body scrubs forward ({before:F3} → {seconds:F3})");
+            Rect scene = floatFrames.Find(frame => frame.Tool == FloatTool.Scene).Rect;
+            Vector2 at = FloatBodyRect(scene).center;
+            Check(HitFloatingTool(at) == FloatTool.Scene, "The camera receives input inside the scene frame");
+            at *= layoutScale;
             Vector3 pan = viewport.CameraPanForCheck;
             SendEvent(new Event { type = EventType.MouseDown, button = 2, mousePosition = at });
             SendEvent(new Event { type = EventType.MouseDrag, button = 2, mousePosition = at + new Vector2(24, 16), delta = new Vector2(24, 16) });
             SendEvent(new Event { type = EventType.MouseUp, button = 2, mousePosition = at + new Vector2(24, 16) });
             Check(Vector3.Distance(pan, viewport.CameraPanForCheck) > .01f, "Middle mouse drag pans the preview camera");
             viewLength = Duration() * .5f; viewStart = 0; PaintForCheck();
-            t = timelineRect;
-            Vector2 scroll = new Vector2(t.x + 128 + (t.width - 136) * .18f, t.yMax - 7);
+            Vector2 scroll = timelineScrollForCheck;
+            Check(HitFloatingTool(scroll / layoutScale) == FloatTool.Timeline,
+                $"The rendered bottom scrollbar receives timeline input at {scroll}");
             float oldStart = viewStart;
             SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = scroll });
             SendEvent(new Event { type = EventType.MouseDrag, button = 0, mousePosition = scroll + Vector2.right * 30, delta = Vector2.right * 30 });

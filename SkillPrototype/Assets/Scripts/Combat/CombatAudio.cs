@@ -16,7 +16,7 @@ namespace BladeLab
     internal sealed class CombatAudio
     {
         private const int VoiceCount = 12;
-        private const float MixBudget = 1.08f;
+        private const float MixBudget = .88f;
         private static readonly Dictionary<string, AudioClip[]> Clips = LoadClips();
         private readonly Voice[] voices = new Voice[VoiceCount];
         private readonly CueHistory[] history = new CueHistory[Enum.GetValues(typeof(CombatCue)).Length];

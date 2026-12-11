@@ -7,6 +7,8 @@ namespace BladeLab.Editor
     internal sealed partial class WorkbenchViewport
     {
         private const string NavigationPreference = "BladeLab.Workbench.AxisNavigation";
+        private const float NavigationInset = 6f, NavigationWidth = 108f, NavigationHeight = 100f;
+        private const float AxisLength = 27f, AxisRadius = 9.5f, AxisHitRadius = 10.5f;
         private static readonly Vector3[] NavigationAxes =
         {
             Vector3.right, Vector3.up, Vector3.forward, Vector3.left, Vector3.down, Vector3.back
@@ -25,11 +27,13 @@ namespace BladeLab.Editor
         private static GUIStyle axisLabelStyle;
         private GUIStyle navigationModeStyle;
         private readonly Vector2[] navigationEnds = new Vector2[6];
+        private readonly int[] navigationOrder = { 0, 1, 2, 3, 4, 5 };
         private bool axisNavigation = EditorPrefs.GetBool(NavigationPreference);
         private Quaternion orbitStart;
         private Vector2 navigationStart;
         private Vector3 navigationDirection;
         private bool navigationDragging;
+        private Rect navigationPanel;
 
         private static Quaternion PresetRotation(int index)
             => Quaternion.Euler(ViewAngles[index].y, ViewAngles[index].x, 0f);
@@ -47,15 +51,24 @@ namespace BladeLab.Editor
         private static Vector2 NavigationPoint(Vector2 center, Vector3 local, float size)
             => center + new Vector2(local.x, -local.y) * size;
 
-        private void DrawViewNavigation(Rect view)
+        private static Rect ViewNavigationPanel(Rect view)
+            => view.width < 135f || view.height < 108f ? default :
+                new Rect(view.xMax - NavigationWidth - NavigationInset, view.yMin + NavigationInset, NavigationWidth, NavigationHeight);
+
+        private static Vector2 ViewNavigationCenter(Rect panel) => panel.position + new Vector2(panel.width * .5f, 39f);
+
+        private void DrawViewNavigation()
         {
-            if (view.width < 135 || view.height < 108) return;
-            var panel = new Rect(view.xMax - 114, view.y + 6, 108, 100);
+            var panel = navigationPanel;
+            if (panel.width <= 0f) return;
             var style = new Rect(panel.x + 3, panel.y + 78, panel.width - 6, 20);
             var e = Event.current;
-            bool inside = PointerVisible && panel.Contains(e.mousePosition);
+            bool inside = PointerInViewClip && panel.Contains(e.mousePosition);
             bool repaint = e.type == EventType.Repaint;
-            bool nextMode = GUI.Toolbar(style, axisNavigation ? 1 : 0, NavigationModes, navigationModeStyle ??= CreateNavigationModeStyle()) == 1;
+            bool nextMode;
+            using (new EditorGUI.DisabledScope(e.isMouse && !PointerInViewClip))
+                nextMode = GUI.Toolbar(style, axisNavigation ? 1 : 0, NavigationModes,
+                    navigationModeStyle ??= CreateNavigationModeStyle()) == 1;
             if (nextMode != axisNavigation)
             {
                 axisNavigation = nextMode;
@@ -63,12 +76,17 @@ namespace BladeLab.Editor
             }
 
             var control = GUIUtility.GetControlID(FocusType.Passive, panel);
-            var center = panel.position + new Vector2(54, 39);
+            var center = ViewNavigationCenter(panel);
             var inverse = Quaternion.Inverse(orbit);
             var picked = axisNavigation ? DrawAxisNavigator(center, inverse, inside, repaint)
                 : DrawCubeNavigator(center, inverse, inside, repaint);
             bool overNavigator = picked != Vector3.zero || axisNavigation && (e.mousePosition - center).sqrMagnitude <= 64;
-            if (inside && overNavigator && e.type == EventType.MouseDown && e.button == 0)
+            if (inside && (e.type is EventType.DragUpdated or EventType.DragPerform))
+            {
+                DragAndDrop.visualMode = DragAndDropVisualMode.Rejected;
+                e.Use();
+            }
+            else if (inside && overNavigator && e.type == EventType.MouseDown && e.button == 0)
             {
                 GUIUtility.hotControl = control;
                 navigationStart = e.mousePosition;
@@ -113,8 +131,6 @@ namespace BladeLab.Editor
             return style;
         }
 
-        private static Vector2 ScreenAxis(Vector3 cameraAxis) => new Vector2(cameraAxis.x, -cameraAxis.y);
-
         private static void DrawAxisLabel(Vector2 center, int axis)
         {
             axisLabelStyle ??= new GUIStyle(EditorStyles.whiteMiniLabel)
@@ -129,67 +145,49 @@ namespace BladeLab.Editor
         private static void DrawAxisBall(Vector2 center, int axis, bool highlighted)
         {
             var color = AxisColors[axis % 3];
-            float radius = highlighted ? 10.5f : 9.5f;
             Handles.color = highlighted ? Color.white : color;
-            Handles.DrawSolidDisc(center, Vector3.forward, radius);
+            Handles.DrawSolidDisc(center, Vector3.forward, AxisRadius);
             Handles.color = Color.Lerp(color, new Color(.055f, .08f, .10f), axis < 3 ? .69f : .88f);
-            Handles.DrawSolidDisc(center, Vector3.forward, radius - (highlighted ? 2f : 1.4f));
+            Handles.DrawSolidDisc(center, Vector3.forward, AxisRadius - (highlighted ? 2f : 1.4f));
             DrawAxisLabel(center, axis);
+        }
+
+        private void ProjectNavigationAxes(Vector2 center, Quaternion inverse)
+        {
+            for (int axis = 0; axis < NavigationAxes.Length; axis++)
+                navigationEnds[axis] = NavigationPoint(center, inverse * NavigationAxes[axis], AxisLength);
+            Array.Sort(navigationOrder, (a, b) =>
+            {
+                int depth = (inverse * NavigationAxes[b]).z.CompareTo((inverse * NavigationAxes[a]).z);
+                return depth != 0 ? depth : a.CompareTo(b);
+            });
+        }
+
+        private int PickNavigationAxis(Vector2 pointer)
+        {
+            for (int i = navigationOrder.Length - 1; i >= 0; i--)
+            {
+                int axis = navigationOrder[i];
+                if ((navigationEnds[axis] - pointer).sqrMagnitude <= AxisHitRadius * AxisHitRadius) return axis;
+            }
+            return -1;
         }
 
         private Vector3 DrawAxisNavigator(Vector2 center, Quaternion inverse, bool inside, bool repaint)
         {
-            var pointer = Event.current.mousePosition;
-            var order = new int[6] { 0, 1, 2, 3, 4, 5 };
-            Array.Sort(order, (a, b) => (inverse * NavigationAxes[b]).z.CompareTo((inverse * NavigationAxes[a]).z));
-            for (int axis = 0; axis < 3; axis++)
-            {
-                Vector2 offset = ScreenAxis(inverse * NavigationAxes[axis]) * 27f;
-                if (offset.sqrMagnitude < 144f)
-                    offset = offset.sqrMagnitude < 1f ? new Vector2(8.5f, -8.5f) : offset.normalized * 12f;
-                Vector2 nearestOffset = offset;
-                float bestSpacing = 0;
-                for (int step = 0; step <= 6; step++)
-                {
-                    float angle = (step + 1) / 2 * (step % 2 == 0 ? -30f : 30f);
-                    Vector2 candidate = Quaternion.Euler(0, 0, angle) * (Vector3)offset;
-                    if (step > 0) candidate = candidate.normalized * 27f;
-                    float spacing = float.MaxValue;
-                    for (int earlier = 0; earlier < axis; earlier++)
-                    {
-                        Vector2 other = navigationEnds[earlier] - center;
-                        spacing = Mathf.Min(spacing, Mathf.Min((candidate - other).sqrMagnitude, (candidate + other).sqrMagnitude));
-                    }
-                    if (spacing <= bestSpacing) continue;
-                    nearestOffset = candidate;
-                    bestSpacing = spacing;
-                    if (spacing >= 441f) break;
-                }
-                offset = nearestOffset;
-                navigationEnds[axis] = center + offset;
-                navigationEnds[axis + 3] = center - offset;
-            }
-
-            int hover = -1;
-            float nearest = 10.5f;
-            foreach (int i in order)
-            {
-                float distance = Vector2.Distance(navigationEnds[i], pointer);
-                if (!inside || distance > nearest) continue;
-                hover = i;
-                nearest = distance;
-            }
+            ProjectNavigationAxes(center, inverse);
+            int hover = inside ? PickNavigationAxis(Event.current.mousePosition) : -1;
             if (repaint)
             {
                 Handles.BeginGUI();
-                foreach (int i in order)
+                foreach (int i in navigationOrder)
                 {
+                    if (navigationEnds[i] == center) continue;
                     Handles.color = AxisColors[i % 3];
                     Handles.DrawAAPolyLine(1.5f, (Vector3)center, (Vector3)navigationEnds[i]);
                 }
-                foreach (int i in order)
-                    if (i != hover) DrawAxisBall(navigationEnds[i], i, false);
-                if (hover >= 0) DrawAxisBall(navigationEnds[hover], hover, true);
+                foreach (int i in navigationOrder)
+                    DrawAxisBall(navigationEnds[i], i, i == hover);
                 Handles.EndGUI();
             }
             return hover < 0 ? Vector3.zero : NavigationAxes[hover];

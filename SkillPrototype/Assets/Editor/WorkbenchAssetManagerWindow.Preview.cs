@@ -18,7 +18,7 @@ namespace BladeLab.Editor
         private Object previewAsset;
         private Texture2D previewImage;
         private string previewKey, temporaryPath, previewMessage, noteId, noteSource, noteLicense, noteApproval;
-        private bool ownsAudio, referenceFoldout;
+        private bool ownsAudio, referenceFoldout, detailMetadata;
         private int previewTicket;
         private string referenceItem;
         private IReadOnlyList<WorkbenchAssetReference> incoming, outgoing;
@@ -34,18 +34,18 @@ namespace BladeLab.Editor
             };
         }
 
-        private Texture Thumbnail(WorkbenchAssetItem item)
+        private Texture Thumbnail(WorkbenchAssetItem item, bool drawGrid)
         {
             if (!item.External)
             {
                 if (!item.Asset) return null;
-                if (!grid) return AssetPreview.GetMiniThumbnail(item.Asset);
+                if (!drawGrid) return AssetPreview.GetMiniThumbnail(item.Asset);
                 var texture = AssetPreview.GetAssetPreview(item.Asset);
                 if (!texture && AssetPreview.IsLoadingAssetPreview(item.Asset.GetInstanceID())) Repaint();
                 return texture ? texture : AssetPreview.GetMiniThumbnail(item.Asset);
             }
             string key = PreviewKey(item);
-            if (grid && CanDecodeImage(item))
+            if (drawGrid && CanDecodeImage(item))
             {
                 if (imageThumbnails.TryGetValue(key, out var thumbnail) && thumbnail) return thumbnail;
                 if (!imageThumbnails.ContainsKey(key) && queuedThumbnails.Count < 24 && queuedThumbnails.Add(key))
@@ -125,9 +125,9 @@ namespace BladeLab.Editor
             }
         }
 
-        private void DrawDetails(Rect area)
+        internal void DrawAssetPreviewPanel(Vector2 size)
         {
-            GUILayout.BeginArea(area, WorkbenchChrome.Panel);
+            Rebuild();
             float oldLabelWidth = EditorGUIUtility.labelWidth;
             EditorGUIUtility.labelWidth = 67;
             try
@@ -135,27 +135,47 @@ namespace BladeLab.Editor
                 using (var scroll = new EditorGUILayout.ScrollViewScope(detailScroll))
                 {
                     detailScroll = scroll.scrollPosition;
-                    if (scope == Recycle || primary == null || !available.TryGetValue(primary, out var item))
-                        GUILayout.Label("选择资产以预览和查看详情。", EditorStyles.wordWrappedMiniLabel);
-                    else DrawDetails(item);
+                    if (staged != null)
+                        GUILayout.Label("完成或取消入库审核后继续预览。", EditorStyles.wordWrappedMiniLabel);
+                    else if (scope == Recycle || primary == null || !available.TryGetValue(primary, out var item))
+                        GUILayout.Label("从资产管理选择一个素材。", EditorStyles.wordWrappedMiniLabel);
+                    else DrawDetails(item, Mathf.Max(46f, size.y - 59f));
                 }
             }
-            finally { EditorGUIUtility.labelWidth = oldLabelWidth; GUILayout.EndArea(); }
+            finally { EditorGUIUtility.labelWidth = oldLabelWidth; }
         }
 
-        private void DrawDetails(WorkbenchAssetItem item)
+        private void DrawDetails(WorkbenchAssetItem item, float previewHeight)
         {
-            GUILayout.Label(item.Name, EditorStyles.boldLabel);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                GUILayout.Label(new GUIContent(item.Name, item.Path), EditorStyles.boldLabel, GUILayout.ExpandWidth(true));
+                if (item.External)
+                {
+                    using (new EditorGUI.DisabledScope(item.FilePath == null))
+                        if (GUILayout.Button("手动入库…", WorkbenchChrome.Small))
+                        {
+                            if (host) CombatWorkbench.OpenAssetManagerPanel();
+                            Stage(new[] { item });
+                        }
+                }
+                else
+                {
+                    string open = item.Asset is WorkbenchGraph ? "编辑节点图" : item.Asset is SceneAsset ? "打开场景" :
+                        item.Asset is SkillDefinition or SlashDefinition or LevelLayout or EnemyArchetype or WeaponActionSet or CombatPresentation
+                            ? "打开编辑" : "定位";
+                    if (GUILayout.Button(open, WorkbenchChrome.Small)) CombatWorkbench.OpenAssetFromManager(item.Asset);
+                }
+            }
+            DrawPreview(item, previewHeight);
+            detailMetadata = EditorGUILayout.Foldout(detailMetadata, "资产详情", true, WorkbenchChrome.Foldout);
+            if (!detailMetadata) return;
+
             GUILayout.Label(item.Type + " · " + Source(item), EditorStyles.miniLabel);
             GUILayout.Label(item.Path, EditorStyles.wordWrappedMiniLabel);
-            DrawPreview(item);
             if (item.External)
             {
-                bool online = item.FilePath != null;
                 GUILayout.Label($"{EditorUtility.FormatBytes(item.Size)} · {State(item)}", EditorStyles.miniLabel);
-                using (new EditorGUI.DisabledScope(!online))
-                    if (GUILayout.Button("手动入库…", WorkbenchChrome.Secondary, GUILayout.ExpandWidth(true))) Stage(new[] { item });
-                if (!online) EditorGUILayout.HelpBox("源文件无法访问。", MessageType.Warning);
                 foreach (var link in WorkbenchExternalAssets.Links.Where(link => link.source == item.Id).Reverse())
                 {
                     string imported = WorkbenchAssetOrganization.ActivePath(link.guid);
@@ -166,21 +186,27 @@ namespace BladeLab.Editor
             else
             {
                 DrawSummary(item.Asset);
-                if (GUILayout.Button("打开 / 在项目中定位", WorkbenchChrome.Secondary, GUILayout.ExpandWidth(true))) OpenItem(item);
                 string guid = AssetDatabase.AssetPathToGUID(item.Path);
                 var links = WorkbenchExternalAssets.Links.Where(link => link.guid == guid).Select(link => link.source).Distinct();
                 foreach (string source in links)
                 {
                     if (!available.TryGetValue(source, out var external)) { GUILayout.Label("已记录本机外部来源", EditorStyles.miniLabel); continue; }
                     if (GUILayout.Button(new GUIContent("定位外部来源 · " + external.Name, external.Path), WorkbenchChrome.Small))
-                    { Navigate(external.Library); query = ""; type = ""; state = 0; Pick(external, false, false); }
+                    {
+                        if (host) CombatWorkbench.OpenAssetManagerPanel();
+                        Navigate(external.Library);
+                        query = "";
+                        type = "";
+                        state = 0;
+                        Pick(external, false, false);
+                    }
                 }
                 DrawReferences(item);
             }
             DrawNotes(item);
         }
 
-        private void DrawPreview(WorkbenchAssetItem item)
+        private void EnsurePreview(WorkbenchAssetItem item)
         {
             string key = PreviewKey(item);
             if (previewKey != key)
@@ -195,25 +221,32 @@ namespace BladeLab.Editor
                 }
                 else LoadEditorPreview(item.Asset);
             }
+        }
+
+        private void DrawPreview(WorkbenchAssetItem item, float height)
+        {
+            EnsurePreview(item);
             if (previewImage)
             {
-                Rect area = GUILayoutUtility.GetRect(50, 160, GUILayout.ExpandWidth(true));
+                Rect area = GUILayoutUtility.GetRect(50, height, GUILayout.ExpandWidth(true));
                 EditorGUI.DrawPreviewTexture(area, previewImage, null, ScaleMode.ScaleToFit);
                 return;
             }
             var registration = WorkbenchAssetRegistry.Find(previewAsset);
             if (registration?.Preview != null)
             {
-                Rect area = GUILayoutUtility.GetRect(60, 140, GUILayout.ExpandWidth(true));
+                Rect area = GUILayoutUtility.GetRect(60, height, GUILayout.ExpandWidth(true));
                 try { registration.Preview(previewAsset, area); }
                 catch (Exception error) { status = "预览扩展 · " + error.Message; }
             }
             else if (effectPreview != null)
             {
-                effectPreview.Draw(GUILayoutUtility.GetRect(60, 165, GUILayout.ExpandWidth(true)),
+                effectPreview.Draw(GUILayoutUtility.GetRect(60, height, GUILayout.ExpandWidth(true)),
                     Mathf.Max(.1f, CombatWorkbench.EffectPrefabDuration((GameObject)previewAsset)));
                 if (effectPreview.Playing) Repaint();
             }
+            else if (previewAsset is WorkbenchGraph graph)
+                DrawGraphPreview(graph, GUILayoutUtility.GetRect(60, height, GUILayout.ExpandWidth(true)));
             else if (previewAsset is AudioClip audio)
             {
                 GUILayout.Label($"{audio.length:F2} 秒 · {audio.frequency} Hz · {audio.channels} 声道", EditorStyles.miniLabel);
@@ -230,16 +263,97 @@ namespace BladeLab.Editor
             }
             else if (previewEditor && previewEditor.HasPreviewGUI())
             {
-                previewEditor.OnInteractivePreviewGUI(GUILayoutUtility.GetRect(60, 165, GUILayout.ExpandWidth(true)), WorkbenchChrome.Panel);
+                previewEditor.OnInteractivePreviewGUI(GUILayoutUtility.GetRect(60, height, GUILayout.ExpandWidth(true)), WorkbenchChrome.Panel);
                 if (previewEditor.RequiresConstantRepaint()) Repaint();
             }
-            else if (previewAsset is Material material)
+            else if (previewAsset)
             {
-                var texture = AssetPreview.GetAssetPreview(material);
-                if (texture) EditorGUI.DrawPreviewTexture(GUILayoutUtility.GetRect(60, 132, GUILayout.ExpandWidth(true)), texture, null, ScaleMode.ScaleToFit);
-                else if (AssetPreview.IsLoadingAssetPreview(material.GetInstanceID())) Repaint();
+                var texture = AssetPreview.GetAssetPreview(previewAsset);
+                if (texture) EditorGUI.DrawPreviewTexture(GUILayoutUtility.GetRect(60, height, GUILayout.ExpandWidth(true)), texture, null, ScaleMode.ScaleToFit);
+                else if (AssetPreview.IsLoadingAssetPreview(previewAsset.GetInstanceID())) Repaint();
+                else DrawSummary(previewAsset);
             }
             if (!string.IsNullOrEmpty(previewMessage)) GUILayout.Label(previewMessage, EditorStyles.wordWrappedMiniLabel);
+        }
+
+        private static void DrawGraphPreview(WorkbenchGraph graph, Rect area)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            WorkbenchChrome.Paint(area, WorkbenchChrome.Recess);
+            var nodes = GraphPreviewNodes(graph, area);
+            if (nodes.Count == 0)
+            {
+                GUI.Label(new Rect(area.x + 8f, area.y + 6f, area.width - 16f, 18f), "图中还没有节点", WorkbenchChrome.Hint);
+                return;
+            }
+
+            if (graph.Edges != null && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
+            {
+                using var wireScope = new Handles.DrawingScope(Color.white);
+                var wire = WorkbenchChrome.Accent;
+                foreach (var edge in graph.Edges)
+                {
+                    if (edge == null || string.IsNullOrEmpty(edge.From) || string.IsNullOrEmpty(edge.To) ||
+                        !nodes.TryGetValue(edge.From, out var source) || !nodes.TryGetValue(edge.To, out var destination)) continue;
+                    if (edge.From == edge.To)
+                    {
+                        Vector2 top = new Vector2(source.center.x, source.yMin);
+                        Vector2 right = new Vector2(source.xMax, source.center.y);
+                        Handles.DrawBezier(top, right, top + Vector2.up * -7f, right + Vector2.right * 7f,
+                            wire, Texture2D.whiteTexture, 1.7f);
+                        continue;
+                    }
+                    var delta = destination.center - source.center;
+                    if (delta.sqrMagnitude < .1f) continue;
+                    Vector2 from = GraphBorderPoint(source, delta), to = GraphBorderPoint(destination, -delta);
+                    Vector2 tangent = (to - from) * .44f;
+                    Handles.DrawBezier(from, to, from + new Vector2(tangent.x, 0f), to - new Vector2(tangent.x, 0f),
+                        wire, Texture2D.whiteTexture, 1.7f);
+                }
+            }
+            foreach (var node in graph.Nodes)
+            {
+                if (node == null || string.IsNullOrEmpty(node.Id) || !nodes.TryGetValue(node.Id, out var bounds)) continue;
+                var edge = node.Id == graph.EntryNode ? WorkbenchChrome.Accent : WorkbenchChrome.Divider;
+                WorkbenchChrome.Paint(bounds, edge);
+                WorkbenchChrome.Paint(new Rect(bounds.x + 1f, bounds.y + 1f, bounds.width - 2f, bounds.height - 2f), WorkbenchChrome.Surface);
+                string title = string.IsNullOrWhiteSpace(node.Title) ? node.Id : node.Title;
+                GUI.Label(new Rect(bounds.x + 4f, bounds.y + (bounds.height - 15f) * .5f, bounds.width - 8f, 15f),
+                    new GUIContent(title, title), EditorStyles.miniLabel);
+            }
+        }
+
+        private static Vector2 GraphBorderPoint(Rect node, Vector2 direction)
+        {
+            float scale = Mathf.Min(node.width * .5f / Mathf.Max(.001f, Mathf.Abs(direction.x)),
+                node.height * .5f / Mathf.Max(.001f, Mathf.Abs(direction.y)));
+            return node.center + direction * scale;
+        }
+
+        private static Dictionary<string, Rect> GraphPreviewNodes(WorkbenchGraph graph, Rect area)
+        {
+            var result = new Dictionary<string, Rect>();
+            if (graph.Nodes == null || area.width < 48f || area.height < 28f) return result;
+            var nodes = graph.Nodes.Where(node => node != null && !string.IsNullOrEmpty(node.Id) &&
+                !float.IsNaN(node.Position.x) && !float.IsInfinity(node.Position.x) &&
+                !float.IsNaN(node.Position.y) && !float.IsInfinity(node.Position.y)).ToArray();
+            if (nodes.Length == 0) return result;
+            float minX = nodes.Min(node => node.Position.x), maxX = nodes.Max(node => node.Position.x);
+            float minY = nodes.Min(node => node.Position.y), maxY = nodes.Max(node => node.Position.y);
+            bool unplaced = nodes.Length > 1 && minX == maxX && minY == maxY;
+            int columns = unplaced ? Mathf.CeilToInt(Mathf.Sqrt(nodes.Length)) : nodes.Select(node => node.Position.x).Distinct().Count();
+            int rows = unplaced ? Mathf.CeilToInt((float)nodes.Length / columns) : nodes.Select(node => node.Position.y).Distinct().Count();
+            float width = Mathf.Clamp((area.width - 18f) / Mathf.Min(columns, 6) - 9f, 24f, 88f);
+            float height = Mathf.Clamp((area.height - 7f) / Mathf.Min(rows, 8) - 1f, 13f, 20f);
+            for (int index = 0; index < nodes.Length; index++)
+            {
+                var node = nodes[index];
+                float x = columns == 1 ? .5f : unplaced ? (float)(index % columns) / (columns - 1) : Mathf.InverseLerp(minX, maxX, node.Position.x);
+                float y = rows == 1 ? .5f : unplaced ? (float)(index / columns) / (rows - 1) : Mathf.InverseLerp(minY, maxY, node.Position.y);
+                result[node.Id] = new Rect(Mathf.Lerp(area.x + 8f, area.xMax - width - 8f, x),
+                    Mathf.Lerp(area.y + 4f, area.yMax - height - 4f, y), width, height);
+            }
+            return result;
         }
 
         private void LoadEditorPreview(Object asset)

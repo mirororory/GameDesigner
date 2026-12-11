@@ -334,18 +334,5 @@ namespace BladeLab.Editor
             }
         }
         private RigAdjustment SampleCurrentPose() => (Sword && action < 4 ? Shown.Get((SwordMove)action).Score : Visuals?.Pose)?.SamplePose(seconds) ?? default;
-        private void DrawSideSplitter(bool left)
-        {
-            var rect = GUILayoutUtility.GetRect(4,4,GUILayout.Width(4),GUILayout.ExpandHeight(true));
-            WorkbenchChrome.Paint(new Rect(rect.center.x, rect.y, 1f, rect.height), WorkbenchChrome.Divider);
-            EditorGUIUtility.AddCursorRect(rect,MouseCursor.ResizeHorizontal);
-            int control = GUIUtility.GetControlID(FocusType.Passive, rect);
-            var e = Event.current;
-            if (e.type == EventType.MouseDown && rect.Contains(e.mousePosition))
-            { GUIUtility.hotControl = control; e.Use(); }
-            else if (GUIUtility.hotControl == control && e.type == EventType.MouseDrag)
-            { if (left) leftWidth = Mathf.Clamp(leftWidth + e.delta.x,120,360); else rightWidth = Mathf.Clamp(rightWidth - e.delta.x,185,420); e.Use(); Repaint(); }
-            else if (GUIUtility.hotControl == control && e.type == EventType.MouseUp) { GUIUtility.hotControl = 0; e.Use(); }
-        }
     }
 }

@@ -61,7 +61,6 @@ namespace BladeLab.Editor
             new InputRow(WorkbenchInput.Reset, "重置训练", "f8", ""),
             new InputRow(WorkbenchInput.Slimes, "切换练习目标", "m", ""),
             new InputRow(WorkbenchInput.Guide, "打开键位指南", "f1", "select"),
-            new InputRow(WorkbenchInput.Tuning, "打开调试面板", "tab", "rightStickPress"),
             new InputRow(WorkbenchInput.Preset, "切换键鼠预设", "f2", null),
             new InputRow(WorkbenchInput.Interrupt, "触发受击打断", "h", "")
         };
@@ -143,7 +142,7 @@ namespace BladeLab.Editor
                     keyboardControls = names.ToArray();
                 }
                 foreach (string name in keyboardControls) choices.Add(InputPath(profile, name));
-                if ((action is < WorkbenchInput.MoveForward or > WorkbenchInput.MoveRight) && action != WorkbenchInput.Tuning)
+                if (action is < WorkbenchInput.MoveForward or > WorkbenchInput.MoveRight)
                     foreach (string mouse in MouseControls) choices.Add("<Mouse>/" + mouse);
             }
             choices.Remove(authoredDefault);

@@ -3,7 +3,6 @@ using System.Collections;
 using System.IO;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.InputSystem.LowLevel;
 
 namespace BladeLab
 {
@@ -297,8 +296,7 @@ namespace BladeLab
             {
                 Capture("SpinTuning.png");
                 MoveTuningVerification.FinishScreenshot(game);
-                var hud = FindObjectOfType<PracticeHud>();
-                hud.OpenMovementTuning();
+
                 game.SimulateAimed(.34f, Vector3.right, Vector3.forward, true);
             }
             catch (Exception exception) { failure = exception.ToString(); }
@@ -307,7 +305,7 @@ namespace BladeLab
             try
             {
                 Capture("Movement.png");
-                FindObjectOfType<PracticeHud>().SetTuningOpen(false);
+                game.EndPosePreview();
             }
             catch (Exception exception) { failure = exception.ToString(); }
             if (failure != null) { Fail(failure); yield break; }
@@ -371,11 +369,6 @@ namespace BladeLab
             bool record = Array.IndexOf(Environment.GetCommandLineArgs(), "-motionFrames") >= 0;
             var hero = FindObjectOfType<FighterArt>().transform;
             var hud = FindObjectOfType<PracticeHud>();
-            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-tuningRefresh") >= 0)
-            {
-                var refresh = ReviewTuningRefresh(game, hud, hero);
-                while (refresh.MoveNext()) yield return refresh.Current;
-            }
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-controlGuide") >= 0)
             {
                 game.SetMonstersEnabled(true);
@@ -391,12 +384,12 @@ namespace BladeLab
                 game.SetMonstersEnabled(true);
                 game.MotionSettings = MovementSettings.Default;
                 game.Simulate(.55f, Vector3.zero);
-                hud.OpenRollTuning();
+
                 game.BeginRollPreview(.20f);
                 yield return new WaitForEndOfFrame();
-                Check(game.IsRollPreview && game.MonstersEnabled, "The roll timeline is visible in the live slime range");
+                Check(game.IsRollPreview && game.MonstersEnabled, "A roll pose can be sampled in the live slime range");
                 Capture("RollTimeline.png");
-                hud.SetTuningOpen(false);
+                game.EndPosePreview();
                 game.SetMonstersEnabled(false);
             }
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-rollFrames") >= 0)
@@ -413,15 +406,15 @@ namespace BladeLab
             {
                 game.MotionSettings = MovementSettings.Default;
                 game.ResetTrial();
-                hud.OpenMovementTuning(true);
+
                 game.Paused = false;
                 game.PressJump(Vector3.zero);
                 game.Simulate(game.MotionSettings.JumpChargeSeconds, Vector3.zero);
                 yield return new WaitForEndOfFrame();
                 Check(game.JumpHoldActive && !game.IsAirborne && game.JumpCharge01 >= .999f,
-                    "The ground charge can be held at full height while the live jump panel is open");
+                    "The ground charge can be held at full height during practice");
                 Capture("JumpControls.png");
-                hud.SetTuningOpen(false);
+                game.EndPosePreview();
                 game.ResetTrial();
                 game.Paused = true;
             }
@@ -431,7 +424,7 @@ namespace BladeLab
                 game.SetMonstersEnabled(false);
                 game.SelectMove(SwordMove.Thrust);
                 game.ResetTrial();
-                hud.OpenTravelTuning();
+
                 game.SetSwordPreviewCharge(1f);
                 game.BeginPosePreview(game.Settings.Windup);
                 yield return new WaitForEndOfFrame();
@@ -445,10 +438,10 @@ namespace BladeLab
                 game.SetSwordPreviewCharge(0f);
                 game.SelectGun(GunKind.MachineGun);
                 game.SetGunSettings(GunKind.MachineGun, GunSettings.Default(GunKind.MachineGun));
-                hud.OpenTravelTuning();
+
                 yield return new WaitForEndOfFrame();
                 Capture("GunStability.png");
-                hud.SetTuningOpen(false);
+                game.EndPosePreview();
                 game.ImportSettingsJson(settings);
                 game.SelectMove(SwordMove.Horizontal);
                 game.ResetTrial();
@@ -573,96 +566,6 @@ namespace BladeLab
             }
         }
 
-        private IEnumerator ReviewTuningRefresh(PracticeGame game, PracticeHud hud, Transform hero)
-        {
-            MoveTuningVerification.UseDefaults(game);
-            game.SetMonstersEnabled(true);
-            game.SelectMove(SwordMove.Horizontal);
-            hud.SetTuningOpen(false);
-            game.SetMouseSwordControls(false, false);
-            yield return new WaitForEndOfFrame();
-            Capture("CombatKeyboard.png");
-            game.SetMouseSwordControls(true, false);
-            yield return new WaitForEndOfFrame();
-            Capture("CombatMouse.png");
-            game.SetMouseSwordControls(false, false);
-            hud.OpenSwordTuning();
-            yield return new WaitForEndOfFrame();
-            Capture("SwordRefresh.png");
-            game.SelectGun(GunKind.Pistol);
-            hud.OpenGunParameters();
-            yield return new WaitForEndOfFrame();
-            Capture("GunParametersRefresh.png");
-            game.SelectGun(GunKind.MachineGun);
-            hud.OpenTravelTuning();
-            yield return new WaitForEndOfFrame();
-            Capture("GunRefresh.png");
-            hud.OpenGunTimeline();
-            var options = game.GunPreviewOptions;
-            options.Gait = GunPreviewGait.SideWalk;
-            options.Mode = GunPreviewMode.Burst;
-            options.Aim = true;
-            options.StartAmmo = 6;
-            game.ConfigureGunPreview(options);
-            game.BeginPosePreview(game.GunPreviewShotTimes[game.GunPreviewShotTimes.Count - 1]);
-            yield return new WaitForEndOfFrame();
-            Capture("GunTimelineRefresh.png");
-
-            hud.OpenMovementTuning();
-            var pad = InputSystem.AddDevice<Gamepad>();
-            try
-            {
-                game.Paused = false;
-                Vector3 origin = hero.position;
-                var sequence = new[]
-                {
-                    GamepadButton.RightStick, GamepadButton.DpadDown, GamepadButton.South,
-                    GamepadButton.DpadDown, GamepadButton.South, GamepadButton.DpadRight
-                };
-                foreach (var control in sequence)
-                {
-                    InputSystem.QueueStateEvent(pad, new GamepadState { leftStick = Vector2.right }.WithButton(control));
-                    yield return null;
-                    yield return new WaitForEndOfFrame();
-                    InputSystem.QueueStateEvent(pad, new GamepadState());
-                    yield return null;
-                    yield return new WaitForEndOfFrame();
-                }
-                Check(game.IsRollPreview && Mathf.Abs(game.PreviewTime - PracticeGame.StepSeconds) < .0001f
-                    && hero.position == origin && !game.IsAirborne && !game.IsRolling && game.SelectedGun == GunKind.MachineGun,
-                    "In the actual Windows HUD R3, D-pad and confirm reach the roll timeline, step a frame and gate gameplay while keeping the gun");
-                Capture("RollPadFocus.png");
-                InputSystem.QueueStateEvent(pad, new GamepadState(GamepadButton.DpadRight));
-                yield return new WaitForSecondsRealtime(.58f);
-                Check(game.IsRollPreview && game.PreviewTime >= 4f * PracticeGame.StepSeconds - .0001f,
-                    "Holding a gamepad direction repeats timeline steps without leaking weapon or movement input");
-                InputSystem.QueueStateEvent(pad, new GamepadState());
-                yield return null;
-                for (int i = 0; i < 2; i++)
-                {
-                    InputSystem.QueueStateEvent(pad, new GamepadState(GamepadButton.East));
-                    yield return null;
-                    yield return new WaitForEndOfFrame();
-                    InputSystem.QueueStateEvent(pad, new GamepadState());
-                    yield return null;
-                    yield return new WaitForEndOfFrame();
-                }
-                Check(!game.IsPosePreview && !game.IsRolling && game.SelectedGun == GunKind.MachineGun,
-                    "Gamepad Back leaves editing and preview without starting a live roll");
-                hud.SetTuningOpen(false);
-                yield return new WaitForEndOfFrame();
-                Capture("CombatGamepad.png");
-            }
-            finally
-            {
-                if (pad.added) InputSystem.RemoveDevice(pad);
-                hud.SetTuningOpen(false);
-                game.SelectMove(SwordMove.Horizontal);
-                game.SetMonstersEnabled(false);
-                game.Paused = true;
-            }
-        }
-
         private void CaptureHeroFrame(Camera camera, Transform hero, string name)
         {
             Vector3 center = camera.WorldToScreenPoint(hero.position + Vector3.up * .95f + hero.forward * .35f);
@@ -744,12 +647,12 @@ namespace BladeLab
                 game.PositionDummy(10f, 0f);
                 game.ShowSector = false;
                 game.SendMessage("UpdateSector");
-                hud.OpenRollTuning();
+
                 game.TryRoll(Vector3.left);
                 game.Simulate(.20f, Vector3.zero);
                 yield return new WaitForEndOfFrame();
                 Capture("RollPanel.png");
-                hud.SetTuningOpen(false);
+                game.EndPosePreview();
                 hud.enabled = false;
 
                 using var log = new StreamWriter(Path.Combine(output, "Roll", "frames.csv"));

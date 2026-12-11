@@ -79,10 +79,14 @@ namespace BladeLab.Editor
         {
             ReadRecovery();
             if (recovery == null) return;
-            using (new EditorGUILayout.HorizontalScope(WorkbenchChrome.Panel))
+            string description = recovery.Title + " · " + recovery.Timestamp + (recovery.PendingPose ? " · 含未记录姿势" : " · 含动作或表现修改");
+            using (new EditorGUILayout.HorizontalScope())
             {
-                GUILayout.Label(recovery.Title + " · " + recovery.Timestamp + (recovery.PendingPose ? " · 含未记录姿势" : " · 含动作或表现修改"), EditorStyles.wordWrappedMiniLabel);
-                if (GUILayout.Button("恢复", WorkbenchChrome.Standard, GUILayout.Width(44)))
+                if (FloatRecoveryContentWidth >= 136f)
+                    GUILayout.Label(new GUIContent(FloatRecoveryContentWidth < 230f ? "草稿" : description, description), WorkbenchChrome.Hint,
+                        GUILayout.MinWidth(0f), GUILayout.ExpandWidth(true));
+                else GUILayout.FlexibleSpace();
+                if (GUILayout.Button(new GUIContent("恢复", "恢复草稿 · " + description), WorkbenchChrome.Secondary, GUILayout.Width(42)))
                 {
                     if (PracticeSettingsData.TryRead(recovery.Data, out var restored))
                     {
@@ -99,7 +103,8 @@ namespace BladeLab.Editor
                     }
                     recovery = null;
                 }
-                if (GUILayout.Button("忽略", WorkbenchChrome.Standard, GUILayout.Width(44))) { recovery = null; File.Delete(RecoveryPath); }
+                if (GUILayout.Button(new GUIContent("忽略", "忽略草稿 · " + description), WorkbenchChrome.Button, GUILayout.Width(42)))
+                { recovery = null; File.Delete(RecoveryPath); }
             }
         }
         private void ReviewSave()

@@ -11,6 +11,8 @@ namespace BladeLab
         [SerializeField] private LevelElement[] enemies = Array.Empty<LevelElement>();
         [SerializeField] private LevelElement[] volumes = Array.Empty<LevelElement>();
         [SerializeField] private LevelElement spawn;
+        [SerializeField] private AudioClip musicClip, ambientClip;
+        [SerializeField] private float musicVolume = -1f, ambientVolume = -1f;
 
         private readonly HashSet<string> activated = new HashSet<string>();
         private readonly HashSet<string> cleared = new HashSet<string>();
@@ -24,14 +26,25 @@ namespace BladeLab
         public LevelElement Spawn => spawn;
         public bool Completed { get; private set; }
         public string ActiveCheckpoint => checkpoint.Id;
+        internal AudioClip MusicClip => musicVolume >= 0f || !source ? musicClip : source.MusicClip;
+        internal AudioClip AmbientClip => ambientVolume >= 0f || !source ? ambientClip : source.AmbientClip;
+        internal float MusicVolume => musicVolume >= 0f ? musicVolume : source ? source.MusicVolume : LevelSoundscape.DefaultMusicVolume;
+        internal float AmbientVolume => ambientVolume >= 0f ? ambientVolume :
+            (source?.Data?.Atmosphere ?? LevelAtmosphere.Default).AmbientVolume;
 
-        public void Configure(LevelLayout layout, LevelLayoutData snapshot = null)
+        public void Configure(LevelLayout layout, LevelLayoutData snapshot = null, LevelLayout soundLayout = null)
         {
             source = layout;
-            var elements = (snapshot ?? layout.Data).Elements;
+            soundLayout = soundLayout ? soundLayout : layout;
+            LevelLayoutData data = snapshot ?? layout.Data;
+            var elements = data.Elements;
             enemies = elements.Where(element => element.Kind == LevelElementKind.EnemySpawn).ToArray();
             volumes = elements.Where(element => element.IsVolume).ToArray();
             spawn = elements.First(element => element.Kind == LevelElementKind.PlayerSpawn);
+            musicClip = soundLayout.MusicClip;
+            ambientClip = soundLayout.AmbientClip;
+            musicVolume = soundLayout.MusicVolume;
+            ambientVolume = data.Atmosphere.AmbientVolume;
         }
 
         internal void ResetProgress(SlimeEncounter encounter)

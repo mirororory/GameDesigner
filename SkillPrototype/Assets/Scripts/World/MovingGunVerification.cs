@@ -407,7 +407,7 @@ namespace BladeLab
                         if (timeline)
                         {
                             game.ShowSector = true;
-                            hud.OpenGunTimeline();
+                            game.BeginPosePreview(0f);
                             game.ConfigureGunPreview(Six(true));
                         }
                         else
@@ -451,7 +451,7 @@ namespace BladeLab
                 game.EndPosePreview();
                 game.ImportSettingsJson(backup);
                 hud.enabled = scene.enabled = game.enabled = true;
-                hud.SetTuningOpen(false);
+                game.EndPosePreview();
                 game.SelectMove(SwordMove.Horizontal);
                 game.ResetTrial();
                 camera.transform.position = cameraPosition;

@@ -352,19 +352,36 @@ namespace BladeLab.Editor
                 a.FogColor = EditorGUILayout.ColorField("雾色", a.FogColor);
                 a.FogDensity = EditorGUILayout.Slider("雾密度", a.FogDensity, 0f, .2f);
             }
+            EditorGUILayout.Space(5f);
+            EditorGUILayout.LabelField("关卡声音", EditorStyles.miniBoldLabel);
             a.AmbientVolume = EditorGUILayout.Slider("环境音量", a.AmbientVolume, 0f, 1f);
             if (EditorGUI.EndChangeCheck())
                 Run(() => ApplyOperations(new LevelDraftOperation { Kind = LevelDraftOperationKind.SetAtmosphere, Atmosphere = a }));
-            var clip = (AudioClip)EditorGUILayout.ObjectField("循环环境音", layout.AmbientClip, typeof(AudioClip), false);
+            DrawAtmosphereClip("循环环境音", layout.AmbientClip, clip => layout.AmbientClip = clip);
+            float musicVolume = EditorGUILayout.Slider("音乐音量", layout.MusicVolume, 0f, 1f);
+            if (musicVolume != layout.MusicVolume)
+            {
+                Undo.RecordObject(layout, "更改关卡音乐音量");
+                layout.MusicVolume = musicVolume;
+                EditorUtility.SetDirty(layout);
+                WorkbenchDocumentStore.Notify();
+            }
+            DrawAtmosphereClip("循环配乐", layout.MusicClip, clip => layout.MusicClip = clip);
+            EditorGUILayout.LabelField("未选片段时使用内置声轨。将对应音量设为 0 即可静音。", EditorStyles.wordWrappedMiniLabel);
+        }
+
+        private void DrawAtmosphereClip(string label, AudioClip current, Action<AudioClip> assign)
+        {
+            var clip = (AudioClip)EditorGUILayout.ObjectField(label, current, typeof(AudioClip), false);
+            WorkbenchAssetManagerWindow.RejectExternalDrop(GUILayoutUtility.GetLastRect(), () => SetStatus("请先在资产管理器中手动入库。"));
             if (clip && !WorkbenchAssetCatalog.IsUsable(clip))
             {
                 SetStatus("请先在资产管理器中手动入库。");
                 return;
             }
-            WorkbenchAssetManagerWindow.RejectExternalDrop(GUILayoutUtility.GetLastRect(), () => SetStatus("请先在资产管理器中手动入库。"));
-            if (clip == layout.AmbientClip) return;
-            Undo.RecordObject(layout, "更改关卡环境音");
-            layout.AmbientClip = clip;
+            if (clip == current) return;
+            Undo.RecordObject(layout, "更改" + label);
+            assign(clip);
             EditorUtility.SetDirty(layout);
             WorkbenchDocumentStore.Notify();
         }

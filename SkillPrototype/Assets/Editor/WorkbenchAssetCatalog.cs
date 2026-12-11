@@ -150,7 +150,9 @@ namespace BladeLab.Editor
             if (!main) return Array.Empty<WorkbenchAssetItem>();
             string[] labels = AssetDatabase.GetLabels(main);
             var result = new List<WorkbenchAssetItem>();
-            foreach (Object asset in AssetDatabase.LoadAllAssetsAtPath(path))
+            // Scene contents belong to the scene, not to the imported file's sub-asset list.
+            var assets = main is SceneAsset ? new[] { main } : AssetDatabase.LoadAllAssetsAtPath(path);
+            foreach (Object asset in assets)
             {
                 if (!asset || asset.name.StartsWith("__preview__", StringComparison.Ordinal)) continue;
                 var registration = WorkbenchAssetRegistry.Find(asset);

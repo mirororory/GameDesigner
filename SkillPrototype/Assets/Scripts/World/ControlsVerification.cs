@@ -42,6 +42,12 @@ namespace BladeLab
                     "A direct sword tap works while a movement key is already held");
 
                 Ready();
+                Keys(Key.Tab, Key.Q);
+                Keys(Key.Tab);
+                check(!game.ControlsOpen && game.IsCasting && game.ActiveMove == SwordMove.Horizontal,
+                    "Tab leaves the field active and a simultaneous sword tap still attacks");
+
+                Ready();
                 Keys(Key.E);
                 Pump(PracticeGame.SwordHoldSeconds + .01f);
                 check(game.IsCharging && game.SelectedMove == SwordMove.Vertical, "Holding E enters vertical-charge state");
@@ -83,6 +89,14 @@ namespace BladeLab
                     Up();
                     CheckMove((SwordMove)i, "Mouse preset");
                 }
+                Ready();
+                var fieldRight = new Vector2(game.PracticeCamera.pixelRect.xMax - 100f, center.y);
+                check(game.PointerOverHud != null && !game.PointerOverHud(fieldRight),
+                    "The former right-side tuning panel area belongs to the field");
+                Click(MouseButton.Left, fieldRight);
+                Up(fieldRight);
+                CheckMove(SwordMove.Horizontal, "A click in the former tuning panel area");
+
                 Ready();
                 Keys(Key.Q);
                 Keys();
@@ -144,6 +158,16 @@ namespace BladeLab
                     "Releasing the right stick preserves the last aim while strafing");
                 Pad(default);
                 check(!game.IsSprinting, "Returning the left stick to neutral releases gamepad sprint");
+
+                Ready();
+                Pad(new GamepadState().WithButton(GamepadButton.RightStick).WithButton(GamepadButton.DpadRight));
+                check(!game.ControlsOpen && game.SelectedGun == GunKind.Pistol,
+                    "R3 does not intercept the D-pad weapon action");
+                Pad(default);
+                home = hero.position;
+                Pad(new GamepadState { leftStick = Vector2.left, rightTrigger = 1f }.WithButton(GamepadButton.RightStick), .13f);
+                check(!game.ControlsOpen && game.GunShotCount == 1 && hero.position.x < home.x,
+                    "R3 leaves movement and firing active when all three inputs are pressed");
 
                 Ready();
                 Pad(new GamepadState().WithButton(GamepadButton.DpadRight));
@@ -233,14 +257,14 @@ namespace BladeLab
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(keys));
                 Pump();
             }
-            void Click(MouseButton button)
+            void Click(MouseButton button, Vector2? at = null)
             {
-                InputSystem.QueueStateEvent(mouse, new MouseState { position = pointer }.WithButton(button));
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = at ?? pointer }.WithButton(button));
                 Pump();
             }
-            void Up()
+            void Up(Vector2? at = null)
             {
-                InputSystem.QueueStateEvent(mouse, new MouseState { position = pointer });
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = at ?? pointer });
                 Pump();
             }
             void Pad(GamepadState state, float dt = PracticeGame.StepSeconds)

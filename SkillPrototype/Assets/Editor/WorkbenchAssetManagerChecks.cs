@@ -13,9 +13,11 @@ namespace BladeLab.Editor
     {
         public static void RunGraphics()
         {
-            WorkbenchAssetManagerWindow.VerifySurface();
+            RunBrowserPreview();
             CombatWorkbench.VerifyAssetEditing();
         }
+
+        public static void RunBrowserPreview() => WorkbenchAssetManagerWindow.VerifySurface();
 
         public static void RunRegression()
         {
@@ -63,6 +65,9 @@ namespace BladeLab.Editor
                 AssetDatabase.ImportAsset(graphPath);
                 var clips = WorkbenchAssetCatalog.ProjectItems.Where(item => item.Path == graphPath && item.Asset is AnimationClip).ToArray();
                 Check(clips.Length == 2 && clips.Select(item => item.Id).Distinct().Count() == 2, "Sub-assets have independent identities");
+                const string practiceScene = "Assets/Scenes/Practice.unity";
+                var scenes = WorkbenchAssetCatalog.ProjectItems.Where(item => item.Path == practiceScene).ToArray();
+                Check(scenes.Length == 1 && scenes[0].Asset is SceneAsset, "Scenes are indexed once without loading scene objects");
                 WorkbenchAssetOrganization.EditNotes(new[] { clips[0] }, note => { note.tags = new[] { "近战", "Test Tag" }; note.archived = true; });
                 var search = new WorkbenchAssetSearch("name:\"Animation Alpha\" path:Clips tag:\"test tag\" type:动作");
                 Check(WorkbenchAssetOrganization.Note(clips[0].Id).archived && search.Matches(clips[0], WorkbenchAssetOrganization.Tags(clips[0].Id)),

@@ -109,5 +109,7 @@ namespace BladeLab
     {
         public LevelLayoutData Data = new LevelLayoutData();
         public AudioClip AmbientClip;
+        public AudioClip MusicClip;
+        [Range(0f, 1f)] public float MusicVolume = .36f;
     }
 }

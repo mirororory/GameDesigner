@@ -31,8 +31,7 @@ namespace BladeLab.Editor
                 SelectAsset(null);
                 libraryEffect = selected;
                 SelectBuiltinAssetType(5);
-                libraryTab = 1;
-                compactPage = 2;
+                OpenActionAssets();
                 assetQuery = "";
                 DisposeEffectPreview();
             }

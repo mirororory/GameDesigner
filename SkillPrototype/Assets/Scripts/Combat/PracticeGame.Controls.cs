@@ -20,8 +20,6 @@ namespace BladeLab
         private Vector3 padAim;
         private bool padAimSet, padSprint;
         private bool controlsOpen;
-        private bool tuningInputCaptured;
-        private int tuningInputReleaseFrame = -1;
 
         public bool MouseSwordControls { get; private set; }
         public bool ControlsOpen => controlsOpen;
@@ -45,8 +43,6 @@ namespace BladeLab
         }
 
         private bool HasDesktopOverride(WorkbenchInput action) => AuthoredBindings?.PathFor(DesktopProfile, action) != null;
-        internal bool DesktopTuningPressed => Pressed(DesktopButton(WorkbenchInput.Tuning, Keyboard.current?.tabKey, false));
-        internal bool PadTuningPressed => Pressed(PadControl(WorkbenchInput.Tuning, Gamepad.current?.rightStickButton));
         internal string InputHint(WorkbenchInput action, string fallback, bool gamepad)
             => InputHint(action, fallback, gamepad ? WorkbenchInputProfile.Gamepad : DesktopProfile);
 
@@ -54,20 +50,6 @@ namespace BladeLab
         {
             string path = AuthoredBindings?.PathFor(profile, action);
             return path == null ? fallback : InputControlPath.ToHumanReadableString(path, InputControlPath.HumanReadableStringOptions.OmitDevice);
-        }
-
-        internal void SetTuningInputCapture(bool capture)
-        {
-            if (tuningInputCaptured == capture) return;
-            tuningInputCaptured = capture;
-            tuningInputReleaseFrame = Time.frameCount;
-            ClearHeldControls();
-            if (capture && Gamepad.current != null)
-            {
-                activePad = Gamepad.current;
-                padSprint = false;
-                CancelGunTrial();
-            }
         }
 
         internal void SetMouseSwordControls(bool useMouse, bool save = true)
@@ -135,7 +117,7 @@ namespace BladeLab
                     || MouseSwordControls && (Pressed(mouse.backButton) || Pressed(mouse.forwardButton))))
                 || (AuthoredBindings?.Pressed(DesktopProfile, keyboard, onField ? mouse : null, null) ?? false);
             bool mouseMoved = onField && mouse.delta.ReadValue().sqrMagnitude > 1f;
-            Gamepad nextPad = tuningInputCaptured ? activePad : pad != null && padAction && !desktopAction ? pad
+            Gamepad nextPad = pad != null && padAction && !desktopAction ? pad
                 : desktopAction || mouseMoved || activePad == null || !activePad.added ? null : activePad;
             if (activePad != nextPad)
             {
@@ -164,7 +146,6 @@ namespace BladeLab
                     ResetPracticeFromInput();
                 return;
             }
-            if (tuningInputCaptured || tuningInputReleaseFrame == Time.frameCount || Pressed(PadControl(WorkbenchInput.Tuning, pad?.rightStickButton))) return;
             if (Pressed(DesktopButton(WorkbenchInput.Pause, keyboard?.pKey, onField)) || Pressed(PadControl(WorkbenchInput.Pause, pad?.startButton)))
             {
                 if (IsPosePreview)

@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace BladeLab
 {
@@ -12,7 +14,39 @@ namespace BladeLab
         private Vector3 designCameraPosition;
         private float liveSizeBeforePreview;
         private PracticeLevel level;
+        private LevelSoundscape soundscape;
         public PracticeGame Game { get; private set; }
+
+        private static void SelectPracticeArena()
+        {
+            if (SceneManager.sceneCount < 2) return;
+            var arenas = new HashSet<Scene>();
+            foreach (var practice in FindObjectsByType<PracticeScene>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (practice.enabled && practice.gameObject.activeSelf)
+                    arenas.Add(practice.gameObject.scene);
+            }
+            if (arenas.Count < 2) return;
+
+            Scene selected = SceneManager.GetActiveScene();
+            if (!arenas.Contains(selected))
+            {
+                for (int i = 0; i < SceneManager.sceneCount; i++)
+                {
+                    Scene candidate = SceneManager.GetSceneAt(i);
+                    if (!arenas.Contains(candidate)) continue;
+                    selected = candidate;
+                    break;
+                }
+            }
+
+            // These scenes each own a complete arena, including root-level cameras and colliders.
+            foreach (Scene arena in arenas)
+            {
+                if (arena == selected) continue;
+                foreach (GameObject root in arena.GetRootGameObjects()) root.SetActive(false);
+            }
+        }
 
         public void Configure(Camera sceneCamera, FighterArt fighterArt, DummyArt dummyArt, SlashDefinition skill)
         {
@@ -24,6 +58,9 @@ namespace BladeLab
 
         private void Awake()
         {
+            SelectPracticeArena();
+            if (!gameObject.activeInHierarchy) return;
+
             Application.targetFrameRate = 60;
             designCameraSize = practiceCamera.orthographicSize;
             designCameraPosition = practiceCamera.transform.position;
@@ -32,12 +69,26 @@ namespace BladeLab
             Game = gameObject.AddComponent<PracticeGame>();
             level = GetComponent<PracticeLevel>();
             Game.Initialize(fighter.transform, dummy.transform, practiceCamera, fighter, dummy, slash, level: level);
-            Game.SetEnvironment(GetComponent<PracticeEnvironment>() ?? FindObjectOfType<PracticeEnvironment>());
+            Game.SetEnvironment(FindArenaEnvironment());
             gameObject.AddComponent<PracticeHud>().Initialize(Game);
+            soundscape = new LevelSoundscape(gameObject, level);
+        }
+
+        private PracticeEnvironment FindArenaEnvironment()
+        {
+            if (TryGetComponent(out PracticeEnvironment environment)) return environment;
+            foreach (GameObject root in gameObject.scene.GetRootGameObjects())
+            {
+                if (!root.activeInHierarchy) continue;
+                environment = root.GetComponentInChildren<PracticeEnvironment>();
+                if (environment) return environment;
+            }
+            return null;
         }
 
         private void LateUpdate()
         {
+            soundscape.Advance(Time.unscaledDeltaTime);
             float aspect = practiceCamera.aspect;
             if (Game.IsPosePreview)
             {

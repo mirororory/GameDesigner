@@ -86,10 +86,13 @@ namespace BladeLab.Editor
         private Rect previousRect = new Rect(0f, 0f, 300f, 210f);
         private Quaternion orbit = PresetRotation(0);
         private Vector3 cameraPan;
-        internal Rect InputScreenClip;
-        private bool PointerVisible => InputScreenClip.width <= 0 || InputScreenClip.Contains(GUIUtility.GUIToScreenPoint(Event.current.mousePosition));
+        internal Rect InputLocalClip;
+        private bool PointerInViewClip => InputLocalClip.width <= 0 || InputLocalClip.Contains(Event.current.mousePosition);
+        private bool PointerVisible => PointerInViewClip &&
+            (Event.current.type == EventType.ScrollWheel || !navigationPanel.Contains(Event.current.mousePosition));
         internal Vector3 CameraPanForCheck => cameraPan;
-        internal Vector2 PosePointForCheck { get; private set; }
+        private Rect localViewForInputCheck;
+        private Vector2 localPoseForInputCheck;
 
         internal Rect ViewForCheck { get; private set; }
         internal Vector2 HandScreenPoint { get; private set; }
@@ -182,22 +185,24 @@ namespace BladeLab.Editor
         }
 
         public void Draw(Rect rect, string action, PracticeSettingsData data, float seconds, float charge,
-            GunPreviewOptions gunOptions, ref Vector2 targetXZ, Action<float> setReach = null)
+            GunPreviewOptions gunOptions, ref Vector2 targetXZ, Action<float> setReach = null, bool showToolbar = true)
         {
-            if (Event.current.type == EventType.Layout) rect = previousRect;
+            if (showToolbar && Event.current.type == EventType.Layout) rect = previousRect;
             if (rect.width < 40f || rect.height < 72f) return;
             previousRect = rect;
 
             bool sword = Enum.TryParse(action, out SwordMove move);
             GunKind gun = action == "Pistol" ? GunKind.Pistol : action == "MachineGun" ? GunKind.MachineGun : GunKind.None;
             bool groundMotion = IsGroundMotion(action);
-            float top = DrawToolbar(rect, gun != GunKind.None, groundMotion);
+            float top = showToolbar ? DrawToolbar(rect, gun != GunKind.None, groundMotion) : 0f;
             var view = new Rect(rect.x, rect.y + top, rect.width, rect.height - top);
+            navigationPanel = ViewNavigationPanel(view);
             ViewForCheck = new Rect(GUIUtility.GUIToScreenPoint(view.min), GUIUtility.GUIToScreenPoint(view.max) - GUIUtility.GUIToScreenPoint(view.min));
             var target = new Vector3(targetXZ.x, 0f, targetXZ.y);
             Vector3 direction = TravelDirection(gunOptions);
             if (Event.current.type == EventType.Repaint)
             {
+                localViewForInputCheck = view;
                 RestorePreviewTransforms();
                 EnsureScene(data);
                 fighter.ExternalVisualClock = true;
@@ -257,10 +262,9 @@ namespace BladeLab.Editor
 
             int control = GUIUtility.GetControlID(FocusType.Passive, view);
             if (renderer == null) return;
-            DrawViewNavigation(view);
             bool collisionEditing = HandleCollisionGuide(view);
             bool trajectoryEditing = !collisionEditing && DrawTrajectoryOverlay(view);
-            if (view.Contains(Event.current.mousePosition))
+            if (PointerVisible && view.Contains(Event.current.mousePosition))
             {
                 DropSocket = VisualSocket.Ground;
                 float nearest = 35;
@@ -301,6 +305,7 @@ namespace BladeLab.Editor
                 GUI.Label(hint, reachVisible ? "中键平移 · 右键旋转 · 滚轮缩放"
                     : "Shift+右键平移 · 右键旋转 · 滚轮缩放", EditorStyles.whiteMiniLabel);
             }
+            DrawViewNavigation();
         }
 
         internal Vector3 GroundSnapOffset(int control)
@@ -371,7 +376,7 @@ namespace BladeLab.Editor
                 }
             }
 
-            PosePointForCheck = GUIUtility.GUIToScreenPoint(screen);
+            localPoseForInputCheck = screen;
             if (!rotating && view.Contains(screen))
                 DrawHandle(screen, new Color(.98f, .67f, .32f), drag == Drag.Pose && poseAxis < 0,
                     (objectMode ? ActiveAttachment.Name : names[poseControl]) + (scaling ? " · 缩放" : " · 移动"));
@@ -444,6 +449,11 @@ namespace BladeLab.Editor
                 GUIUtility.hotControl = 0;
                 e.Use();
             }
+        }
+
+        internal void DrawViewportToolbar(Rect rect, bool gun, bool groundMotion)
+        {
+            if (rect.width >= 200f) DrawToolbar(rect, gun, groundMotion);
         }
 
         private float DrawToolbar(Rect rect, bool gun, bool groundMotion)
@@ -1014,13 +1024,11 @@ namespace BladeLab.Editor
             internal bool Rotate = true;
             internal int Joint = 7;
             internal bool JointsActive = true;
-            internal Vector2 Origin;
             private Vector2 target = new Vector2(0, 1.8f);
             private PracticeSettingsData settings;
             private void OnEnable() { Preview = new WorkbenchViewport(); settings = PracticeSettingsData.FromShared(SlashSettings.Default, false); }
             private void OnGUI()
             {
-                Origin = GUIUtility.GUIToScreenPoint(Vector2.zero);
                 Preview.SetPoseEditing(Changed ? (RigAdjustment?)Pose : null,
                     JointsActive ? p => { Pose = p; Changed = true; } : (Action<RigAdjustment>)null,
                     Joint, Rotate, joint => { Joint = joint; JointsActive = true; Preview.ActiveAttachment = null; });
@@ -1042,9 +1050,8 @@ namespace BladeLab.Editor
                 window.SendEvent(new Event { type = EventType.Layout });
                 window.SendEvent(new Event { type = EventType.Repaint });
                 var preview = window.Preview;
-                Rect view = preview.ViewForCheck;
-                view.position -= window.Origin;
-                Vector2 center = preview.PosePointForCheck - window.Origin;
+                Rect view = preview.localViewForInputCheck;
+                Vector2 center = preview.localPoseForInputCheck;
                 void DragPointer(Vector2 start, Vector2 end)
                 {
                     window.SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = start });
@@ -1068,13 +1075,13 @@ namespace BladeLab.Editor
                 preview.EditAttachment = () => { };
                 window.Rotate = false;
                 window.SendEvent(new Event { type = EventType.Repaint });
-                center = preview.PosePointForCheck - window.Origin;
+                center = preview.localPoseForInputCheck;
                 DragPointer(center, center + new Vector2(25, 10));
                 Verify(selection.Position.sqrMagnitude > .0001f && untouched.Position == Vector3.zero,
                     "Moving must affect only the selected object.");
                 preview.ScaleObject = true;
                 window.SendEvent(new Event { type = EventType.Repaint });
-                center = preview.PosePointForCheck - window.Origin;
+                center = preview.localPoseForInputCheck;
                 DragPointer(center, center + new Vector2(25, 0));
                 Verify(selection.Scale.x > 1 && selection.Scale.x == selection.Scale.y && untouched.Scale == Vector3.one,
                     "The center scale handle must scale only the selected object uniformly.");
@@ -1103,7 +1110,7 @@ namespace BladeLab.Editor
                 window.SendEvent(new Event { type = EventType.MouseUp, button = 0, mousePosition = moveEnd });
 
                 window.SendEvent(new Event { type = EventType.Repaint });
-                center = preview.PosePointForCheck - window.Origin;
+                center = preview.localPoseForInputCheck;
                 window.SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = center });
                 float pointsPerMeter = view.height / (2f * preview.renderer.camera.orthographicSize);
                 moveEnd = center + new Vector2(.31f, .22f) * pointsPerMeter;
@@ -1119,7 +1126,7 @@ namespace BladeLab.Editor
                 selection.Scale = new Vector3(2, 3, 4);
                 window.SendEvent(new Event { type = EventType.Repaint });
                 Vector2 xScaleTip = preview.axisTips[0];
-                Vector2 scalePixels = (xScaleTip - (preview.PosePointForCheck - window.Origin)).normalized;
+                Vector2 scalePixels = (xScaleTip - preview.localPoseForInputCheck).normalized;
                 window.SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = xScaleTip });
                 Vector2 scaleEnd = xScaleTip + scalePixels * (Mathf.Log(1.26f) / .014f);
                 window.SendEvent(new Event { type = EventType.MouseDrag, button = 0, mousePosition = scaleEnd });
@@ -1132,7 +1139,7 @@ namespace BladeLab.Editor
 
                 selection.Scale = new Vector3(2, 3, 4);
                 window.SendEvent(new Event { type = EventType.Repaint });
-                center = preview.PosePointForCheck - window.Origin;
+                center = preview.localPoseForInputCheck;
                 window.SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = center });
                 scaleEnd = center + Vector2.right * (Mathf.Log(1.26f) / .014f);
                 window.SendEvent(new Event { type = EventType.MouseDrag, button = 0, mousePosition = scaleEnd, modifiers = EventModifiers.Control });
@@ -1145,7 +1152,7 @@ namespace BladeLab.Editor
                 preview.orbit = PresetRotation(2);
                 window.Rotate = true;
                 window.SendEvent(new Event { type = EventType.Repaint });
-                center = preview.PosePointForCheck - window.Origin;
+                center = preview.localPoseForInputCheck;
                 Vector3 TargetPivot() => preview.TransformFor(selection).TransformPoint(selection.Pivot);
                 Vector2 End(int handle) => preview.Project(view, RotationBallCenter(TargetPivot(), Quaternion.identity, handle));
                 Vector2 Direction(int handle) => preview.RotationDragDirection(view, TargetPivot(), Quaternion.identity, handle);
@@ -1246,8 +1253,24 @@ namespace BladeLab.Editor
                 preview.axisNavigation = false;
                 preview.orbit = PresetRotation(2);
                 window.SendEvent(new Event { type = EventType.Repaint });
-                var navigationCenter = new Vector2(view.xMax - 60, view.y + 45);
+                view = preview.localViewForInputCheck;
+                var anchoredPanel = preview.navigationPanel;
+                Verify(Mathf.Approximately(view.xMax - anchoredPanel.xMax, NavigationInset) &&
+                    Mathf.Approximately(anchoredPanel.yMin - view.yMin, NavigationInset) &&
+                    anchoredPanel.size == new Vector2(NavigationWidth, NavigationHeight),
+                    $"The navigator must be anchored to the local rendered viewport. View={view}, navigator={anchoredPanel}.");
+                var navigationCenter = ViewNavigationCenter(anchoredPanel);
                 Vector2 cubeEdge = navigationCenter + new Vector2(18, 0);
+                Quaternion coveredOrbit = preview.orbit;
+                preview.InputLocalClip = new Rect(view.x, view.y, view.width * .5f, view.height);
+                DragPointer(cubeEdge, cubeEdge);
+                Verify(preview.navigationPanel == anchoredPanel && Quaternion.Angle(preview.orbit, coveredOrbit) < .01f,
+                    "Blocking the navigator's pointer region must neither move the cube nor change the camera.");
+                preview.InputLocalClip = default;
+                var zoomBefore = preview.zoom;
+                window.SendEvent(new Event { type = EventType.ScrollWheel, mousePosition = navigationCenter, delta = Vector2.up });
+                Verify(preview.zoom > zoomBefore && preview.navigationPanel == anchoredPanel,
+                    "Scrolling over the cube must zoom the camera while the cube stays fixed.");
                 DragPointer(cubeEdge, cubeEdge);
                 Vector3 cubeDirection = preview.orbit * Vector3.back;
                 Verify(cubeDirection.x > .6f && cubeDirection.y > .6f, $"Clicking a cube edge must select a diagonal view. Camera {cubeDirection}, picked {preview.navigationDirection}, start {preview.navigationStart}, requested {cubeEdge}, moved {preview.navigationDragging}, view {view}.");
@@ -1309,10 +1332,35 @@ namespace BladeLab.Editor
 
         public static void VerifyBatch()
         {
+            foreach (var view in new[] { new Rect(0f, 0f, 260f, 160f), new Rect(230f, 114f, 850f, 440f) })
+            {
+                var panel = ViewNavigationPanel(view);
+                Verify(view.xMax - panel.xMax == NavigationInset && panel.yMin - view.yMin == NavigationInset &&
+                    panel.size == new Vector2(NavigationWidth, NavigationHeight),
+                    "The navigator keeps its size and top-right inset when the 3D pane moves or resizes.");
+            }
             Scene active = SceneManager.GetActiveScene();
             bool dirtyBefore = active.isDirty;
             int rootsBefore = active.rootCount;
             var viewport = new WorkbenchViewport();
+            var axisCenter = new Vector2(200f, 90f);
+            var previousAxisEnds = new Vector2[NavigationAxes.Length];
+            for (int step = -20; step <= 20; step++)
+            {
+                viewport.ProjectNavigationAxes(axisCenter, Quaternion.Euler(0f, step * .05f, 0f));
+                if (step != -20)
+                    for (int axis = 0; axis < previousAxisEnds.Length; axis++)
+                        Verify(Vector2.Distance(previousAxisEnds[axis], viewport.navigationEnds[axis]) < .03f,
+                            "The axis endpoints must move continuously through an overlap.");
+                if (step == 0)
+                    Verify(viewport.navigationEnds[2] == axisCenter && viewport.navigationEnds[5] == axisCenter &&
+                        viewport.PickNavigationAxis(axisCenter) == 5,
+                        "Coincident Z endpoints stay at their projection and the nearer ball receives the click.");
+                Array.Copy(viewport.navigationEnds, previousAxisEnds, previousAxisEnds.Length);
+            }
+            viewport.ProjectNavigationAxes(axisCenter, Quaternion.Euler(0f, 180f, 0f));
+            Verify(viewport.PickNavigationAxis(axisCenter) == 2, "Reversing the camera also reverses which coincident ball is clickable.");
+            Debug.Log("WORKBENCH VIEW NAVIGATION VERIFIED · fixed viewport corner, continuous axis projection, depth-ordered hit");
             var data = PracticeSettingsData.FromShared(SlashSettings.Default, false);
             var target = new Vector3(1.4f, 0f, 2.3f);
             var options = new GunPreviewOptions

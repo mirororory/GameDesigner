@@ -138,7 +138,7 @@ namespace BladeLab.Editor
                     collisionExpanded = collisionHurt = jointInspection = true;
                     StopPlayback();
                     seconds = TimelineSeek(window.Start);
-                    if (!ShowActionSidebars) compactPage = 4;
+                    OpenFloatingTool(FloatTool.Parameters, keepOpen: false);
                 }
             }
             finally { GUI.EndGroup(); }

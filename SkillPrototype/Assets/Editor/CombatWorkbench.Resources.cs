@@ -37,8 +37,15 @@ namespace BladeLab.Editor
             }
             if (presentation.SwordEquipment && GUILayout.Button("为当前武器创建变体", WorkbenchChrome.Button, GUILayout.ExpandWidth(true))) CreateResourceAction(action, true);
             if (GUILayout.Button("装备与动作集", WorkbenchChrome.Button, GUILayout.ExpandWidth(true)))
-            { page = 1; config = 7; }
+                OpenEquipmentSettings();
         }
+
+        private void OpenEquipmentSettings()
+        {
+            config = 7;
+            OpenFloatingPage(1);
+        }
+
         private void SelectResourceAction(SlashDefinition definition)
         {
             var library = WorkbenchDraft.Library;
@@ -221,7 +228,8 @@ namespace BladeLab.Editor
             for (int i = 0; i < set.Actions.Length; i++) set.Actions[i] = new WeaponActionBinding { InputSlot = (SwordMove)i };
             AssetDatabase.CreateAsset(set, AssetDatabase.GenerateUniqueAssetPath(path));
             AddAsset(set, VisualSocket.RightHand, seconds, false);
-            page = 1; config = 7; Selection.activeObject = set; Repaint();
+            OpenEquipmentSettings();
+            Selection.activeObject = set;
         }
         private void DrawEquipment()
         {

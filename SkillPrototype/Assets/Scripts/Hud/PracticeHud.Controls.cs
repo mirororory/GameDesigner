@@ -33,7 +33,6 @@ namespace BladeLab
         private string ReloadKey => Hint(WorkbenchInput.Reload, game.PrefersGamepad ? "十字键下" : "R");
         private string PauseKey => Hint(WorkbenchInput.Pause, game.PrefersGamepad ? (game.UsesPlayStationPad ? "Options" : "菜单键") : "P");
         private string GuideKey => Hint(WorkbenchInput.Guide, game.PrefersGamepad ? (game.UsesPlayStationPad ? "Create / Share" : "视图键") : "F1");
-        private string TuningKey => Hint(WorkbenchInput.Tuning, game.PrefersGamepad ? "R3" : "Tab");
         private string MoveHint => game.PrefersGamepad
             ? $"{Hint(WorkbenchInput.MoveStick, "左摇杆")} 移动 · {Hint(WorkbenchInput.AimStick, "右摇杆")} 瞄准"
             : $"{MovementKeys(game.MouseSwordControls ? WorkbenchInputProfile.Mouse : WorkbenchInputProfile.Keyboard)} 移动 · {Hint(WorkbenchInput.Sprint, "Shift")} 跑";
@@ -80,7 +79,7 @@ namespace BladeLab
         private void DrawKeyGuide(Vector2 viewport)
         {
             Fill(new Rect(Vector2.zero, viewport), new Color(0.02f, .05f, .07f, .77f));
-            var bounds = new Rect((viewport.x - 868f) * .5f, (viewport.y - 582f) * .5f, 868f, 582f);
+            var bounds = new Rect((viewport.x - 868f) * .5f, (viewport.y - 556f) * .5f, 868f, 556f);
             Panel(bounds);
             Text(At(bounds, 24, 16, 210, 38), "操作键位", title, TextColor);
             Text(At(bounds, 24, 56, 780, 20),
@@ -114,7 +113,6 @@ namespace BladeLab
             Fill(At(bounds, 24, 498, 820, 1), BorderColor);
             Text(At(bounds, 32, 505, 807, 21), "剑招轻点即出，按住蓄力、松开释放。旋风斩轻点会自动蓄满。", label, TextColor);
             Text(At(bounds, 32, 528, 807, 21), $"键鼠再按一次当前枪的绑定收枪。手柄用 {game.InputHint(WorkbenchInput.Holster, "方向键左", true)} 收枪。", label, Muted);
-            Text(At(bounds, 32, 551, 807, 21), $"手感调试   {game.InputHint(WorkbenchInput.Tuning, "Tab", false)} / {game.InputHint(WorkbenchInput.Tuning, "按右摇杆", true)}  ·  手柄十字键选择，确认键编辑，返回键结束", label, Muted);
         }
     }
 }

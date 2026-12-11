@@ -96,7 +96,7 @@ namespace BladeLab.Editor
             RestoreTimelineMark();
             if (viewLength <= 0f) FitTimeline();
             float length = Mathf.Max(.1f, viewLength);
-            float columnWidth = drawingGraphTimeline ? WorkspaceWidth : ActionColumnWidth;
+            float columnWidth = ActionColumnWidth;
             bool twoRows = columnWidth < TimelineSingleRowWidth;
             bool separateFrameControls = columnWidth < TimelineTwoRowWidth;
             using (new EditorGUILayout.HorizontalScope(WorkbenchChrome.Bar))
@@ -148,7 +148,8 @@ namespace BladeLab.Editor
             if (JointInspectionActive) DrawJointInspectionTracks(length, left);
             DrawGameplayLane(length, left);
             DrawHurtboxLane(length, left);
-            Rect area = GUILayoutUtility.GetRect(100, drawingGraphTimeline ? GraphTimelineHeight : Mathf.Clamp(timelineHeight, 140, MaximumTimelineHeight), GUILayout.ExpandWidth(true));
+            float timelineBodyHeight = floatingBodySize.y > 0f ? Mathf.Max(92f, floatingBodySize.y - 88f) : timelineHeight;
+            Rect area = GUILayoutUtility.GetRect(100, drawingGraphTimeline ? GraphTimelineHeight : timelineBodyHeight, GUILayout.ExpandWidth(true));
             if (Event.current.type == EventType.Repaint) timelineRect = new Rect(GUIUtility.GUIToScreenPoint(area.position) - guiOrigin, area.size);
             Rect content = new Rect(area.x + left, area.y, Mathf.Max(1, area.width - left - 8), area.height - 15);
             HandleDrop(content, VisualSocket.Body, Mathf.Max(0f, viewStart + (Event.current.mousePosition.x - content.x) / content.width * length), true);
@@ -160,7 +161,13 @@ namespace BladeLab.Editor
             Rect scrollbar = new Rect(content.x, area.yMax - 14, content.width, 14);
             float X(float t) => content.x + (t - viewStart) / length * content.width;
             float Time(float x) => viewStart + (x - content.x) / content.width * length;
-            if (Event.current.type == EventType.Repaint) rulerProbe = GUIUtility.GUIToScreenPoint(new Vector2(content.x + content.width * .4f, content.y + 8)) - guiOrigin;
+            if (Event.current.type == EventType.Repaint)
+            {
+                rulerProbe = GUIUtility.GUIToScreenPoint(new Vector2(content.x + content.width * .4f, content.y + 8)) - guiOrigin;
+                float playheadY = content.y + ruler + Mathf.Min(12f, (content.height - ruler) * .5f);
+                timelinePlayheadForCheck = GUIUtility.GUIToScreenPoint(new Vector2(X(ViewportSeconds), playheadY)) - guiOrigin;
+                timelineScrollForCheck = GUIUtility.GUIToScreenPoint(new Vector2(scrollbar.x + scrollbar.width * .18f, scrollbar.center.y)) - guiOrigin;
+            }
             int rowCount = 0;
             for (int i = 0; i < Rows.Length; i++)
                 rowPositions[i] = hiddenRows.Contains(i) ? -1 : rowCount++;
@@ -378,7 +385,6 @@ namespace BladeLab.Editor
                         if (rowPositions[m.Row] >= 0 && selectionBox.Contains(new Vector2(X(m.Time), area.y + ruler + rowPositions[m.Row] * rowHeight - verticalScroll.y + 12)))
                             selectedItems.Add(m.Id);
                 }
-                if (pointerMode == 5) timelineHeight = Mathf.Clamp(dragScale + e.mousePosition.y - pointerStart.y, 140, MaximumTimelineHeight);
                 e.Use(); Repaint();
             }
             if (GUIUtility.hotControl == control && (e.type == EventType.MouseUp || e.type == EventType.Ignore))
@@ -389,14 +395,6 @@ namespace BladeLab.Editor
             float maxTime = Mathf.Max(Duration() + .5f, viewStart + length);
             viewStart = GUI.HorizontalScrollbar(scrollbar, viewStart, length, -.1f, maxTime);
             DrawSequenceCommands();
-            Rect resize = GUILayoutUtility.GetRect(10, 5, GUILayout.ExpandWidth(true));
-            EditorGUI.DrawRect(resize, new Color(.3f, .34f, .35f));
-            EditorGUIUtility.AddCursorRect(resize, MouseCursor.ResizeVertical);
-            if (e.type == EventType.MouseDown && resize.Contains(e.mousePosition))
-            { pointerMode = 5; pointerStart = e.mousePosition; dragScale = timelineHeight; GUIUtility.hotControl = control; e.Use(); }
-            if (pointerMode == 5 && e.type == EventType.MouseDrag)
-            { timelineHeight = Mathf.Clamp(dragScale + e.mousePosition.y - pointerStart.y, 140, MaximumTimelineHeight); e.Use(); Repaint(); }
-            if (e.type == EventType.Repaint) timelineFooterHeight = Mathf.Max(55, resize.yMax - area.yMax + 24);
             SequenceKeys();
         }
 
@@ -431,43 +429,6 @@ namespace BladeLab.Editor
 
         private const float TimelineSingleRowWidth = 540f;
         private const float TimelineTwoRowWidth = 320f;
-        private static float ExtraTimelineToolbarHeight(float width) => width >= TimelineSingleRowWidth ? 0f
-            : WorkbenchChrome.BarHeight * (width >= TimelineTwoRowWidth ? 1f : 2f);
-        private float timelineFooterHeight = 55;
-        private float PreviewPaneHeight => Mathf.Max(125, WorkspaceHeight - 48 - ShellExtraToolbarHeight
-            - Mathf.Clamp(timelineHeight, 140, MaximumTimelineHeight) - timelineFooterHeight
-            - ExtraTimelineToolbarHeight(ActionColumnWidth) - (JointInspectionActive ? 64 : 0) - 10);
-        private Rect previewSplitterRect;
-        private float splitStartY, splitStartHeight;
-        private float MaximumTimelineHeight => Mathf.Max(100, WorkspaceHeight - 270 - ShellExtraToolbarHeight);
-
-        private void DrawPreviewSplitter()
-        {
-            Rect bar = GUILayoutUtility.GetRect(10, 10, GUILayout.ExpandWidth(true));
-            if (Event.current.type == EventType.Repaint)
-                previewSplitterRect = new Rect(GUIUtility.GUIToScreenPoint(bar.position) - guiOrigin, bar.size);
-            int id = GUIUtility.GetControlID("WorkbenchPreviewSplit".GetHashCode(), FocusType.Passive, bar);
-            EditorGUIUtility.AddCursorRect(bar, MouseCursor.ResizeVertical);
-            EditorGUI.DrawRect(bar, new Color(.22f, .26f, .28f));
-            EditorGUI.DrawRect(new Rect(bar.center.x - 22, bar.center.y - 1, 44, 2), new Color(.6f, .69f, .72f));
-            GUI.Label(bar, new GUIContent("", "上下拖动：调整三维预览与时间轴大小；双击恢复默认布局"));
-            Event e = Event.current;
-            if (e.type == EventType.MouseDown && e.button == 0 && bar.Contains(e.mousePosition))
-            {
-                if (e.clickCount == 2) { timelineHeight = 240; actionScroll = Vector2.zero; }
-                else { GUIUtility.hotControl = id; splitStartY = e.mousePosition.y; splitStartHeight = Mathf.Clamp(timelineHeight, 140, MaximumTimelineHeight); }
-                e.Use(); Repaint();
-            }
-            if (GUIUtility.hotControl != id) return;
-            if (e.type == EventType.MouseDrag)
-            {
-                timelineHeight = Mathf.Clamp(splitStartHeight - (e.mousePosition.y - splitStartY), 140, MaximumTimelineHeight);
-                e.Use(); Repaint();
-            }
-            if (e.type == EventType.MouseUp || e.type == EventType.Ignore)
-            { GUIUtility.hotControl = 0; e.Use(); SaveSequenceWorkspace(); }
-        }
-
         private void MoveItem(Mark mark, float time)
         {
             var clip = Visuals?.Clips.Find(c => c.Id == mark.Id);
@@ -514,7 +475,8 @@ namespace BladeLab.Editor
                 if (hasSelected && selectedMark.Sound.HasValue && GUILayout.Button("单听", WorkbenchChrome.Button, GUILayout.Width(42)))
                 { StopPlayback(); WorkbenchPresentation.Audition(ShownPresentation, selectedMark.Sound.Value); }
             }
-            if (!ShowActionSidebars && Sword && selectedItems.Count == 1) DrawSelectedItem(selectedItems.First());
+            if (Sword && selectedItems.Count == 1 && !floatFrames.Exists(frame => frame.Tool == FloatTool.Parameters && !frame.Collapsed))
+                DrawSelectedItem(selectedItems.First());
         }
 
         private void ShowSequenceMenu(float time, Mark? mark)

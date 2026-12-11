@@ -13,7 +13,6 @@ namespace BladeLab.Editor
         [SerializeField] private string assetQuery = "", selectedObjectId;
         [SerializeField] private bool compatibleOnly;
         [SerializeField] private bool focusWorkspace, advancedInspector, localAxes = true, angleSnap;
-        [SerializeField] private float leftWidth = 188f, rightWidth = 250f;
         private readonly HashSet<string> lockedObjects = new HashSet<string>();
         private string hiddenObject;
         private Vector2 libraryScroll;
@@ -62,10 +61,8 @@ namespace BladeLab.Editor
         {
             if (librarySelection == asset && libraryEffect < 0) return;
             libraryEffect = -1;
-            DisposeEffectPreview();
-            if (assetPreview) DestroyImmediate(assetPreview);
+            StopActionLibraryPreview();
             librarySelection = asset;
-            assetPreview = asset ? UnityEditor.Editor.CreateEditor(asset) : null;
             if (asset) RememberAsset("recent", asset, true);
         }
         private static string AssetToken(Object asset) => WorkbenchAssetCatalog.Id(asset);
@@ -135,7 +132,6 @@ namespace BladeLab.Editor
         }
         private void DrawLibrary()
         {
-            if (GUILayout.Button("打开资产管理器", WorkbenchChrome.Secondary, GUILayout.ExpandWidth(true))) WorkbenchAssetManagerWindow.Open();
             if (GUILayout.Button("＋ 添加武器、动作或素材…", WorkbenchChrome.Button, GUILayout.ExpandWidth(true))) AddMenu();
             assetQuery = EditorGUILayout.TextField(new GUIContent("", "可组合名称、路径、标签。例如 name:长剑 path:Weapons label:近战。引号可匹配连续词组。"),
                 assetQuery, WorkbenchChrome.Field);
@@ -143,6 +139,8 @@ namespace BladeLab.Editor
             {
                 DrawAssetType();
                 compatibleOnly = GUILayout.Toggle(compatibleOnly, "兼容", WorkbenchChrome.Toggle, GUILayout.Width(38));
+                if (GUILayout.Toggle(AssetPreviewVisible, "预览", WorkbenchChrome.Toggle, GUILayout.Width(38)) != AssetPreviewVisible)
+                    SetAssetPreviewVisible(!AssetPreviewVisible);
             }
             RefreshLibrary();
             using (var scroll = new EditorGUILayout.ScrollViewScope(libraryScroll))
@@ -164,11 +162,38 @@ namespace BladeLab.Editor
                         DragAndDrop.PrepareStartDrag(); DragAndDrop.objectReferences = new[] { asset }; DragAndDrop.StartDrag(asset.name); Event.current.Use();
                     }
                     if (GUI.Toggle(row, asset == librarySelection, new GUIContent(asset.name, AssetPreview.GetMiniThumbnail(asset), AssetDatabase.GetAssetPath(asset)), WorkbenchChrome.Row) && librarySelection != asset)
+                    {
                         SelectAsset(asset);
+                        if (AssetPreviewEnabled) ShowAssetPreview();
+                    }
                     if (row.Contains(Event.current.mousePosition) && Event.current.type == EventType.ContextClick)
                     { SelectAsset(asset); AssetMenu(asset); Event.current.Use(); }
                 }
                 if (libraryItems.Count == 0 && libraryType != 0 && libraryType != 5) GUILayout.Label("拖入素材，或更改筛选条件", EditorStyles.wordWrappedMiniLabel);
+            }
+            HandleDrop(new Rect(Vector2.zero, floatingBodySize), null, seconds, false);
+        }
+
+        private Vector2 actionPreviewScroll;
+        private bool actionPreviewAudio;
+
+        private void StopActionLibraryPreview()
+        {
+            DisposeEffectPreview();
+            if (assetPreview) DestroyImmediate(assetPreview);
+            if (actionPreviewAudio) WorkbenchPresentation.StopAudioPreview();
+            actionPreviewAudio = false;
+            actionPreviewScroll = Vector2.zero;
+        }
+
+        private void DrawActionLibraryPreview()
+        {
+            using var scroll = new EditorGUILayout.ScrollViewScope(actionPreviewScroll);
+            actionPreviewScroll = scroll.scrollPosition;
+            if (!librarySelection && libraryEffect < 0)
+            {
+                GUILayout.Label("在动作素材中选择要预览的素材", WorkbenchChrome.Hint);
+                return;
             }
             DrawLibraryEffectPreview();
             if (librarySelection && !(librarySelection is GameObject effectPrefab && IsEffectPrefab(effectPrefab)))
@@ -182,10 +207,12 @@ namespace BladeLab.Editor
                     if (GUILayout.Button("添加到…", WorkbenchChrome.Standard)) AssetMenu(librarySelection);
                     if (GUILayout.Button("收藏", WorkbenchChrome.Standard, GUILayout.Width(44))) RememberAsset("favorites", librarySelection, !AssetList("favorites").Contains(AssetToken(librarySelection)));
                 }
-                if (librarySelection is AudioClip sound && GUILayout.Button("试听", WorkbenchChrome.Standard)) WorkbenchPresentation.PlayPreview(sound, 0, false);
+                if (librarySelection is AudioClip sound && GUILayout.Button("试听", WorkbenchChrome.Standard))
+                {
+                    WorkbenchPresentation.StopAudioPreview();
+                    actionPreviewAudio = WorkbenchPresentation.TryPlayPreview(sound, 0, false);
+                }
             }
-            HandleDrop(new Rect(0, 24 + ShellExtraToolbarHeight, ShowActionSidebars ? Mathf.Min(leftWidth, WorkspaceWidth * .22f) : WorkspaceWidth,
-                WorkspaceHeight - 48 - ShellExtraToolbarHeight), null, seconds, false);
         }
         private void AssetMenu(Object asset)
         {

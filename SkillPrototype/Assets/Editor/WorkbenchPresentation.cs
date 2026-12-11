@@ -30,6 +30,7 @@ namespace BladeLab.Editor
         private static bool previewPlaying;
         private static string audioStatus;
         private static int cueIndex, selectedVariant, enemyIndex;
+        internal static SlimeKind SelectedEnemyKind => enemyIndex == 0 ? SlimeKind.Hopper : SlimeKind.Spitter;
         private static bool showMix;
 
         public static void Draw(CombatPresentation draft, int page)
@@ -96,7 +97,7 @@ namespace BladeLab.Editor
             {
                 using (new EditorGUI.IndentLevelScope())
                 {
-                    Field(mix, "Master", "主音量");
+                    Field(mix, "Master", "战斗音量");
                     DrawBus(mix, "Sword", "剑技总线");
                     DrawBus(mix, "Gun", "枪械总线");
                     DrawBus(mix, "Impact", "受击总线");
@@ -200,23 +201,33 @@ namespace BladeLab.Editor
 
         private static void DrawEnemies(SerializedObject editor, CombatPresentation draft)
         {
-            enemyIndex = GUILayout.Toolbar(enemyIndex, new[] { "冲撞史莱姆", "吐球史莱姆" });
+            enemyIndex = GUILayout.Toolbar(enemyIndex, new[] { "冲撞史莱姆", "吐球史莱姆" }, WorkbenchChrome.Tab);
             bool hopper = enemyIndex == 0;
             var tuning = editor.FindProperty(hopper ? nameof(CombatPresentation.Hopper) : nameof(CombatPresentation.Spitter));
+            EditorGUILayout.Space(5f);
+            EditorGUILayout.LabelField("基础属性", EditorStyles.miniBoldLabel);
             Field(tuning, "Health", "生命值");
             Field(tuning, "BodyRadius", "判定半径（米）");
+            EditorGUILayout.Space(5f);
+            EditorGUILayout.LabelField("感知与接近", EditorStyles.miniBoldLabel);
             Field(tuning, "DetectionRange", "发现距离（米）");
             Field(tuning, "AttackRange", "停止接近 / 攻击触发（米）");
             Field(tuning, "InitialWait", "入场等待（秒）");
+            EditorGUILayout.Space(5f);
+            EditorGUILayout.LabelField("跳跃", EditorStyles.miniBoldLabel);
             Field(tuning, "HopDistance", "每次接近距离（米）");
             Field(tuning, "HopDuration", "每次接近耗时（秒）");
             Field(tuning, "HopHeight", "跳跃高度（米）");
+            EditorGUILayout.Space(5f);
+            EditorGUILayout.LabelField("攻击", EditorStyles.miniBoldLabel);
             Field(tuning, "Telegraph", "攻击预警（秒）");
             Field(tuning, "Recovery", "攻击后恢复 / 冷却（秒）");
             Field(tuning, "Reach", hopper ? "冲撞最长距离（米）" : "吐球最大射程（米）");
             Field(tuning, "Speed", hopper ? "冲撞速度（米/秒）" : "黏液弹速度（米/秒）");
             if (!hopper) Field(tuning, "ProjectileRadius", "黏液弹半径（米）");
             Field(tuning, "Damage", "命中伤害");
+            EditorGUILayout.Space(5f);
+            EditorGUILayout.LabelField("重生", EditorStyles.miniBoldLabel);
             Field(tuning, "Respawn", "击败后重生（秒）");
 
             SlimeTuning values = draft.SlimeFor(hopper ? SlimeKind.Hopper : SlimeKind.Spitter);
@@ -227,7 +238,14 @@ namespace BladeLab.Editor
             if (!EditorApplication.isPlaying) return;
             var game = UnityEngine.Object.FindObjectOfType<PracticeScene>()?.Game;
             if (game == null || !game.MonstersEnabled || game.Encounter == null) return;
-            SlimeAgent slime = game.Encounter[enemyIndex];
+            SlimeAgent slime = null;
+            for (int i = 0; i < game.Encounter.Count; i++)
+            {
+                if (game.Encounter[i].Kind != SelectedEnemyKind) continue;
+                slime = game.Encounter[i];
+                break;
+            }
+            if (slime == null) return;
             EditorGUILayout.LabelField("当前试玩状态", EditorStyles.boldLabel);
             EditorGUILayout.LabelField(PhaseLabel(slime.Phase), $"{slime.Health}/{slime.MaxHealth} HP   {slime.PhaseProgress:P0}");
             EditorGUILayout.LabelField("当前锁定路径", $"{slime.AttackLength:F2} 米");

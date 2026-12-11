@@ -139,7 +139,7 @@ namespace BladeLab.Editor
             var runtime = new GameObject("关卡运行时", typeof(PracticeEnvironment), typeof(PracticeLevel));
             runtime.GetComponent<PracticeEnvironment>().ConfigureBlockers(blockers.ToArray());
             var level = runtime.GetComponent<PracticeLevel>();
-            level.Configure(asset, layout.Data);
+            level.Configure(asset, layout.Data, layout);
             var cam = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener)).GetComponent<Camera>();
             cam.tag = "MainCamera";
             Vector3 focus = level.Spawn.Position + new Vector3(1.45f, .28f, .20f);

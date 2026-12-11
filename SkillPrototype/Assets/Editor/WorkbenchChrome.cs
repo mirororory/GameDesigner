@@ -52,6 +52,15 @@ namespace BladeLab.Editor
             if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(rect, color);
         }
 
+        internal static void PaintFloatingSurface(Rect rect, bool focused)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            Current.FloatShadow.Draw(new Rect(rect.x - 2f, rect.y + 4f, rect.width + 4f, rect.height + 1f),
+                GUIContent.none, false, false, false, false);
+            var skin = focused ? Current.FloatFocus : Current.FloatSurface;
+            skin.Draw(rect, GUIContent.none, false, false, false, false);
+        }
+
         internal static void Separate()
         {
             var rect = GUILayoutUtility.GetRect(5f, ControlHeight, GUILayout.Width(5f));
@@ -140,6 +149,7 @@ namespace BladeLab.Editor
         {
             internal readonly GUIStyle Bar, Button, Primary, Secondary, Toggle, Tab, Row, Danger, Field, Popup;
             internal readonly GUIStyle Standard, Small, Compact, Card, Panel, Hint, Number, TextArea, Slider, Thumb;
+            internal readonly GUIStyle FloatSurface, FloatFocus, FloatShadow;
             private GUIStyle foldout;
 
             internal Styles(Palette p)
@@ -180,6 +190,13 @@ namespace BladeLab.Editor
                 Card = new GUIStyle(Toggle) { fixedHeight = 0f, stretchWidth = true, padding = new RectOffset(8, 8, 6, 6) };
                 Panel = new GUIStyle(Card);
                 State(Panel.normal, Patch(p.Panel, p.Border, radius: 0f), p.Text);
+                FloatSurface = new GUIStyle { border = Insets() };
+                State(FloatSurface.normal, Patch(p.Panel, p.Border, radius: 6f), p.Text);
+                FloatFocus = new GUIStyle(FloatSurface);
+                State(FloatFocus.normal, Patch(p.Panel, p.SelectedBorder, radius: 6f), p.Text);
+                FloatShadow = new GUIStyle(FloatSurface);
+                var shadow = new Color(0f, 0f, 0f, .16f);
+                State(FloatShadow.normal, Patch(shadow, shadow, radius: 6f), p.Text);
                 Hint = new GUIStyle { alignment = TextAnchor.MiddleLeft, clipping = TextClipping.Clip, fontSize = 11 };
                 Hint.normal.textColor = p.Muted;
                 Slider = new GUIStyle { fixedHeight = 14f, stretchWidth = true, border = Insets(), margin = new RectOffset(3, 3, 4, 4) };

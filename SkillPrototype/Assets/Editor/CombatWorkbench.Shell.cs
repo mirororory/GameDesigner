@@ -29,7 +29,6 @@ namespace BladeLab.Editor
         private LevelEditorWindow levelPanel;
         private WorkbenchAssistantWindow assistantPanel;
         private Vector2 skillSetupScroll;
-        private Rect graphInputClip;
         private bool graphHasKeyboard;
         private float graphPaneWidth, graphPaneWidthHint;
         [SerializeField] private List<NavigationPoint> back = new List<NavigationPoint>();
@@ -50,14 +49,18 @@ namespace BladeLab.Editor
             public float Seconds;
         }
 
-        private bool ShowGraphBesideAction => graphBesideAction && WorkspaceWidth >= MinimumSplitWidth;
-        private bool ShowActionSidebars => !focusWorkspace && WorkspaceWidth >= (ShowGraphBesideAction ? 1520f : 720f);
-        private bool CompactShell => WorkspaceWidth < 660f;
-        private bool NarrowShell => WorkspaceWidth < 440f;
-        private const float ShellExtraToolbarHeight = 0f;
+        private bool ShowGraphBesideAction
+        {
+            get
+            {
+                var placement = FloatState(FloatTool.Graph);
+                return !placement.Closed && (graphBesideAction || placement.OpenAcrossModes);
+            }
+        }
+        private bool CompactShell => FloatShellContentWidth < 650f;
         internal bool IsLevelPanelVisible => page == LevelPage;
         internal WorkbenchGraph ActiveGraph => GraphEditor.Asset;
-        private bool GraphOwnsShortcuts => (page == GraphPage || ShowGraphBesideAction) && graphHasKeyboard;
+        private bool GraphOwnsShortcuts => floatFocus == FloatTool.Graph && graphHasKeyboard;
 
         private void RememberTimelineSelection()
         {
@@ -114,7 +117,7 @@ namespace BladeLab.Editor
                 graphSource = GraphEditor.SourceAsset;
                 graphNode = null;
             }
-            SwitchPage(GraphPage, remember: false);
+            OpenFloatingPage(GraphPage, remember: false);
         }
 
         internal void FocusGraphNode(WorkbenchGraph graph, string nodeId)
@@ -152,7 +155,7 @@ namespace BladeLab.Editor
         {
             var window = GetWorkbench();
             var panel = window.GetLevelPanel();
-            window.SwitchPage(LevelPage);
+            window.OpenFloatingPage(LevelPage);
             panel.OpenLayout(layout);
             window.Focus();
             return panel;
@@ -176,7 +179,7 @@ namespace BladeLab.Editor
             return assistantPanel;
         }
 
-        internal void ShowAssistantPanel() => SwitchPage(AssistantPage);
+        internal void ShowAssistantPanel() => OpenFloatingPage(AssistantPage);
 
         private void DisposeHostedPanels()
         {
@@ -186,6 +189,12 @@ namespace BladeLab.Editor
             assistantPanel = null;
         }
 
+        private void OpenFloatingPage(int next, bool remember = true)
+        {
+            if (next == page) OpenFloatingTool(PrimaryFloatingTool(next), keepOpen: false);
+            else SwitchPage(next, remember);
+        }
+
         private void SwitchPage(int next, bool remember = true)
         {
             if (next == page) return;
@@ -193,7 +202,8 @@ namespace BladeLab.Editor
             if (page == LevelPage && levelPanel) levelPanel.Deactivate();
             StopPlayback();
             page = next;
-            shortWindowScroll = Vector2.zero;
+            OpenFloatingTool(PrimaryFloatingTool(next), keepOpen: false);
+            floatOpenOnCompact = false;
             if (page == LevelPage) SceneView.RepaintAll();
             graphHasKeyboard = false;
             if (Event.current != null) GUI.FocusControl(null);
@@ -350,9 +360,8 @@ namespace BladeLab.Editor
 
         private void OpenTimelineSelection()
         {
-            compactPage = 4;
-            focusWorkspace = false;
             SwitchPage(0);
+            OpenFloatingTool(FloatTool.Parameters, keepOpen: false);
             StopPlayback();
         }
 
@@ -372,62 +381,76 @@ namespace BladeLab.Editor
 
         private void DrawShellToolbar()
         {
-            using (new EditorGUILayout.HorizontalScope(WorkbenchChrome.Bar))
+            using (new EditorGUILayout.HorizontalScope())
             {
-                using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode || back.Count == 0))
-                    if (GUILayout.Button(new GUIContent("‹", "返回上个编辑位置"), WorkbenchChrome.Button, GUILayout.Width(19f)))
-                        Navigate(back, forward);
-                using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode || forward.Count == 0))
-                    if (GUILayout.Button(new GUIContent("›", "前往下个编辑位置"), WorkbenchChrome.Button, GUILayout.Width(19f)))
-                        Navigate(forward, back);
+                float width = FloatShellContentWidth;
+                if (width < 250f)
+                {
+                    if (GUILayout.Button(new GUIContent("工作台菜单", "页面、面板、保存和缩放"), WorkbenchChrome.Secondary))
+                        DrawShellMenu();
+                    HandleShellDrop(GUILayoutUtility.GetLastRect(), page);
+                    return;
+                }
+                if (width >= 360f)
+                {
+                    using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode || back.Count == 0))
+                        if (GUILayout.Button(new GUIContent("‹", "返回上个编辑位置"), WorkbenchChrome.Button, GUILayout.Width(19f)))
+                            Navigate(back, forward);
+                    using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode || forward.Count == 0))
+                        if (GUILayout.Button(new GUIContent("›", "前往下个编辑位置"), WorkbenchChrome.Button, GUILayout.Width(19f)))
+                            Navigate(forward, back);
+                }
                 if (CompactShell)
                 {
                     int next = WorkbenchChrome.Popup(page, ShellPages, GUILayout.MinWidth(70));
-                    if (next != page) SwitchPage(next);
+                    if (next != page) OpenFloatingPage(next);
                     HandleShellDrop(GUILayoutUtility.GetLastRect(), page);
                 }
                 else
                     for (int i = 0; i < ShellPages.Length; i++)
                     {
                         Rect tab = GUILayoutUtility.GetRect(new GUIContent(ShellPages[i]), WorkbenchChrome.Tab);
-                        if (GUI.Toggle(tab, page == i, ShellPages[i], WorkbenchChrome.Tab) && page != i)
-                            SwitchPage(i);
+                        if (GUI.Toggle(tab, page == i, ShellPages[i], WorkbenchChrome.Tab) != (page == i))
+                            OpenFloatingPage(i);
                         HandleShellDrop(tab, i);
                     }
+                if (page == 0 && width >= 560f &&
+                    GUILayout.Button(new GUIContent(Labels[action], "选择动作"), WorkbenchChrome.Button, GUILayout.MaxWidth(90f)))
+                    OpenFloatingTool(FloatTool.Actions);
                 GUILayout.FlexibleSpace();
-                if (WorkspaceWidth >= 1260f && (page == LevelPage || page == GraphPage))
+                if (width >= 760f && (page == LevelPage || page == GraphPage))
                     DrawLevelContext();
-                if (WorkspaceWidth >= 410f && GUILayout.Button("资产管理", WorkbenchChrome.Secondary))
+                if (width >= 470f && GUILayout.Button("资产管理", WorkbenchChrome.Secondary))
                     WorkbenchAssetManagerWindow.Open();
+                if (GUILayout.Button("面板", WorkbenchChrome.Secondary)) DrawFloatingToolsMenu();
                 DrawShellCommands();
             }
         }
 
-        private void DrawLevelContext()
+        private string LevelContextTitle()
         {
-            if (!levelPanel || !WorkbenchTrials.SelectedLevel) return;
+            if (!levelPanel || !WorkbenchTrials.SelectedLevel) return null;
             var element = levelPanel.CurrentElementLabel;
             var enemy = levelPanel.SelectedIssueEnemy;
             if (page == GraphPage && (!enemy || !graphSource ||
-                (WorkbenchDocumentStore.Edit(enemy).Behavior != graphSource && WorkbenchDocumentStore.Edit(enemy).Logic != graphSource))) return;
-            var title = WorkbenchTrials.SelectedLevel.name + (string.IsNullOrEmpty(element) ? "" : " › "+element);
-            if (GUILayout.Button(new GUIContent(title,"返回此关卡与出生点"), WorkbenchChrome.Button,GUILayout.MaxWidth(200)))
-                SwitchPage(LevelPage);
+                (WorkbenchDocumentStore.Edit(enemy).Behavior != graphSource && WorkbenchDocumentStore.Edit(enemy).Logic != graphSource))) return null;
+            return WorkbenchTrials.SelectedLevel.name + (string.IsNullOrEmpty(element) ? "" : " › " + element);
+        }
+
+        private void DrawLevelContext()
+        {
+            string title = LevelContextTitle();
+            if (string.IsNullOrEmpty(title)) return;
+            if (GUILayout.Button(new GUIContent(title, "返回此关卡与出生点 · " + title), WorkbenchChrome.Button, GUILayout.MaxWidth(90)))
+                OpenFloatingPage(LevelPage);
         }
 
         private void DrawShellCommands()
         {
-            if ((page == 0 || page == GraphPage) && WorkspaceWidth >= MinimumSplitWidth &&
-                GUILayout.Toggle(ShowGraphBesideAction && page == 0, "动作与图并排", WorkbenchChrome.Button) != (ShowGraphBesideAction && page == 0))
-            {
-                graphBesideAction = page == GraphPage || !graphBesideAction;
-                compactPage = 0;
-                SwitchPage(0);
-                graphHasKeyboard = graphBesideAction;
-            }
-            if (WorkspaceWidth >= 360f) DrawUiScale();
+            float width = FloatShellContentWidth;
+            if (width >= 420f) DrawUiScale();
             if (GUILayout.Button("更多", WorkbenchChrome.Button)) DrawShellMenu();
-            bool compactSave = WorkspaceWidth < 320f;
+            bool compactSave = width < 380f;
             if (page == PetriPage)
             {
                 using (new EditorGUI.DisabledScope(!petriLayout || EditorApplication.isPlayingOrWillChangePlaymode))
@@ -437,8 +460,8 @@ namespace BladeLab.Editor
             }
             bool dirty = HasWorkspaceDraft;
             string saveLabel = compactSave ? "保存" : "保存到项目";
-            if (dirty && WorkspaceWidth < 780f) saveLabel += " *";
-            if (dirty && WorkspaceWidth >= 780f)
+            if (dirty && width < 780f) saveLabel += " *";
+            if (dirty && width >= 780f)
                 GUILayout.Label("未保存", EditorStyles.miniLabel);
             using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
                 if (GUILayout.Button(new GUIContent(saveLabel, dirty ? "审核未保存的草稿并保存到项目" : "保存到项目"), WorkbenchChrome.Primary))
@@ -448,7 +471,27 @@ namespace BladeLab.Editor
         private void DrawShellMenu()
         {
             var menu = new GenericMenu();
+            if (FloatShellContentWidth < 360f)
+            {
+                if (FloatShellContentWidth < 250f)
+                {
+                    for (int i = 0; i < ShellPages.Length; i++)
+                    {
+                        int destination = i;
+                        menu.AddItem(new GUIContent("页面/" + ShellPages[destination]), page == destination, () => OpenFloatingPage(destination));
+                    }
+                    AddFloatingToolsMenu(menu, "面板/");
+                    bool petri = page == PetriPage;
+                    var save = new GUIContent(petri ? "保存培养皿" : "保存到项目");
+                    if (EditorApplication.isPlayingOrWillChangePlaymode || petri && !petriLayout) menu.AddDisabledItem(save);
+                    else menu.AddItem(save, false, () => { if (petri) AssetDatabase.SaveAssetIfDirty(petriLayout); else ReviewSave(); });
+                }
+                AddHistoryCommand(menu, "编辑历史/返回上个编辑位置", back, forward);
+                AddHistoryCommand(menu, "编辑历史/前往下个编辑位置", forward, back);
+                menu.AddSeparator("");
+            }
             menu.AddItem(new GUIContent("资产管理"), false, WorkbenchAssetManagerWindow.Open);
+            menu.AddItem(new GUIContent("资产预览"), AssetPreviewVisible, () => SetAssetPreviewVisible(!AssetPreviewVisible));
             menu.AddItem(new GUIContent("示例/三敌训练室 · 编辑远程哨兵"), false, OpenSentryExample);
             var baseline = new GUIContent("示例/三敌训练室 · 录制哨兵 5.5 米基准");
             if (EditorApplication.isPlayingOrWillChangePlaymode) menu.AddDisabledItem(baseline);
@@ -456,32 +499,32 @@ namespace BladeLab.Editor
             var collisionBaseline = new GUIContent("示例/三敌训练室 · 录制哨兵碰撞基准");
             if (EditorApplication.isPlayingOrWillChangePlaymode) menu.AddDisabledItem(collisionBaseline);
             else menu.AddItem(collisionBaseline, false, StartSentryCollisionTake);
-            menu.AddItem(new GUIContent("关卡与环境"), false, () => SwitchPage(LevelPage));
-            menu.AddItem(new GUIContent("试验场"), false, () => SwitchPage(2));
+            menu.AddItem(new GUIContent("关卡与环境"), false, () => OpenFloatingPage(LevelPage));
+            if (page == LevelPage || page == GraphPage)
+            {
+                string levelTitle = LevelContextTitle();
+                if (!string.IsNullOrEmpty(levelTitle))
+                    menu.AddItem(new GUIContent("返回此关卡与出生点/" + levelTitle), false, () => OpenFloatingPage(LevelPage));
+            }
+            menu.AddItem(new GUIContent("试验场"), false, () => OpenFloatingPage(2));
             if (WorkbenchTrials.SelectedLevel && !EditorApplication.isPlayingOrWillChangePlaymode)
                 menu.AddItem(new GUIContent("使用草稿试玩已选关卡"), false, StartLevelTrial);
             menu.AddItem(new GUIContent("导入本机手感"), false, ImportLocal);
             menu.AddItem(new GUIContent("重读动作与表现"), false, Reload);
             AddDraftCommands(menu);
-            menu.AddItem(new GUIContent("角色与挂点"), false, () => { compactPage = 3; libraryTab = 2; SwitchPage(0); });
-            menu.AddItem(new GUIContent("装备与动作集"), false, () => { config = 7; SwitchPage(1); });
-            menu.AddItem(new GUIContent("界面缩放/一键推荐"), false, () => SetUiScale(RecommendedScale()));
-            menu.AddItem(new GUIContent("界面缩放/70%"), Mathf.Approximately(uiScale, .7f), () => SetUiScale(.7f));
-            for (float amount = .75f; amount <= 2.5f; amount += .25f)
-            {
-                float scale = amount;
-                menu.AddItem(new GUIContent($"界面缩放/{scale:P0}"), Mathf.Approximately(uiScale, scale), () => SetUiScale(scale));
-            }
-            menu.AddItem(new GUIContent("恢复布局"), false, () =>
-            {
-                focusWorkspace = false;
-                graphBesideAction = false;
-                leftWidth = 188f;
-                rightWidth = 250f;
-                timelineHeight = 240f;
-            });
-            menu.AddItem(new GUIContent("专注模式"), focusWorkspace, () => focusWorkspace = !focusWorkspace);
+            menu.AddItem(new GUIContent("角色与挂点"), false, () => { SwitchPage(0); OpenFloatingTool(FloatTool.Objects); });
+            menu.AddItem(new GUIContent("装备与动作集"), false, OpenEquipmentSettings);
+            AddUiScaleMenu(menu);
+            menu.AddItem(new GUIContent("恢复布局"), false, RestoreFloatLayout);
+            menu.AddItem(new GUIContent("专注模式"), focusWorkspace, () => { focusWorkspace = !focusWorkspace; Repaint(); });
             menu.ShowAsContext();
+        }
+
+        private void AddHistoryCommand(GenericMenu menu, string name, List<NavigationPoint> source, List<NavigationPoint> destination)
+        {
+            var label = new GUIContent(name);
+            if (EditorApplication.isPlayingOrWillChangePlaymode || source.Count == 0) menu.AddDisabledItem(label);
+            else menu.AddItem(label, false, () => Navigate(source, destination));
         }
 
         private void OpenSentryExample()
@@ -584,8 +627,8 @@ namespace BladeLab.Editor
                 bool timeline = GUILayout.Toggle(ShowGraphTimeline, "动作时间轴", WorkbenchChrome.Button);
                 if (decision) decisionTimeline = timeline;
                 else graphTimeline = timeline;
-                if (graphSource && !NarrowShell && GUILayout.Button("查看引用", WorkbenchChrome.Button)) FindUsage(graphSource);
-                if (!NarrowShell && FindGraphWindow(graph) is ActionGameplayEvent window &&
+                if (graphSource && floatingBodySize.x >= 390f && GUILayout.Button("查看引用", WorkbenchChrome.Button)) FindUsage(graphSource);
+                if (floatingBodySize.x >= 480f && FindGraphWindow(graph) is ActionGameplayEvent window &&
                     GUILayout.Button("定位引用窗口", WorkbenchChrome.Button))
                 {
                     RecordNavigation();
@@ -600,41 +643,32 @@ namespace BladeLab.Editor
                 setupHeight += EditorGUIUtility.singleLineHeight + 5f;
                 if (showSkillSetup)
                 {
-                    float scrollHeight = Mathf.Min(250f, WorkspaceHeight * .38f);
+                    float scrollHeight = Mathf.Min(220f, floatingBodySize.y * .38f);
                     setupHeight += scrollHeight;
                     using var scroll = new EditorGUILayout.ScrollViewScope(skillSetupScroll, GUILayout.Height(scrollHeight));
                     skillSetupScroll = scroll.scrollPosition;
                     DrawSkillSetup();
                 }
             }
-            float timelineReserve = ShowGraphTimeline ? GraphTimelineHeight + 88f + ExtraTimelineToolbarHeight(WorkspaceWidth) : 0f;
-            DrawGraphPanel(setupHeight + timelineReserve);
-            if (ShowGraphTimeline)
-            {
-                drawingGraphTimeline = true;
-                try { DrawTimeline(); }
-                finally { drawingGraphTimeline = false; }
-            }
+            DrawGraphPanel(setupHeight);
         }
 
-        private float GraphTimelineHeight => Mathf.Clamp(WorkspaceHeight * .23f, 110f, timelineHeight);
+        private float GraphTimelineHeight => Mathf.Max(95f, floatingBodySize.y - 75f);
 
-        private void DrawGraphPanel(float reservedHeight = 0f, float paneWidth = 0f)
+        private void DrawGraphPanel(float reservedHeight)
         {
-            float height = Mathf.Max(240f, WorkspaceHeight - 55f - ShellExtraToolbarHeight - reservedHeight);
-            float width = paneWidth > 0f ? paneWidth : WorkspaceWidth - (WorkspaceHeight < 440f ? 16f : 0f);
+            float height = Mathf.Max(80f, floatingBodySize.y - reservedHeight);
+            float width = floatingBodySize.x;
             Rect area = GUILayoutUtility.GetRect(100f, height, GUILayout.ExpandWidth(true));
             if (Event.current.type == EventType.Layout)
                 area = new Rect(0f, 0f, Mathf.Approximately(width, graphPaneWidthHint) ? graphPaneWidth : width, height);
             if (Event.current.type == EventType.Repaint)
             {
-                var min = GUIUtility.GUIToScreenPoint(area.min);
-                graphInputClip = new Rect(min, GUIUtility.GUIToScreenPoint(area.max) - min);
                 graphPaneWidth = area.width;
                 graphPaneWidthHint = width;
             }
             using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
-                GraphEditor.Draw(area, page == GraphPage && WorkspaceHeight >= 585f && !showSkillSetup ? this : null);
+                GraphEditor.Draw(area, this);
             graphSource = GraphEditor.SourceAsset;
             graphNode = GraphEditor.SelectedNodeId;
         }

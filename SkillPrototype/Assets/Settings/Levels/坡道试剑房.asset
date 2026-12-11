@@ -125,3 +125,5 @@ MonoBehaviour:
       AmbientVolume: 0.35
       Fog: 0
   AmbientClip: {fileID: 0}
+  MusicClip: {fileID: 8300000, guid: 96b218d8ebcd40ae9cb1515146e8c0ac, type: 3}
+  MusicVolume: 0.36

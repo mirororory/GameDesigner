@@ -40,7 +40,7 @@ namespace BladeLab.Editor
             window.jointInspection = true;
             window.collisionExpanded = true;
             window.collisionAttack = window.collisionProjectile = true;
-            window.compactPage = window.ShowActionSidebars ? 0 : 4;
+            window.OpenFloatingTool(FloatTool.Parameters, keepOpen: false);
             window.Focus();
             window.Repaint();
         }
@@ -62,7 +62,6 @@ namespace BladeLab.Editor
             if (!Sword) return false;
             collisionExpanded = EditorGUILayout.Foldout(collisionExpanded, "攻击碰撞体与结算窗口", true, WorkbenchChrome.Foldout);
             if (!collisionExpanded) return false;
-            if (!ShowActionSidebars && GUILayout.Button("返回动作预览", WorkbenchChrome.Small)) compactPage = 0;
             if (collisionContextWeapon && collisionWeaponKey == SequenceWorkspaceKey &&
                 GUILayout.Button($"预览采用原型武器 · {collisionContextWeapon.name} · 恢复当前装备", WorkbenchChrome.Small))
             {
