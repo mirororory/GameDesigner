@@ -1,0 +1,208 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 270ae4f4aa374788b47da22123797b29, type: 3}
+  m_Name: RangedSentryLogic
+  m_EditorClassIdentifier:
+  DataLinks: []
+  Projections: []
+  Kind: 2
+  EntryNode: guard
+  Nodes:
+  - Id: guard
+    Title: 远端观察
+    Key: Guard
+    Kind: 9
+    Position: {x: 0, y: 0}
+    Value: 0.55
+    Action: 0
+    Clip: {fileID: 0}
+  - Id: retreat
+    Title: 后跳拉开
+    Key: Retreat
+    Kind: 9
+    Position: {x: 220, y: 0}
+    Value: 0.57
+    Action: 0
+    Clip: {fileID: 0}
+  - Id: telegraph
+    Title: 瞄准发射
+    Key: Telegraph
+    Kind: 9
+    Position: {x: 440, y: 0}
+    Value: 0.76
+    Action: 0
+    Clip: {fileID: 0}
+  - Id: recover
+    Title: 再次索敌
+    Key: Recover
+    Kind: 9
+    Position: {x: 0, y: 150}
+    Value: 0.95
+    Action: 0
+    Clip: {fileID: 0}
+  - Id: stagger
+    Title: 受击硬直
+    Key: Stagger
+    Kind: 9
+    Position: {x: 665, y: 0}
+    Value: 0.31
+    Action: 0
+    Clip: {fileID: 0}
+  - Id: dead
+    Title: 战败
+    Key: Dead
+    Kind: 9
+    Position: {x: 665, y: 150}
+    Value: 0
+    Action: 0
+    Clip: {fileID: 0}
+  Edges:
+  - From: guard
+    To: retreat
+    Condition: 18
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 5
+    Interrupt: 0
+  - From: guard
+    To: telegraph
+    Condition: 18
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 6
+    Interrupt: 0
+  - From: guard
+    To: guard
+    Condition: 18
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 7
+    Interrupt: 0
+  - From: guard
+    To: dead
+    Condition: 19
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 0
+    Interrupt: 1
+  - From: guard
+    To: stagger
+    Condition: 14
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 1
+    Interrupt: 1
+  - From: retreat
+    To: retreat
+    Condition: 18
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 5
+    Interrupt: 0
+  - From: retreat
+    To: telegraph
+    Condition: 18
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 6
+    Interrupt: 0
+  - From: retreat
+    To: guard
+    Condition: 18
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 7
+    Interrupt: 0
+  - From: retreat
+    To: dead
+    Condition: 19
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 0
+    Interrupt: 1
+  - From: retreat
+    To: stagger
+    Condition: 14
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 1
+    Interrupt: 1
+  - From: telegraph
+    To: recover
+    Condition: 0
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 5
+    Interrupt: 0
+  - From: telegraph
+    To: dead
+    Condition: 19
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 0
+    Interrupt: 1
+  - From: telegraph
+    To: stagger
+    Condition: 14
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 1
+    Interrupt: 1
+  - From: recover
+    To: retreat
+    Condition: 18
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 5
+    Interrupt: 0
+  - From: recover
+    To: telegraph
+    Condition: 18
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 6
+    Interrupt: 0
+  - From: recover
+    To: guard
+    Condition: 18
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 7
+    Interrupt: 0
+  - From: recover
+    To: dead
+    Condition: 19
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 0
+    Interrupt: 1
+  - From: recover
+    To: stagger
+    Condition: 14
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 1
+    Interrupt: 1
+  - From: stagger
+    To: guard
+    Condition: 15
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 5
+    Interrupt: 0
+  - From: stagger
+    To: dead
+    Condition: 19
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 0
+    Interrupt: 1

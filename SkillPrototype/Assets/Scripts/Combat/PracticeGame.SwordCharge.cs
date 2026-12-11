@@ -6,6 +6,7 @@ namespace BladeLab
     {
         private const int NoSwordStepBody = -2;
         private const int DummySwordStepBody = -1;
+        private const int WorkbenchSwordStepBody = -3;
         private bool swordStepBlocked;
         private int swordStepBody;
         private float swordStepBodyDepth;
@@ -87,7 +88,8 @@ namespace BladeLab
         }
 
         private float SwordObstacleDepth(int obstacle, Vector3 origin, Vector3 forward)
-            => Vector3.Dot((obstacle == DummySwordStepBody ? dummy.position : Encounter[obstacle].Position) - origin, forward);
+            => Vector3.Dot((obstacle == WorkbenchSwordStepBody ? workbenchObstacle.position :
+                obstacle == DummySwordStepBody ? dummy.position : Encounter[obstacle].Position) - origin, forward);
 
         private float ActiveRemainingSwordStep(SwordFootprint footprint)
             => swordStepBlocked ? 0f : footprint.Step - ActiveSwordStepAt(footprint, Elapsed);
@@ -124,7 +126,7 @@ namespace BladeLab
         private float LimitSwordStep(Vector3 origin, Vector3 forward, float distance)
             => LimitSwordStep(origin, forward, distance, out _);
 
-        private float LimitSwordStep(Vector3 origin, Vector3 forward, float distance, out int obstacle)
+        private float LimitSwordStep(Vector3 origin, Vector3 forward, float distance, out int obstacle, string environmentAction = null)
         {
             if (distance == 0f)
             {
@@ -132,7 +134,7 @@ namespace BladeLab
                 return 0f;
             }
             float sign = Mathf.Sign(distance);
-            return sign * LimitTravel(origin, forward * sign, Mathf.Abs(distance), true, out obstacle);
+            return sign * LimitTravel(origin, forward * sign, Mathf.Abs(distance), true, out obstacle, environmentAction);
         }
     }
 }

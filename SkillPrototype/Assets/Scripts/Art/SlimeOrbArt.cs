@@ -5,7 +5,6 @@ namespace BladeLab
 {
     public sealed class SlimeOrbArt : MonoBehaviour
     {
-        private const float SplashDuration = .24f;
         private const int DropCount = 7;
         private static readonly Color GooColor = new Color32(208, 165, 255, 255);
         private readonly Transform[] drops = new Transform[DropCount];
@@ -17,10 +16,10 @@ namespace BladeLab
         private Transform splash;
         private LineRenderer ring;
         private Material splashMaterial;
-        private float splashTime;
+        private float splashTime, splashDuration;
         private bool impact;
 
-        public void Build()
+        public void Build(GameObject projectile = null)
         {
             if (parts != null)
                 return;
@@ -32,12 +31,17 @@ namespace BladeLab
 
             flight = ArenaArtParts.Pivot(transform, "Airborne goo", Vector3.zero);
             core = ArenaArtParts.Pivot(flight, "Orb core", Vector3.zero);
-            AddDrop(core, "Orb shell", Vector3.zero, new Vector3(.36f, .34f, .47f), shell);
-            AddDrop(core, "Upper shine", new Vector3(-.042f, .106f, .086f), new Vector3(.19f, .15f, .22f), light);
-            AddDrop(core, "Orb wake", Vector3.back * .228f, new Vector3(.25f, .23f, .37f), shell);
             tail = ArenaArtParts.Pivot(flight, "Trailing drops", Vector3.back * .45f);
-            AddDrop(tail, "Large drop", new Vector3(.036f, -.016f, -.053f), new Vector3(.15f, .16f, .20f), tailGel);
-            AddDrop(tail, "Small drop", new Vector3(-.07f, -.08f, -.25f), new Vector3(.075f, .084f, .13f), shell);
+            if (projectile)
+                SlimeArt.InstantiatePresentation(projectile, flight);
+            else
+            {
+                AddDrop(core, "Orb shell", Vector3.zero, new Vector3(.36f, .34f, .47f), shell);
+                AddDrop(core, "Upper shine", new Vector3(-.042f, .106f, .086f), new Vector3(.19f, .15f, .22f), light);
+                AddDrop(core, "Orb wake", Vector3.back * .228f, new Vector3(.25f, .23f, .37f), shell);
+                AddDrop(tail, "Large drop", new Vector3(.036f, -.016f, -.053f), new Vector3(.15f, .16f, .20f), tailGel);
+                AddDrop(tail, "Small drop", new Vector3(-.07f, -.08f, -.25f), new Vector3(.075f, .084f, .13f), shell);
+            }
 
             splashMaterial = parts.RibbonMaterial();
             splashMaterial.name = "Dispersing goo";
@@ -84,16 +88,18 @@ namespace BladeLab
             tail.localScale = new Vector3(1f, 1f, 1f + pulse * .14f);
         }
 
-        public void Impact()
+        public void Impact(float duration = .24f, float size = 1f)
         {
             if (impact)
                 return;
 
             impact = true;
             splashTime = 0f;
+            splashDuration = Mathf.Max(.02f, duration);
             flight.gameObject.SetActive(false);
             Vector3 position = transform.position;
             splash.SetPositionAndRotation(new Vector3(position.x, .03f, position.z), Quaternion.identity);
+            splash.localScale = Vector3.one * size;
             splash.gameObject.SetActive(true);
             TickImpact(0f);
         }
@@ -103,8 +109,8 @@ namespace BladeLab
             if (!impact)
                 return;
 
-            splashTime = Mathf.Min(SplashDuration, splashTime + Mathf.Max(0f, dt));
-            float progress = splashTime / SplashDuration;
+            splashTime = Mathf.Min(splashDuration, splashTime + Mathf.Max(0f, dt));
+            float progress = splashTime / splashDuration;
             float spread = Mathf.SmoothStep(0f, 1f, progress);
             ring.transform.localScale = new Vector3(.12f + .52f * spread, 1f, .12f + .52f * spread);
             ring.widthMultiplier = Mathf.Lerp(.055f, .027f, progress);
@@ -121,6 +127,19 @@ namespace BladeLab
             Color tint = GooColor;
             tint.a = 1f - spread;
             splashMaterial.color = tint;
+        }
+
+        internal void SampleWorkbenchSplash(float age, float duration, float size)
+        {
+            Build();
+            impact = true;
+            splashTime = 0f;
+            splashDuration = duration;
+            flight.gameObject.SetActive(false);
+            splash.localPosition = Vector3.up * .03f;
+            splash.localScale = Vector3.one * size;
+            splash.gameObject.SetActive(true);
+            TickImpact(age);
         }
 
         private MeshRenderer AddDrop(Transform parent, string name, Vector3 center, Vector3 size, Material material)

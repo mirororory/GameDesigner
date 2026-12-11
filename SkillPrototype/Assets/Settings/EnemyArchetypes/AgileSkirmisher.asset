@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3bd1a095ca2e494aac760661438cfb7e, type: 3}
+  m_Name: AgileSkirmisher
+  m_EditorClassIdentifier:
+  DisplayName: 敏捷游击兵
+  Kind: 0
+  Tuning:
+    Health: 65
+    BodyRadius: 0.5
+    DetectionRange: 18
+    AttackRange: 2.9
+    Telegraph: 0.33
+    Recovery: 0.45
+    InitialWait: 0.21
+    Respawn: 3.3
+    HopDuration: 0.34
+    HopDistance: 1.86
+    HopHeight: 0.71
+    Reach: 4.35
+    Speed: 18
+    Damage: 12
+    ProjectileRadius: 0.14
+  BodyColor: {r: 0.19, g: 0.67, b: 0.48, a: 1}
+  WarningColor: {r: 0.62, g: 1, b: 0.31, a: 1}
+  VisualScale: 0.78
+  Behavior: {fileID: 11400000, guid: 4bb1a095ca2e494aac760661438cfb7e, type: 2}
+  Logic: {fileID: 11400000, guid: 5bb1a095ca2e494aac760661438cfb7e, type: 2}

@@ -11,6 +11,7 @@ namespace BladeLab
         private float designCameraSize;
         private Vector3 designCameraPosition;
         private float liveSizeBeforePreview;
+        private PracticeLevel level;
         public PracticeGame Game { get; private set; }
 
         public void Configure(Camera sceneCamera, FighterArt fighterArt, DummyArt dummyArt, SlashDefinition skill)
@@ -29,7 +30,9 @@ namespace BladeLab
             fighter.Build();
             dummy.Build();
             Game = gameObject.AddComponent<PracticeGame>();
-            Game.Initialize(fighter.transform, dummy.transform, practiceCamera, fighter, dummy, slash);
+            level = GetComponent<PracticeLevel>();
+            Game.Initialize(fighter.transform, dummy.transform, practiceCamera, fighter, dummy, slash, level: level);
+            Game.SetEnvironment(GetComponent<PracticeEnvironment>() ?? FindObjectOfType<PracticeEnvironment>());
             gameObject.AddComponent<PracticeHud>().Initialize(Game);
         }
 
@@ -55,20 +58,23 @@ namespace BladeLab
                 liveSizeBeforePreview = 0f;
             }
             // Centre the wider encounter in the clear part of the frame; keep the authored viewing angle.
-            practiceCamera.transform.position = designCameraPosition + (Game.MonstersEnabled
+            Vector3 follow = level ? fighter.transform.position - level.Spawn.Position : Vector3.zero;
+            practiceCamera.transform.position = designCameraPosition + follow + (Game.MonstersEnabled
                 ? new Vector3(-1.9f, 0f, .75f) : Vector3.zero);
             float minSize = designCameraSize * Mathf.Max(1f, 1.6f / aspect);
             float needed = Mathf.Max(minSize, FrameSize(fighter.transform.position, aspect));
             if (Game.MonstersEnabled)
             {
                 for (int i = 0; i < Game.Encounter.Count; i++)
-                    if (Game.Encounter[i].Alive)
+                    if (Game.Encounter[i].Alive &&
+                        (!level || (Game.Encounter[i].Position - fighter.transform.position).sqrMagnitude < 100f))
                         needed = Mathf.Max(needed, FrameSize(Game.Encounter[i].Position, aspect, .85f));
             }
             else needed = Mathf.Max(needed, FrameSize(dummy.transform.position, aspect));
             // Keep the same angle/position. Allow a long dash to enter frame immediately.
             float fall = 1f - Mathf.Exp(-5f * Time.unscaledDeltaTime);
             practiceCamera.orthographicSize = Mathf.Max(needed, Mathf.Lerp(practiceCamera.orthographicSize, needed, fall));
+            practiceCamera.transform.position += Game.CameraShake;
         }
 
         private float FrameSize(Vector3 feet, float aspect, float rightLimit = .40f)

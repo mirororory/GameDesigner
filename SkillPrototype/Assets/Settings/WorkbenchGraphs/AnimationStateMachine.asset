@@ -1,0 +1,106 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 270ae4f4aa374788b47da22123797b29, type: 3}
+  m_Name: AnimationStateMachine
+  m_EditorClassIdentifier: 
+  DataLinks: []
+  Projections: []
+  Kind: 3
+  EntryNode: locomotion
+  Nodes:
+  - Id: locomotion
+    Title: "\u5F85\u673A\u4E0E\u79FB\u52A8"
+    Key: Locomotion
+    Kind: 10
+    Position: {x: 0, y: 88}
+    Value: 0
+    Action: 0
+    Clip: {fileID: 0}
+  - Id: cast
+    Title: "\u64AD\u653E\u5F53\u524D\u52A8\u4F5C"
+    Key: CurrentAction
+    Kind: 10
+    Position: {x: 230, y: 0}
+    Value: 0
+    Action: 0
+    Clip: {fileID: 0}
+  - Id: air
+    Title: "\u7A7A\u4E2D\u793A\u8303\u5FEB\u523A"
+    Key: ProjectAction
+    Kind: 10
+    Position: {x: 230, y: 185}
+    Value: 0
+    Action: 2
+    Clip: {fileID: 0}
+  - Id: clip
+    Title: "\u7AD9\u5B9A\u56F4\u5DFE\u6446\u52A8"
+    Key: AnimationClip
+    Kind: 10
+    Position: {x: 460, y: 88}
+    Value: 0
+    Action: 0
+    Clip: {fileID: 7400000, guid: 7652bac344b73db41b52f497c8cae99b, type: 2}
+  Edges:
+  - From: locomotion
+    To: cast
+    Condition: 10
+    Threshold: 0
+    BlendSeconds: 0.12
+    Priority: 0
+  - From: locomotion
+    To: air
+    Condition: 12
+    Threshold: 0
+    BlendSeconds: 0.12
+    Priority: 1
+  - From: locomotion
+    To: clip
+    Condition: 9
+    Threshold: 0
+    BlendSeconds: 0.12
+    Priority: 2
+  - From: cast
+    To: locomotion
+    Condition: 11
+    Threshold: 0
+    BlendSeconds: 0.12
+    Priority: 0
+  - From: air
+    To: cast
+    Condition: 10
+    Threshold: 0
+    BlendSeconds: 0.12
+    Priority: 0
+  - From: air
+    To: locomotion
+    Condition: 13
+    Threshold: 0
+    BlendSeconds: 0.12
+    Priority: 1
+  - From: clip
+    To: cast
+    Condition: 10
+    Threshold: 0
+    BlendSeconds: 0.12
+    Priority: 0
+  - From: clip
+    To: air
+    Condition: 12
+    Threshold: 0
+    BlendSeconds: 0.12
+    Priority: 1
+  - From: clip
+    To: locomotion
+    Condition: 8
+    Threshold: 0
+    BlendSeconds: 0.12
+    Priority: 2

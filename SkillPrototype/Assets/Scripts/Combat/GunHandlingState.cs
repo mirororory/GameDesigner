@@ -193,7 +193,7 @@ namespace BladeLab
             if (count <= 1) return Trajectory;
             float yaw = (index / (float)(count - 1) - .5f) * settings.SpreadDegrees;
             Vector3 heading = Quaternion.AngleAxis(yaw, Vector3.up) * GroundDirection;
-            return new GunTrajectory(MuzzlePosition, heading, settings.Range, settings.ArcHeight);
+            return new GunTrajectory(MuzzlePosition, heading, settings.Range, settings.ArcHeight,Trajectory.EndHeight);
         }
     }
 }

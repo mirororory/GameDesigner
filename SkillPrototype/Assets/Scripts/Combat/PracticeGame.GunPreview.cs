@@ -132,6 +132,7 @@ namespace BladeLab
                     view.forceRenderingOff = true;
                 gunPreviewShadow.Initialize(ghost.transform, hiddenDummy.transform, aimCamera, ghost, hiddenDummy, null,
                     enableCombatAudio: false);
+                gunPreviewShadow.SetPresentationOverride(presentationOverride);
                 gunPreviewShadow.persistSettings = false;
                 gunPreviewShadow.ShowSector = false;
                 gunPreviewShadow.Paused = true;

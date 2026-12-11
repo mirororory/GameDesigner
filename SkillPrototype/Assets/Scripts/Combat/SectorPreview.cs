@@ -32,8 +32,7 @@ namespace BladeLab
 
         public SectorPreview(Transform parent)
         {
-            root = new GameObject("Attack footprint preview").transform;
-            root.SetParent(parent, false);
+            root = ArenaArtParts.Child(parent, "Attack footprint preview").transform;
             material = new Material(Resources.Load<Shader>("PracticeSector"));
             surface = root.gameObject.AddComponent<MeshRenderer>();
             surface.sharedMaterial = material;
@@ -123,6 +122,8 @@ namespace BladeLab
             stepArrow.SetPosition(4, baseOfHead - side);
         }
 
+        internal void HideTarget() => targetRing.gameObject.SetActive(false);
+
         public void DrawImpact(bool visible, Vector3 origin, Vector3 forward, SwordFootprint footprint,
             float charge, float remaining01, bool hit)
         {
@@ -140,14 +141,13 @@ namespace BladeLab
 
         public void Dispose()
         {
-            Object.Destroy(fill);
-            Object.Destroy(material);
+            ArenaArtParts.DestroyOwned(fill);
+            ArenaArtParts.DestroyOwned(material);
         }
 
         private LineRenderer CreateLine(string name, Transform parent, float width)
         {
-            var line = new GameObject(name).AddComponent<LineRenderer>();
-            line.transform.SetParent(parent, false);
+            var line = ArenaArtParts.Child(parent, name).AddComponent<LineRenderer>();
             line.sharedMaterial = material;
             line.useWorldSpace = false;
             line.widthMultiplier = width;

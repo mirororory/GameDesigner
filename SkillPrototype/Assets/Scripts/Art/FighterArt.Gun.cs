@@ -20,6 +20,7 @@ namespace BladeLab
             public Vector3 MagazineSocket, Support;
             public MeshRenderer Flash;
             public MaterialPropertyBlock FlashProperties;
+            public Vector3 FlashSize;
             public Color Light;
         }
 
@@ -180,7 +181,7 @@ namespace BladeLab
             return Mathf.Clamp01(pose.Kick * .34f + pulse * .66f);
         }
 
-        private void PoseGun(GaitSample gait, Vector3 shove, float stagger)
+        private void PoseGun(GaitSample gait, Vector3 shove, float stagger, bool present)
         {
             bool heavy = gunPose.Kind != GunKind.Pistol;
             GunRig gun = DrawnGun;
@@ -212,7 +213,7 @@ namespace BladeLab
             wrist = Vector3.Lerp(wrist, new Vector3(.26f, .28f, .35f), downed);
             aim = Quaternion.Slerp(aim, Quaternion.Euler(-31f, 22f, 39f), downed);
             Vector3 support = heavy ? wrist + aim * gun.Support : OffhandRest - Vector3.forward * gait.Stride * .19f;
-            PoseMagazine(gun, age, reload);
+            if (present) PoseMagazine(gun, age, reload);
             if (gunPose.Reloading)
             {
                 Vector3 pack = wrist + aim * (gun.Magazine.localPosition + new Vector3(-.068f, -.04f, -.02f));
@@ -226,16 +227,22 @@ namespace BladeLab
             support = Vector3.Lerp(support, new Vector3(-.47f, .13f, .14f), downed);
             float armKick = VisualGunKick(gunPose, heavy ? .022f : .008f) * (1f - reload);
             Vector3 elbow = new Vector3(0f, heavy ? -.036f : .061f, heavy ? -.119f : -.07f) * armKick;
-            rightArm.Pose(body.localPosition, body.localRotation, wrist, aim, elbow);
-            leftArm.Pose(body.localPosition, body.localRotation, support,
-                Quaternion.Slerp(Quaternion.identity, aim, heavy ? .65f : reload), heavy ? elbow * .52f : Vector3.zero);
+            var adjust = CurrentAdjustment;
+            rightArm.Pose(body.localPosition, body.localRotation, wrist + adjust.RightHand, aim * Quaternion.Euler(adjust.RightWristEuler),
+                elbow + adjust.RightElbow, adjust.RightShoulder, adjust.RightUpperEuler, adjust.RightLowerEuler);
+            leftArm.Pose(body.localPosition, body.localRotation, support + adjust.LeftHand,
+                Quaternion.Slerp(Quaternion.identity, aim, heavy ? .65f : reload) * Quaternion.Euler(adjust.LeftHandEuler), (heavy ? elbow * .52f : Vector3.zero) + adjust.LeftElbow, adjust.LeftShoulder, adjust.LeftUpperEuler, adjust.LeftLowerEuler);
+            if (!present) return;
             GunSupportGripError = heavy
                 ? Vector3.Distance(leftArm.Hand.position, gun.Root.TransformPoint(gun.Support)) : 0f;
 
             float flash = downed > 0f ? 0f : Ease((gunPose.Recoil01 - .69f) / .31f);
-            gun.Flash.enabled = flash > .001f;
+            gun.Flash.enabled = VisualEffects.Muzzle && !ReplacesEffect(BuiltinWorkbenchEffect.Muzzle) && flash > .001f;
             if (gun.Flash.enabled)
             {
+                CombatEffectsSettings effects = VisualEffects;
+                gun.Flash.transform.SetLocalPositionAndRotation(effects.MuzzleOffset, Quaternion.Euler(effects.MuzzleEuler));
+                gun.Flash.transform.localScale = gun.FlashSize * effects.MuzzleSize;
                 Color light = gun.Light;
                 light.a = flash;
                 gun.FlashProperties.SetColor(GunGlowTint, light);
@@ -262,6 +269,7 @@ namespace BladeLab
 
         private void BuildGunFlash(GunRig gun, Mesh mesh, Material flare, Vector3 size)
         {
+            gun.FlashSize = size;
             gun.Flash = parts.Part(gun.Muzzle, "Muzzle pulse", mesh, Vector3.zero, size, flare);
             gun.FlashProperties = new MaterialPropertyBlock();
             gun.Flash.shadowCastingMode = ShadowCastingMode.Off;

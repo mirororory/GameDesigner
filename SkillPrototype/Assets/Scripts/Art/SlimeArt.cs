@@ -3,7 +3,7 @@ using UnityEngine.Rendering;
 
 namespace BladeLab
 {
-    public sealed class SlimeArt : MonoBehaviour
+    public sealed partial class SlimeArt : MonoBehaviour
     {
         private const float FlashDuration = .12f;
         private const float DefeatDuration = .32f;
@@ -12,6 +12,7 @@ namespace BladeLab
         private readonly Vector3[] arrowPoints = new Vector3[24];
         private ArenaArtParts parts;
         private SlimeKind kind;
+        private float visualScale = 1f;
         private Transform body;
         private Transform mouth;
         private Transform leftSac;
@@ -39,6 +40,7 @@ namespace BladeLab
         private float previousHeight;
         private float landing;
         private float flash;
+        private float flashStrength = 1f;
         private float defeat;
         private Vector3 hitDirection;
         private float hitStrength;
@@ -49,7 +51,7 @@ namespace BladeLab
         private SlimePhase previousPhase;
         public Vector3 MouthPosition => mouth.position;
 
-        public void Build(SlimeKind slimeKind)
+        public void Build(SlimeKind slimeKind, EnemyArchetype archetype = null)
         {
             if (parts != null)
                 return;
@@ -59,6 +61,12 @@ namespace BladeLab
             parts = new ArenaArtParts();
             skinColor = hopper ? new Color32(212, 84, 49, 255) : new Color32(122, 89, 184, 255);
             warningColor = hopper ? new Color32(255, 146, 58, 255) : new Color32(213, 159, 255, 255);
+            if (archetype)
+            {
+                skinColor = archetype.BodyColor;
+                warningColor = archetype.WarningColor;
+                visualScale = Mathf.Clamp(archetype.VisualScale, .5f, 2f);
+            }
             skin = parts.Surface("Gel skin", skinColor, .32f);
             Material underbelly = parts.Surface("Deep gel", hopper ? new Color32(136, 46, 37, 255)
                 : new Color32(56, 46, 120, 255), .22f);
@@ -118,6 +126,7 @@ namespace BladeLab
             bodyMaterials = new Material[bodyRenderers.Length];
             for (int i = 0; i < bodyRenderers.Length; i++)
                 bodyMaterials[i] = bodyRenderers[i].sharedMaterial;
+            BuildPresentation(archetype);
 
             Material shade = parts.RibbonMaterial();
             shade.name = "Landing shadow";
@@ -140,6 +149,7 @@ namespace BladeLab
             if (defeated)
             {
                 SampleDefeat(dt, defeatDirected ? hopHeight : previousHeight, hitAge, wallPressure);
+                SamplePresentation(phase, phase01, Mathf.Clamp01(flash / FlashDuration));
                 return;
             }
 
@@ -160,17 +170,17 @@ namespace BladeLab
             float compress = winding && hopper ? Ease(phase01) : 0f;
             float pressure = winding && !hopper ? Ease(phase01) : 0f;
             float lunge = lunging ? 1f - Ease(phase01 * .74f) : 0f;
-            if (hopper && phase == SlimePhase.Approach)
+            if (hopper && phase is SlimePhase.Approach or SlimePhase.Patrol or SlimePhase.Retreat)
                 compress = Mathf.Max(compress, (1f - air) * .22f);
 
             float width = 1f + .032f * breathing - .20f * air + .25f * impact + .28f * compress + .12f * pressure - .15f * lunge;
             float height = 1f + .034f * breathing + .33f * air - .29f * impact - .28f * compress + .11f * pressure - .16f * lunge;
             float depth = 1f - .022f * breathing - .10f * air + .19f * impact + .12f * compress + .34f * lunge + .12f * recovery;
             body.localPosition = Vector3.up * hopHeight;
-            body.localScale = new Vector3(width, height, depth);
+            body.localScale = new Vector3(width, height, depth) * visualScale;
             body.localRotation = Quaternion.Euler(12f * lunge + 5f * compress - 9f * recovery, 0f, -7f * impact);
             ApplyHitShape(hitAge, wallPressure);
-            shadow.localScale = new Vector3(.77f - .20f * air, 1f, .62f - .14f * air);
+            shadow.localScale = new Vector3((.77f - .20f * air) * visualScale, 1f, (.62f - .14f * air) * visualScale);
             float pressureMouth = pressure + recovery * .55f;
             mouth.localScale = Vector3.Scale(mouthScale, new Vector3(1f - pressure * .40f, 1f + pressureMouth * .45f, 1f));
             if (leftSac != null)
@@ -181,7 +191,8 @@ namespace BladeLab
             }
 
             Color tinted = Color.Lerp(skinColor, warningColor, compress * .33f + pressure * .26f);
-            skin.color = Color.Lerp(tinted, Color.white, .85f * Mathf.Clamp01(flash / FlashDuration));
+            skin.color = Color.Lerp(tinted, Color.white, flashStrength * .85f * Mathf.Clamp01(flash / FlashDuration));
+            SamplePresentation(phase, phase01, flashStrength * .85f * Mathf.Clamp01(flash / FlashDuration));
             tellStrength = winding ? Ease(phase01) : 0f;
             UpdateDashStreak(lunging, phase01, lockedAim);
             flash = Mathf.Max(0f, flash - dt);
@@ -211,7 +222,25 @@ namespace BladeLab
             warningMark.color = tint;
         }
 
-        public void Hit(Vector3 direction = default, float strength = 0f)
+        internal void SampleWorkbenchWarning(float progress)
+        {
+            if (parts == null)
+            {
+                parts = new ArenaArtParts();
+                warningColor = new Color32(255, 139, 66, 255);
+                BuildWarning();
+                SetWarningShape(2.7f, .62f);
+            }
+            warning.localPosition = Vector3.up * .035f;
+            tellStrength = Ease(progress);
+            Color tint = warningColor;
+            tint.a = Mathf.Lerp(.14f, .32f, tellStrength);
+            warningFill.color = tint;
+            tint.a = Mathf.Lerp(.69f, 1f, tellStrength);
+            warningMark.color = tint;
+        }
+
+        public void Hit(Vector3 direction = default, float strength = 0f, float flashAmount = 1f)
         {
             if (defeated)
                 return;
@@ -222,6 +251,7 @@ namespace BladeLab
                 hitStrength = strength;
             }
             flash = FlashDuration;
+            flashStrength = flashAmount;
             skin.color = Color.Lerp(skinColor, Color.white, .85f);
         }
 
@@ -311,7 +341,7 @@ namespace BladeLab
             defeat = Mathf.Min(DefeatDuration, defeat + dt);
             float collapse = Ease(defeat / DefeatDuration);
             body.localPosition = Vector3.up * Mathf.Lerp(hopHeight, -.04f, collapse);
-            body.localScale = new Vector3(1f + .35f * collapse, 1f - .88f * collapse, 1f + .31f * collapse);
+            body.localScale = new Vector3(1f + .35f * collapse, 1f - .88f * collapse, 1f + .31f * collapse) * visualScale;
             body.localRotation = Quaternion.Slerp(defeatRotation, Quaternion.identity, collapse);
             ApplyHitShape(hitAge, wallPressure);
             if (defeat < .048f)
@@ -536,6 +566,7 @@ namespace BladeLab
 
         private void OnDestroy()
         {
+            if (attackGraph.IsValid()) attackGraph.Destroy();
             parts?.Release();
         }
     }

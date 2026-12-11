@@ -1,0 +1,73 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 260efd8f65b9da0479b9ffc45489dde1, type: 3}
+  m_Name: Spin
+  m_EditorClassIdentifier: 
+  settings:
+    Windup: 0.5
+    Recovery: 0.32
+    Radius: 2.2
+    Angle: 100
+    Damage: 24
+    AllowMoveCancel: 0
+    CancelDelay: 0.13
+    CancelEnd: 0.32
+    PoseOffset: 0
+    ChargeSeconds: 1
+    FullChargeMultiplier: 2
+    WaveRange: 7
+    WaveSpeed: 12
+    DashRange: 3
+    WindupMobility: 0
+    StrikeMobility: 0.4
+    RecoveryMobility: 0
+    StepDistance: 0
+    LightStepDistance: 0
+    FullChargeStepDistance: 0
+    UseDefaultFullChargeStep: 1
+    SpinStaminaPerSecond: 36
+    SpinRevolutionSeconds: 0.72
+    DrawPose:
+      BladeYaw: 0
+      BladePitch: 0
+      TorsoYaw: 0
+      HandHeight: 0
+      HandReach: 0
+      LeftFootForward: 0
+      RightFootForward: 0
+    ContactPose:
+      BladeYaw: 0
+      BladePitch: 0
+      TorsoYaw: 0
+      HandHeight: 0
+      HandReach: 0
+      LeftFootForward: 0
+      RightFootForward: 0
+    FollowPose:
+      BladeYaw: 0
+      BladePitch: 0
+      TorsoYaw: 0
+      HandHeight: 0
+      HandReach: 0
+      LeftFootForward: 0
+      RightFootForward: 0
+    AllowAttackChain: 0
+    ActiveSeconds: 0
+    BladeHalfWidth: 0
+    HitYaw: 0
+    HitForward: 0
+    HitSide: 0
+    HasArmor: 0
+    ArmorFrom: 0
+    ArmorUntil: 0
+    ChainFrom: 0
+    ChainUntil: 0

@@ -17,6 +17,12 @@ namespace BladeLab
         private readonly Vector3[] chipVelocities = new Vector3[ChipCount];
         private float impactAge = ImpactDuration;
         private float strikeWeight;
+        private float strikeMotion = 1f;
+        private float flashAmount = 1f;
+        private float impactDuration = ImpactDuration;
+        private float chipDuration = ImpactDuration;
+        private float chipSize = 1f;
+        private bool showChips = true;
         private Vector3 strikeDirection = Vector3.forward;
 
         public void Build()
@@ -76,6 +82,11 @@ namespace BladeLab
                 originalColors[i] = flashTargets[i].sharedMaterial.color;
             tint = new MaterialPropertyBlock();
 
+            BuildChips(ring, sparks);
+        }
+
+        private void BuildChips(Material ring, Material sparks)
+        {
             for (int i = 0; i < chips.Length; i++)
             {
                 var renderer = parts.Block(transform, "Impact chip", Vector3.zero, Vector3.one, i % 3 == 0 ? ring : sparks);
@@ -86,14 +97,34 @@ namespace BladeLab
                 float angle = (i + 0.28f) * 2f * Mathf.PI / chips.Length;
                 chipVelocities[i] = new Vector3(Mathf.Sin(angle) * 1.85f, 1.4f + i % 3 * 0.59f, Mathf.Cos(angle) * 1.85f);
             }
-
         }
 
-        public void Strike(Vector3 force)
+        internal void SampleWorkbenchChips(float age, float duration, float size)
+        {
+            if (parts == null)
+            {
+                parts = new ArenaArtParts();
+                BuildChips(parts.Surface("Target edge", new Color32(243, 216, 154, 255)),
+                    parts.Surface("Gold impact chips", new Color32(255, 210, 107, 255), .35f));
+            }
+            impactAge = age;
+            chipDuration = duration;
+            chipSize = size;
+            strikeWeight = .58f;
+            DrawChips();
+        }
+
+        public void Strike(Vector3 force, float flash = 1f, TimedEffect chipEffect = null, bool showKick = true)
         {
             Vector3 direction = transform.InverseTransformDirection(force);
             direction.y = 0f;
             strikeWeight = Mathf.InverseLerp(.25f, 1.55f, direction.magnitude);
+            strikeMotion = showKick ? 1f : 0f;
+            flashAmount = flash;
+            showChips = chipEffect == null || chipEffect.Enabled;
+            chipDuration = Mathf.Max(.02f, chipEffect?.Duration ?? ImpactDuration);
+            chipSize = chipEffect?.Size ?? 1f;
+            impactDuration = showChips ? Mathf.Max(ImpactDuration, chipDuration) : ImpactDuration;
             if (direction.sqrMagnitude > .000001f) strikeDirection = direction.normalized;
             impactAge = 0f;
             DrawImpact();
@@ -101,11 +132,11 @@ namespace BladeLab
 
         public void Tick(float dt)
         {
-            if (impactAge >= ImpactDuration)
+            if (impactAge >= impactDuration)
                 return;
 
-            impactAge = Mathf.Min(ImpactDuration, impactAge + dt);
-            if (impactAge >= ImpactDuration)
+            impactAge = Mathf.Min(impactDuration, impactAge + dt);
+            if (impactAge >= impactDuration)
                 ResetPose();
             else
                 DrawImpact();
@@ -113,7 +144,7 @@ namespace BladeLab
 
         public void ResetPose()
         {
-            impactAge = ImpactDuration;
+            impactAge = impactDuration;
             dummyBody.localRotation = Quaternion.identity;
             foreach (Renderer target in flashTargets)
                 target.SetPropertyBlock(null);
@@ -123,8 +154,10 @@ namespace BladeLab
 
         private void DrawImpact()
         {
-            float flash = Mathf.Clamp01(1f - impactAge / Mathf.Lerp(.05f, .10f, strikeWeight));
-            float kick = Mathf.Exp(-impactAge * 9.5f) * Mathf.Sin(impactAge * 28f + .15f) * Mathf.Lerp(9f, 34f, strikeWeight);
+            float flash = flashAmount * Mathf.Clamp01(1f - impactAge / Mathf.Lerp(.05f, .10f, strikeWeight));
+            float kick = impactAge < ImpactDuration
+                ? strikeMotion * Mathf.Exp(-impactAge * 9.5f) * Mathf.Sin(impactAge * 28f + .15f) * Mathf.Lerp(9f, 34f, strikeWeight)
+                : 0f;
             dummyBody.localRotation = Quaternion.AngleAxis(kick, Vector3.Cross(Vector3.up, strikeDirection));
             for (int i = 0; i < flashTargets.Length; i++)
             {
@@ -132,11 +165,21 @@ namespace BladeLab
                 flashTargets[i].SetPropertyBlock(tint);
             }
 
+            DrawChips();
+        }
+
+        private void DrawChips()
+        {
             Vector3 burstCenter = Vector3.up * .98f - strikeDirection * .24f;
-            float scale = (1f - impactAge / ImpactDuration) * Mathf.Lerp(.07f, .16f, strikeWeight);
+            float scale = chipSize * (1f - impactAge / chipDuration) * Mathf.Lerp(.07f, .16f, strikeWeight);
             for (int i = 0; i < chips.Length; i++)
             {
                 Transform chip = chips[i];
+                if (!showChips || impactAge >= chipDuration)
+                {
+                    if (chip.gameObject.activeSelf) chip.gameObject.SetActive(false);
+                    continue;
+                }
                 if (!chip.gameObject.activeSelf)
                     chip.gameObject.SetActive(true);
                 Vector3 velocity = chipVelocities[i] * Mathf.Lerp(.62f, 1.30f, strikeWeight) + strikeDirection * strikeWeight;
@@ -152,9 +195,11 @@ namespace BladeLab
                 .transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
         }
 
-        private void OnDestroy()
+        internal void ReleaseArt()
         {
             parts?.Release();
         }
+
+        private void OnDestroy() => ReleaseArt();
     }
 }

@@ -1,0 +1,100 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ac84b48f945c40f78f94aea713acf6fd, type: 3}
+  m_Name: "\u6A2A\u65A9\u547D\u4E2D\u63A5\u7A81\u523A"
+  m_EditorClassIdentifier: 
+  Id: blade-lab.horizontal-thrust
+  DisplayName: "\u6A2A\u65A9\u547D\u4E2D\u63A5\u7A81\u523A"
+  EntryMove: 0
+  StaminaCost: 8
+  Cooldown: 0
+  BaseDamageScale: 1
+  RequiredTag: 
+  BlockedTag: 
+  Rules:
+  - Id: capture-horizontal-input
+    Enabled: 1
+    Trigger: 0
+    EventId: Horizontal
+    CaptureDuringCast: 1
+    MatchMove: 1
+    Move: 0
+    Condition:
+      Kind: 0
+      Target: 0
+      Key: 
+      Value: 0
+      Status: {fileID: 0}
+      StatusSourceSkillId: 
+    ConditionMode: 0
+    Conditions:
+    - Kind: 4
+      Target: 0
+      Key: 
+      Value: 0
+      Status: {fileID: 0}
+      StatusSourceSkillId: 
+    - Kind: 5
+      Target: 0
+      Key: horizontal-thrust-window
+      Value: 0
+      Status: {fileID: 0}
+      StatusSourceSkillId: 
+    Atoms:
+    - Kind: 8
+      Target: 0
+      Key: 
+      ResolverId: 
+      Value: 0
+      Duration: 0
+      Radius: 0
+      Move: 0
+      Status: {fileID: 0}
+  - Id: horizontal-confirmed
+    Enabled: 1
+    Trigger: 3
+    EventId: 
+    CaptureDuringCast: 0
+    MatchMove: 1
+    Move: 0
+    Condition:
+      Kind: 0
+      Target: 0
+      Key: 
+      Value: 0
+      Status: {fileID: 0}
+      StatusSourceSkillId: 
+    ConditionMode: 0
+    Conditions:
+    - Kind: 4
+      Target: 0
+      Key: 
+      Value: 0
+      Status: {fileID: 0}
+      StatusSourceSkillId: 
+    - Kind: 6
+      Target: 0
+      Key: 
+      Value: 0
+      Status: {fileID: 0}
+      StatusSourceSkillId: 
+    Atoms: []
+  EntryEvents:
+  - Id: horizontal-thrust-window
+    EventId: horizontal-thrust-window
+    Enabled: 1
+    FollowWindup: 1
+    Time: 0.04
+    Duration: 0.18
+  Flow: {fileID: 11400000, guid: 29be9729997e7ac4887120758d2c6858, type: 2}
+  FlowTrigger: 0
+  FlowEventId: 

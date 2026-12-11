@@ -1,0 +1,137 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2dd9be2b373f4d709ac720cc5a112083, type: 3}
+  m_Name: 三敌训练室
+  m_EditorClassIdentifier:
+  Data:
+    Elements:
+    - Id: floor
+      Label: 试练长廊
+      Kind: 0
+      Position: {x: 0, y: -0.25, z: 1}
+      Rotation: {x: 0, y: 0, z: 0}
+      Size: {x: 19, y: 0.25, z: 20}
+      Color: {r: 0.34, g: 0.39, b: 0.44, a: 1}
+      EncounterId: 
+      EnemyKind: 0
+      Enemy: {fileID: 0}
+      LightIntensity: 1.25
+    - Id: player
+      Label: 玩家入场
+      Kind: 4
+      Position: {x: 0, y: 0, z: -7}
+      Rotation: {x: 0, y: 0, z: 0}
+      Size: {x: 1.5, y: 1.7, z: 1.5}
+      Color: {r: 0.35, g: 0.78, b: 1, a: 1}
+      EncounterId: 
+      EnemyKind: 0
+      Enemy: {fileID: 0}
+      LightIntensity: 1.25
+    - Id: checkpoint
+      Label: 门前检查点
+      Kind: 9
+      Position: {x: 0, y: 0, z: -5.6}
+      Rotation: {x: 0, y: 0, z: 0}
+      Size: {x: 3, y: 1.7, z: 1.5}
+      Color: {r: 0.53, g: 0.65, b: 1, a: 1}
+      EncounterId: 
+      EnemyKind: 0
+      Enemy: {fileID: 0}
+      LightIntensity: 1.25
+    - Id: encounter
+      Label: 三种敌人
+      Kind: 8
+      Position: {x: 0, y: 0, z: -3.8}
+      Rotation: {x: 0, y: 0, z: 0}
+      Size: {x: 16, y: 2.2, z: 1.8}
+      Color: {r: 0.9, g: 0.46, b: 0.64, a: 1}
+      EncounterId: 
+      EnemyKind: 0
+      Enemy: {fileID: 0}
+      LightIntensity: 1.25
+    - Id: guard
+      Label: 重装守卫
+      Kind: 5
+      Position: {x: 0, y: 0, z: -0.1}
+      Rotation: {x: 0, y: 180, z: 0}
+      Size: {x: 1.5, y: 1.7, z: 1.5}
+      Color: {r: 0.45, g: 0.47, b: 0.56, a: 1}
+      EncounterId: encounter
+      EnemyKind: 0
+      Enemy: {fileID: 11400000, guid: d0b1a095ca2e494aac760661438cfb7e, type: 2}
+      LightIntensity: 1.25
+    - Id: skirmisher
+      Label: 敏捷游击兵
+      Kind: 5
+      Position: {x: -4, y: 0, z: 1.8}
+      Rotation: {x: 0, y: 145, z: 0}
+      Size: {x: 1.5, y: 1.7, z: 1.5}
+      Color: {r: 0.19, g: 0.67, b: 0.48, a: 1}
+      EncounterId: encounter
+      EnemyKind: 0
+      Enemy: {fileID: 11400000, guid: d1b1a095ca2e494aac760661438cfb7e, type: 2}
+      LightIntensity: 1.25
+    - Id: sentry
+      Label: 远程哨兵
+      Kind: 5
+      Position: {x: 3.3, y: 0, z: 4.9}
+      Rotation: {x: 0, y: 205, z: 0}
+      Size: {x: 1.5, y: 1.7, z: 1.5}
+      Color: {r: 0.28, g: 0.48, b: 0.84, a: 1}
+      EncounterId: encounter
+      EnemyKind: 1
+      Enemy: {fileID: 11400000, guid: d2b1a095ca2e494aac760661438cfb7e, type: 2}
+      LightIntensity: 1.25
+    - Id: cover-left
+      Label: 左掩体
+      Kind: 1
+      Position: {x: -3.1, y: 0, z: 4.1}
+      Rotation: {x: 0, y: 0, z: 0}
+      Size: {x: 1.3, y: 1.2, z: 1.1}
+      Color: {r: 0.44, g: 0.49, b: 0.53, a: 1}
+      EncounterId: 
+      EnemyKind: 0
+      Enemy: {fileID: 0}
+      LightIntensity: 1.25
+    - Id: cover-right
+      Label: 右掩体
+      Kind: 1
+      Position: {x: 3.6, y: 0, z: -1.4}
+      Rotation: {x: 0, y: 0, z: 0}
+      Size: {x: 1.45, y: 1.2, z: 1.05}
+      Color: {r: 0.44, g: 0.49, b: 0.53, a: 1}
+      EncounterId: 
+      EnemyKind: 0
+      Enemy: {fileID: 0}
+      LightIntensity: 1.25
+    - Id: exit
+      Label: 交战后出口
+      Kind: 6
+      Position: {x: 0, y: 0, z: 8.1}
+      Rotation: {x: 0, y: 0, z: 0}
+      Size: {x: 3, y: 2.3, z: 1.5}
+      Color: {r: 0.48, g: 0.85, b: 0.43, a: 1}
+      EncounterId: encounter
+      EnemyKind: 0
+      Enemy: {fileID: 0}
+      LightIntensity: 1.25
+    Atmosphere:
+      AmbientColor: {r: 0.66, g: 0.72, b: 0.78, a: 1}
+      BackgroundColor: {r: 0.18, g: 0.23, b: 0.29, a: 1}
+      FogColor: {r: 0.24, g: 0.30, b: 0.33, a: 1}
+      SunColor: {r: 1, g: 0.93, b: 0.82, a: 1}
+      SunRotation: {x: 48, y: -36, z: 0}
+      SunIntensity: 1.1
+      FogDensity: 0.018
+      AmbientVolume: 0.35
+      Fog: 0
+  AmbientClip: {fileID: 0}

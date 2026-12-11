@@ -98,7 +98,7 @@ namespace BladeLab
 
             if (!game.IsPosePreview)
                 ReleaseScrub();
-            if (!game.ControlsOpen && Input.GetKeyDown(KeyCode.Tab))
+            if (!game.ControlsOpen && game.DesktopTuningPressed)
                 SetTuningOpen(!tuningOpen);
             UpdateTuningNavigation();
         }
@@ -268,7 +268,7 @@ namespace BladeLab
         private void DrawControls(Rect rect)
         {
             Panel(rect);
-            Text(At(rect, 14, 8, 150, 26), game.MonstersEnabled ? "史莱姆对练" : "木桩练习", heading, TextColor);
+            Text(At(rect, 14, 8, 150, 26), ArenaHeading, heading, game.Level && game.Level.Completed ? Cyan : TextColor);
             Text(At(rect, 161, 10, 89, 22), game.Paused ? "已暂停" : game.PrefersGamepad ? "手柄" : PresetName,
                 captionRight, game.Paused ? Amber : Muted);
             DrawStatusGauge(rect, 41, "生命", game.PlayerHealth, PracticeGame.MaxHealth, game.PlayerHealth < 35 ? Red : Cyan);
@@ -295,8 +295,7 @@ namespace BladeLab
         private void DrawTuningStatus(Rect rect)
         {
             Panel(rect);
-            string area = game.MonstersEnabled ? "史莱姆对练" : "木桩练习";
-            Text(At(rect, 14, 8, 190, 26), area, heading, TextColor);
+            Text(At(rect, 14, 8, 190, 26), ArenaHeading, heading, TextColor);
             string state = game.IsPosePreview ? "预览中" : tuningPad != null ? "手柄调参中" : game.Paused ? "已暂停"
                 : game.IsRolling ? (game.RollInvulnerable ? "翻滚 · 无敌" : "翻滚 · 可受击")
                 : game.IsStunned ? "受击硬直" : game.IsCasting ? "出招中" : game.IsCharging ? "蓄力中" : "实战";
@@ -321,6 +320,9 @@ namespace BladeLab
             Fill(At(rect, 14, y + 19, rect.width - 28, 4), BorderColor);
             Fill(At(rect, 14, y + 19, (rect.width - 28) * Mathf.Clamp01(value / max), 4), color);
         }
+
+        private string ArenaHeading => game.Level ? (game.Level.Completed ? "关卡已完成" : "关卡实战")
+            : game.MonstersEnabled ? "史莱姆对练" : "木桩练习";
 
 
 

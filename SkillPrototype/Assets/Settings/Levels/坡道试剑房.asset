@@ -1,0 +1,127 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2dd9be2b373f4d709ac720cc5a112083, type: 3}
+  m_Name: "\u5761\u9053\u8BD5\u5251\u623F"
+  m_EditorClassIdentifier: 
+  Data:
+    Elements:
+    - Id: floor
+      Label: "\u8BD5\u5251\u623F\u5730\u9762"
+      Kind: 0
+      Position: {x: 0, y: -0.25, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Size: {x: 12, y: 0.25, z: 13}
+      Color: {r: 0.36, g: 0.43, b: 0.47, a: 1}
+      EncounterId: 
+      EnemyKind: 0
+      LightIntensity: 1.25
+    - Id: player
+      Label: "\u8BD5\u5251\u8005\u5165\u573A"
+      Kind: 4
+      Position: {x: 0, y: 0, z: -4.25}
+      Rotation: {x: 0, y: 0, z: 0}
+      Size: {x: 1.5, y: 1.7, z: 1.5}
+      Color: {r: 0.35, g: 0.78, b: 1, a: 1}
+      EncounterId: 
+      EnemyKind: 0
+      LightIntensity: 1.25
+    - Id: checkpoint
+      Label: "\u659C\u5761\u524D\u68C0\u67E5\u70B9"
+      Kind: 9
+      Position: {x: 0, y: 0, z: -2.65}
+      Rotation: {x: 0, y: 0, z: 0}
+      Size: {x: 1.5, y: 1.7, z: 1.5}
+      Color: {r: 0.53, g: 0.65, b: 1, a: 1}
+      EncounterId: 
+      EnemyKind: 0
+      LightIntensity: 1.25
+    - Id: duel
+      Label: "\u9AD8\u53F0\u4EA4\u6218"
+      Kind: 8
+      Position: {x: 0, y: 0, z: -1.24}
+      Rotation: {x: 0, y: 0, z: 0}
+      Size: {x: 3.2, y: 1.9, z: 0.9}
+      Color: {r: 0.9, g: 0.46, b: 0.64, a: 1}
+      EncounterId: 
+      EnemyKind: 0
+      LightIntensity: 1.25
+    - Id: ramp
+      Label: "\u5341\u516B\u5EA6\u5761\u9053"
+      Kind: 2
+      Position: {x: 0, y: 0.2993, z: 0.75}
+      Rotation: {x: -18, y: 0, z: 0}
+      Size: {x: 3.2, y: 0.2, z: 3.2}
+      Color: {r: 0.35, g: 0.54, b: 0.48, a: 1}
+      EncounterId: 
+      EnemyKind: 0
+      LightIntensity: 1.25
+    - Id: platform
+      Label: "\u8BD5\u5251\u9AD8\u53F0"
+      Kind: 0
+      Position: {x: 0, y: 0.69, z: 4.02}
+      Rotation: {x: 0, y: 0, z: 0}
+      Size: {x: 5, y: 0.25, z: 3.7}
+      Color: {r: 0.4, g: 0.49, b: 0.53, a: 1}
+      EncounterId: 
+      EnemyKind: 0
+      LightIntensity: 1.25
+    - Id: wall
+      Label: "\u5DE6\u4FA7\u6321\u5899"
+      Kind: 1
+      Position: {x: -2.35, y: 0, z: 0.55}
+      Rotation: {x: 0, y: 0, z: 0}
+      Size: {x: 0.27, y: 2.12, z: 4.6}
+      Color: {r: 0.48, g: 0.38, b: 0.31, a: 1}
+      EncounterId: 
+      EnemyKind: 0
+      LightIntensity: 1.25
+    - Id: spitter
+      Label: "\u9AD8\u53F0\u5410\u7403\u602A"
+      Kind: 5
+      Position: {x: 1.22, y: 0.94, z: 4.16}
+      Rotation: {x: 0, y: 180, z: 0}
+      Size: {x: 1.5, y: 1.7, z: 1.5}
+      Color: {r: 1, g: 0.48, b: 0.32, a: 1}
+      EncounterId: duel
+      EnemyKind: 1
+      LightIntensity: 1.25
+    - Id: exit
+      Label: "\u9AD8\u53F0\u51FA\u53E3"
+      Kind: 6
+      Position: {x: 0, y: 0.94, z: 5.12}
+      Rotation: {x: 0, y: 0, z: 0}
+      Size: {x: 1.5, y: 1.7, z: 1.5}
+      Color: {r: 0.48, g: 0.85, b: 0.43, a: 1}
+      EncounterId: duel
+      EnemyKind: 0
+      LightIntensity: 1.25
+    - Id: lantern
+      Label: "\u9AD8\u53F0\u6696\u5149"
+      Kind: 10
+      Position: {x: -1.15, y: 2.88, z: 3.92}
+      Rotation: {x: 0, y: 0, z: 0}
+      Size: {x: 4.6, y: 4.6, z: 4.6}
+      Color: {r: 1, g: 0.83, b: 0.57, a: 1}
+      EncounterId: 
+      EnemyKind: 0
+      LightIntensity: 1.15
+    Atmosphere:
+      AmbientColor: {r: 0.65, g: 0.72, b: 0.78, a: 1}
+      BackgroundColor: {r: 0.15, g: 0.21, b: 0.24, a: 1}
+      FogColor: {r: 0.24, g: 0.3, b: 0.33, a: 1}
+      SunColor: {r: 1, g: 0.92, b: 0.78, a: 1}
+      SunRotation: {x: 48, y: -36, z: 0}
+      SunIntensity: 1.1
+      FogDensity: 0.018
+      AmbientVolume: 0.35
+      Fog: 0
+  AmbientClip: {fileID: 0}

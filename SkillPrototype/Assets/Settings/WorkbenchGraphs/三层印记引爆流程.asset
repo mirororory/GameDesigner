@@ -1,0 +1,76 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 270ae4f4aa374788b47da22123797b29, type: 3}
+  m_Name: "\u4E09\u5C42\u5370\u8BB0\u5F15\u7206\u6D41\u7A0B"
+  m_EditorClassIdentifier: 
+  DataLinks: []
+  Projections: []
+  Kind: 0
+  EntryNode: entry
+  Nodes:
+  - Id: entry
+    Title: "\u547D\u4E2D\u540E\u68C0\u67E5"
+    Key: 
+    Kind: 0
+    Position: {x: 0, y: 80}
+    Value: 0
+    Action: 0
+    Clip: {fileID: 0}
+  - Id: check
+    Title: "\u8FBE\u5230\u4E09\u5C42\u5370\u8BB0\uFF1F"
+    Key: third-mark
+    Kind: 3
+    Position: {x: 200, y: 80}
+    Value: 0
+    Action: 0
+    Clip: {fileID: 0}
+  - Id: burst
+    Title: "\u6D88\u8017\u5370\u8BB0\u5E76\u5F15\u7206"
+    Key: detonate
+    Kind: 2
+    Position: {x: 400, y: 20}
+    Value: 0
+    Action: 0
+    Clip: {fileID: 0}
+  - Id: end
+    Title: "\u7ED3\u7B97\u7ED3\u675F"
+    Key: 
+    Kind: 1
+    Position: {x: 600, y: 80}
+    Value: 0
+    Action: 0
+    Clip: {fileID: 0}
+  Edges:
+  - From: entry
+    To: check
+    Condition: 0
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 0
+  - From: check
+    To: burst
+    Condition: 1
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 0
+  - From: check
+    To: end
+    Condition: 2
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 0
+  - From: burst
+    To: end
+    Condition: 0
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 0

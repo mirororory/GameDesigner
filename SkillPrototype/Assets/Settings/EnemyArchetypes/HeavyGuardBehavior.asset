@@ -1,0 +1,88 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 270ae4f4aa374788b47da22123797b29, type: 3}
+  m_Name: HeavyGuardBehavior
+  m_EditorClassIdentifier:
+  DataLinks: []
+  Projections: []
+  Kind: 1
+  EntryNode: selector
+  Nodes:
+  - Id: selector
+    Title: 固守阵地
+    Key: 
+    Kind: 5
+    Position: {x: 0, y: 98}
+    Value: 0
+    Action: 0
+    Clip: {fileID: 0}
+  - Id: attack
+    Title: 近身重击
+    Key: 
+    Kind: 6
+    Position: {x: 210, y: 0}
+    Value: 0
+    Action: 0
+    Clip: {fileID: 0}
+  - Id: attack-if0
+    Title: 目标进入警戒线接敌
+    Key: InAttackRange
+    Kind: 7
+    Position: {x: 425, y: 0}
+    Value: 0
+    Action: 0
+    Clip: {fileID: 0}
+  - Id: attack-do
+    Title: 蓄力冲撞
+    Key: Attack
+    Kind: 8
+    Position: {x: 425, y: 76}
+    Value: 0
+    Action: 0
+    Clip: {fileID: 0}
+  - Id: fallback
+    Title: 维持阵地
+    Key: Guard
+    Kind: 8
+    Position: {x: 210, y: 155}
+    Value: 0.4
+    Action: 0
+    Clip: {fileID: 0}
+  Edges:
+  - From: selector
+    To: attack
+    Condition: 0
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 0
+    Interrupt: 0
+  - From: attack
+    To: attack-if0
+    Condition: 0
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 0
+    Interrupt: 0
+  - From: attack
+    To: attack-do
+    Condition: 0
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 1
+    Interrupt: 0
+  - From: selector
+    To: fallback
+    Condition: 0
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 1
+    Interrupt: 0

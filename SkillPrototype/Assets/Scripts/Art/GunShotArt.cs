@@ -12,11 +12,13 @@ namespace BladeLab
         private static Mesh machineBolt;
         private static int viewCount;
         private MeshFilter filter;
+        private MeshRenderer view;
         private Mesh bolt;
         private Mesh sparks;
         private Color tint;
         private bool hit;
         private float impactAge = ImpactDuration;
+        private float effectDuration = ImpactDuration;
         private List<Vector3> points;
         private List<Color> colors;
         private List<int> triangles;
@@ -34,7 +36,7 @@ namespace BladeLab
                 }
                 viewCount++;
                 filter = gameObject.AddComponent<MeshFilter>();
-                MeshRenderer view = gameObject.AddComponent<MeshRenderer>();
+                view = gameObject.AddComponent<MeshRenderer>();
                 view.sharedMaterial = boltSurface;
                 view.shadowCastingMode = ShadowCastingMode.Off;
                 view.receiveShadows = false;
@@ -50,23 +52,28 @@ namespace BladeLab
         {
             filter.sharedMesh = bolt;
             impactAge = ImpactDuration;
+            view.enabled = true;
             transform.localScale = Vector3.one;
         }
 
-        public void Track(Vector3 position, Vector3 forward, float travelSeconds)
+        public void Track(Vector3 position, Vector3 forward, float travelSeconds, bool visible = true, float size = 1f)
         {
+            view.enabled = visible;
             transform.SetPositionAndRotation(position, Face(forward));
             float length = Mathf.Lerp(.38f, 1f, Mathf.SmoothStep(0f, 1f, travelSeconds / .040f));
-            transform.localScale = new Vector3(1f, 1f, length);
+            transform.localScale = new Vector3(size, size, length * size);
         }
 
-        public void Impact(Vector3 point, Vector3 forward, bool hit)
+        public void Impact(Vector3 point, Vector3 forward, bool hit, TimedEffect effect = null)
         {
+            view.enabled = effect == null || effect.Enabled;
+            if (!view.enabled) return;
             this.hit = hit;
             impactAge = 0f;
+            effectDuration = Mathf.Max(.02f, effect?.Duration ?? ImpactDuration);
             forward.y = 0f;
             transform.SetPositionAndRotation(point, Face(forward));
-            transform.localScale = Vector3.one;
+            transform.localScale = Vector3.one * (effect?.Size ?? 1f);
             if (sparks == null)
             {
                 sparks = new Mesh { name = "Round impact" };
@@ -81,8 +88,9 @@ namespace BladeLab
 
         public bool TickImpact(float dt)
         {
-            impactAge = Mathf.Min(ImpactDuration, impactAge + Mathf.Max(0f, dt));
-            if (impactAge >= ImpactDuration)
+            if (!view.enabled) return false;
+            impactAge = Mathf.Min(effectDuration, impactAge + Mathf.Max(0f, dt));
+            if (impactAge >= effectDuration)
                 return false;
 
             SampleImpact();
@@ -91,7 +99,7 @@ namespace BladeLab
 
         private void SampleImpact()
         {
-            float time = impactAge / ImpactDuration;
+            float time = impactAge / effectDuration;
             float spread = Mathf.SmoothStep(0f, 1f, time);
             float glow = (hit ? .97f : .42f) * (1f - spread);
             float reach = (hit ? .25f : .14f) + spread * .32f;
@@ -204,15 +212,20 @@ namespace BladeLab
             return Quaternion.LookRotation(direction, up);
         }
 
-        private void OnDestroy()
+        internal void ReleaseArt()
         {
-            if (sparks != null) Destroy(sparks);
-            if (filter == null || --viewCount != 0) return;
-            Destroy(boltSurface);
-            Destroy(pistolBolt);
-            Destroy(machineBolt);
+            ArenaArtParts.DestroyOwned(sparks);
+            sparks = null;
+            if (filter == null) return;
+            filter = null;
+            if (--viewCount != 0) return;
+            ArenaArtParts.DestroyOwned(boltSurface);
+            ArenaArtParts.DestroyOwned(pistolBolt);
+            ArenaArtParts.DestroyOwned(machineBolt);
             boltSurface = null;
             pistolBolt = machineBolt = null;
         }
+
+        private void OnDestroy() => ReleaseArt();
     }
 }

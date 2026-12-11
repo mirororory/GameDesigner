@@ -33,6 +33,7 @@ namespace BladeLab
         [Range(0f, 1f)] public float PushThreshold;
         [Range(-MaxRecoilDistance, MaxRecoilDistance)] public float RecoilDistance;
         [HideInInspector] public float MaxPushSpeed;
+        public CombatShape ProjectileCollision;
 
         public static GunSettings Default(GunKind kind)
         {
@@ -109,6 +110,7 @@ namespace BladeLab
                 AimBurstStability = Clamp(AimBurstStability, 0f, 1f, 0f),
                 PushThreshold = Clamp(PushThreshold, 0f, 1f, preset.PushThreshold),
                 RecoilDistance = Clamp(RecoilDistance, -MaxRecoilDistance, MaxRecoilDistance, preset.RecoilDistance),
+                ProjectileCollision = ProjectileCollision,
                 MaxPushSpeed = Clamp(MaxPushSpeed, 0f, 3f, preset.MaxPushSpeed)
             };
         }

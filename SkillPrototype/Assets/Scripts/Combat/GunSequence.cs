@@ -6,6 +6,7 @@ namespace BladeLab
     public enum GunPreviewGait { Standing, SideWalk, SideRun, Backward }
     public enum GunPreviewMode { Single, Burst, Reload }
 
+    [System.Serializable]
     public struct GunPreviewOptions
     {
         public GunPreviewGait Gait;
@@ -111,13 +112,13 @@ namespace BladeLab
             if (cursor < 0f)
             {
                 cursor = 0f;
-                if (reloadAtStart) game.TryReloadGun();
+                if (reloadAtStart) game.ReportWorkbenchGunInput(game.TryReloadGun(), true);
             }
             while (true)
             {
                 if (index < shots.Count && shots[index] <= cursor + .0000002f && shots[index] <= end + .0000002f)
                 {
-                    game.TryFireGun(target);
+                    game.ReportWorkbenchGunInput(game.TryFireGun(target), false);
                     index++;
                     continue;
                 }

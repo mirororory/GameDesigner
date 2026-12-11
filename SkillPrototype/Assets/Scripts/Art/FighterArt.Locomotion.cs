@@ -320,17 +320,22 @@ namespace BladeLab
             return airborne ? 1f : gait.Moving;
         }
 
-        public Vector3 BladeTipPosition => rightArm.Hand.TransformPoint(Vector3.forward * BladeTip);
+        public Vector3 BladeTipPosition => trajectoryWeapon && (calibratedWeapon || TrajectoryDiagnostics.Active)
+            ? trajectoryWeapon.TransformPoint(trajectoryMarkers.Tip)
+            : swordVisual.TransformPoint(Vector3.forward * BladeTip);
 
-        private static Vector3 WaveReleaseTip => Wave.Contact.Sword.Wrist()
-            + Wave.Contact.Sword.BladeRotation() * (Vector3.forward * BladeTip);
+        internal static Vector3 WaveReleaseTip(StrokeAdjustment adjustment,RigAdjustment rig=default)
+        {
+            SwordPose pose = Wave.Contact.Adjust(adjustment).Sword;
+            return pose.Wrist() + rig.RightHand + pose.BladeRotation()*Quaternion.Euler(rig.WeaponEuler)*(Vector3.forward*BladeTip);
+        }
 
-        internal static float WaveReleaseReach => WaveReleaseTip.z;
+        internal static float WaveReleaseReach => WaveReleaseTip(default).z;
 
-        internal Vector3 SampleWaveRelease(Vector3 worldShift = default)
+        internal Vector3 SampleWaveRelease(Vector3 worldShift = default, StrokeAdjustment adjustment = default,RigAdjustment rig=default)
         {
             float recoil = HurtPoseWeight(1f - hitRemaining);
-            return transform.TransformPoint(airFlip.Point(WaveReleaseTip + SwordWristRecoil(recoil))) + worldShift;
+            return transform.TransformPoint(airFlip.Point(WaveReleaseTip(adjustment,rig) + SwordWristRecoil(recoil))) + worldShift;
         }
     }
 }

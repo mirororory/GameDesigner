@@ -30,7 +30,7 @@ namespace BladeLab
                 return false;
             }
 
-            if (IsCasting) EndCast("翻滚取消后摇");
+            if (IsCasting) EndCast("翻滚取消后摇", interrupted: true);
             if (IsCharging) ClearCharge();
             ClearBufferedInput();
             CancelGunTrial();
@@ -67,8 +67,9 @@ namespace BladeLab
             float to = Mathf.Min(1f, (rollElapsed + dt) / activeRoll.Duration);
             float distance = activeRoll.Distance * (RollTravel(to) - RollTravel(from));
             // The arena and the practice dummy stop travel. A slime's attack is resolved by the swept encounter.
-            distance = LimitTravel(Ground(fighter.position), rollDirection, distance, false);
-            fighter.position += rollDirection * distance;
+            distance = LimitTravel(Ground(fighter.position), rollDirection, distance, false, out _, "翻滚");
+            Vector3 delta = rollDirection * distance;
+            fighter.position = environment ? MoveOnEnvironment(fighter.position, delta, false) : fighter.position + delta;
             WorldVelocity = rollDirection * (distance / dt);
         }
 
@@ -98,7 +99,7 @@ namespace BladeLab
         {
             float blend = Mathf.SmoothStep(0f, 1f, abortPoseRemaining / RollAbortSeconds);
             float upright = abortPosePhase < .455f ? .12f : .79f;
-            float phase = IsRolling ? rollElapsed / activeRoll.Duration : Mathf.Lerp(upright, abortPosePhase, blend);
+            float phase = IsRolling ? activeRoll.PosePhase(rollElapsed) : Mathf.Lerp(upright, abortPosePhase, blend);
             fighterArt.SetGroundRoll(IsRolling, phase, RollInvulnerable, blend);
         }
     }

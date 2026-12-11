@@ -45,7 +45,7 @@ namespace BladeLab
         }
 
         public void Sample(Vector3 origin, Vector3 forward, float distance, float range, float speed, float charge, Vector3 muzzle,
-            float entryLength)
+            float entryLength, CombatEffectsSettings effects = null)
         {
             Initialize();
             distance = Mathf.Clamp(distance, 0f, range);
@@ -55,10 +55,10 @@ namespace BladeLab
             float strength = Mathf.Clamp01(charge);
             float halfWidth = SwordMoves.HalfWidth(SwordMove.Wave, 0f) * SwordMoves.WidthMultiplier(strength);
             float endFade = 1f - Ease(Mathf.InverseLerp(range * 0.82f, range, distance)) * 0.72f;
-            Place(origin + FlatDirection(forward) * distance, forward);
+            Vector3 releasePoint = PlaceTravel(origin, forward, distance, range, effects, 1f);
             BeginMesh();
 
-            Vector3 source = transform.InverseTransformPoint(muzzle);
+            Vector3 source = transform.InverseTransformPoint(muzzle + releasePoint);
             float lift = Mathf.Lerp(Mathf.Clamp(source.y, GroundLift, 2.6f), GroundLift, grounded);
             Vector3 leadingPoint = Vector3.up * lift;
             DrawContactLine(halfWidth, endFade * (.57f + .24f * strength));
@@ -70,16 +70,18 @@ namespace BladeLab
             DrawFissure(distance, speed, strength);
             DrawDust(distance, speed, strength);
             DrawWake(leadingPoint, grounded, strength, endFade);
-            DrawCrest(leadingPoint, halfWidth, grounded, endFade, strength);
+            DrawCrest(leadingPoint, halfWidth * (effects?.WaveWidth ?? 1f), grounded, endFade, strength);
             CommitMesh();
         }
 
-        public void SampleImpact(Vector3 position, Vector3 forward, float elapsed, float charge)
+        public void SampleImpact(Vector3 position, Vector3 forward, float elapsed, float charge,
+            float duration = ImpactDuration, float size = 1f)
         {
             Initialize();
             Place(position, forward);
+            transform.localScale = Vector3.one * size;
             BeginMesh();
-            float life = Mathf.Clamp01(elapsed / ImpactDuration);
+            float life = Mathf.Clamp01(elapsed / Mathf.Max(.02f, duration));
             float strength = Mathf.Clamp01(charge);
             float spread = Ease(life);
             float light = (1f - spread) * (0.83f + strength * 0.17f);
@@ -104,12 +106,14 @@ namespace BladeLab
             CommitMesh();
         }
 
-        public void SampleTail(Vector3 origin, Vector3 forward, float range, float speed, float charge, float elapsed)
+        public void SampleTail(Vector3 origin, Vector3 forward, float range, float speed, float charge, float elapsed,
+            float duration = TailDuration, float size = 1f, CombatEffectsSettings effects = null)
         {
             Initialize();
-            Place(origin + FlatDirection(forward) * range, forward);
+            PlaceTravel(origin, forward, range, range, effects, size);
             BeginMesh();
             float strength = Mathf.Clamp01(charge);
+            elapsed *= TailDuration / Mathf.Max(.02f, duration);
             DrawFissure(range, Mathf.Max(.01f, speed), strength, elapsed);
             DrawDust(range, Mathf.Max(.01f, speed), strength, elapsed);
             CommitMesh();
@@ -313,6 +317,25 @@ namespace BladeLab
             transform.SetPositionAndRotation(position, Quaternion.LookRotation(FlatDirection(forward), Vector3.up));
         }
 
+        private Vector3 PlaceTravel(Vector3 origin, Vector3 forward, float distance, float range,
+            CombatEffectsSettings effects, float size)
+        {
+            Vector3 flat = FlatDirection(forward);
+            Quaternion cast = Quaternion.LookRotation(flat, Vector3.up);
+            Vector3 startOffset = cast * (effects?.WaveStartOffset ?? Vector3.zero);
+            Vector3 endOffset = cast * (effects?.WaveEndOffset ?? Vector3.zero);
+            Vector3 path = flat * range + endOffset - startOffset;
+            float length = path.magnitude;
+            Vector3 direction = length > .001f ? path / length : flat;
+            Vector3 up = Mathf.Abs(direction.y) < .999f ? Vector3.up : cast * Vector3.right;
+            float progress = range > .001f ? distance / range : 0f;
+            Vector3 position = origin + startOffset + path * progress;
+            Quaternion rotation = Quaternion.LookRotation(direction, up) * Quaternion.Euler(effects?.WaveEuler ?? Vector3.zero);
+            transform.SetPositionAndRotation(position, rotation);
+            transform.localScale = new Vector3(size, size, range > .001f ? Mathf.Max(.001f, length / range) : 1f);
+            return startOffset;
+        }
+
         private static Vector3 FlatDirection(Vector3 forward)
         {
             forward.y = 0f;
@@ -348,16 +371,19 @@ namespace BladeLab
             mesh.SetTriangles(indices, 0);
         }
 
-        private void OnDestroy()
+        internal void ReleaseArt()
         {
             if (mesh == null)
                 return;
-            Destroy(mesh);
+            ArenaArtParts.DestroyOwned(mesh);
+            mesh = null;
             if (--surfaceUsers == 0 && sharedSurface != null)
             {
-                Destroy(sharedSurface);
+                ArenaArtParts.DestroyOwned(sharedSurface);
                 sharedSurface = null;
             }
         }
+
+        private void OnDestroy() => ReleaseArt();
     }
 }

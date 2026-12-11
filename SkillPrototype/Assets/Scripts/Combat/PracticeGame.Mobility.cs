@@ -12,7 +12,7 @@ namespace BladeLab
         private const float SprintDrain = 24f;
         private const float RegenRate = 20f;
         private const float RegenDelay = .6f;
-        private const float StreakDuration = .18f;
+        internal const float StreakDuration = .18f;
         private float regenWait;
         private bool sprintExhausted;
         private LineRenderer dashStreak;
@@ -53,12 +53,12 @@ namespace BladeLab
             Vector3 start = Ground(fighter.position);
             Vector3 offset = Vector3.ClampMagnitude(Ground(destination) - start, DashRange);
             Vector3 dir = offset.normalized;
-            float distance = LimitTravel(start, dir, offset.magnitude, false);
+            float distance = LimitTravel(start, dir, offset.magnitude, false, out _, "瞬移");
             if (!(distance >= .05f)) return false;
 
             CancelJumpHold();
             Vector3 previous = fighter.position;
-            fighter.position = previous + dir * distance;
+            fighter.position = environment ? MoveOnEnvironment(previous, dir * distance, false) : previous + dir * distance;
             if (SelectedGun == GunKind.None) Face(dir);
             StopPlanarMotor();
             Stamina -= DashCost;
@@ -73,7 +73,8 @@ namespace BladeLab
         private float LimitTravel(Vector3 start, Vector3 direction, float distance, bool stopAtSlimes)
             => LimitTravel(start, direction, distance, stopAtSlimes, out _);
 
-        private float LimitTravel(Vector3 start, Vector3 direction, float distance, bool stopAtSlimes, out int obstacle)
+        private float LimitTravel(Vector3 start, Vector3 direction, float distance, bool stopAtSlimes, out int obstacle,
+            string environmentAction = null)
         {
             obstacle = NoSwordStepBody;
             Vector3 offset = direction * distance;
@@ -83,6 +84,19 @@ namespace BladeLab
             if (Mathf.Abs(offset.x) > .0001f) fraction = Mathf.Min(fraction, (end.x - start.x) / offset.x);
             if (Mathf.Abs(offset.z) > .0001f) fraction = Mathf.Min(fraction, (end.z - start.z) / offset.z);
             distance *= Mathf.Clamp01(fraction);
+            if (environment)
+            {
+                Vector3 feet = fighter.position;
+                Vector3 limit = MoveOnEnvironment(feet, direction * distance, false, environmentAction);
+                distance = Mathf.Clamp(Vector3.Dot(limit - feet, direction), 0f, distance);
+            }
+
+            if (stopAtSlimes && workbenchObstacle != null && workbenchObstacle.gameObject.activeSelf)
+            {
+                float limit = LimitAtBody(start, direction, distance, workbenchObstacle.position, .38f + SlimeMotion.FighterRadius);
+                if (limit < distance) obstacle = WorkbenchSwordStepBody;
+                distance = limit;
+            }
 
             if (!MonstersEnabled)
             {
@@ -92,12 +106,14 @@ namespace BladeLab
             }
             if (stopAtSlimes)
             {
+                CombatBody body = PlayerCollisionBody;
+                float radius = body.Enabled ? body.Radius : SlimeMotion.FighterRadius;
                 for (int i = 0; i < Encounter.Count; i++)
                 {
                     SlimeAgent slime = Encounter[i];
                     if (!slime.Alive) continue;
                     float limit = LimitAtBody(start, direction, distance, slime.Position,
-                        slime.BodyRadius + SlimeMotion.FighterRadius);
+                        slime.BodyRadius + radius);
                     if (limit >= distance) continue;
                     distance = limit;
                     obstacle = i;
@@ -132,8 +148,7 @@ namespace BladeLab
         {
             if (dashStreak == null)
             {
-                dashStreak = new GameObject("Dash trail").AddComponent<LineRenderer>();
-                dashStreak.transform.SetParent(transform, false);
+                dashStreak = ArenaArtParts.Child(transform, "Dash trail").AddComponent<LineRenderer>();
                 dashMaterial = new Material(Resources.Load<Shader>("PracticeSector"));
                 dashStreak.sharedMaterial = dashMaterial;
                 dashStreak.shadowCastingMode = ShadowCastingMode.Off;

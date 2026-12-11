@@ -64,7 +64,7 @@ namespace BladeLab
             GunSettings tuning = SelectedGunSettings;
             Vector3 target = ResolveGunAim();
             GunAimSample aim = SampleGunAim(SelectedGun, tuning, CurrentGunHandling, fighter.position, target,
-                GunLocalVelocity(motorVelocity), GunLocalVelocity(gunActiveAcceleration), GaitPhase);
+                GunLocalVelocity(motorVelocity), GunLocalVelocity(gunActiveAcceleration), GaitPhase,environment?target.y+.10f:.10f);
             AirFlipPose flip = CurrentAirFlip;
             if (!flip.Active) return aim;
 
@@ -76,7 +76,7 @@ namespace BladeLab
             Vector3 toCursor = Ground(target - muzzle);
             float error = toCursor.sqrMagnitude > AimDeadZone * AimDeadZone
                 ? Vector3.SignedAngle(toCursor, aim.GroundDirection, Vector3.up) : 0f;
-            return new GunAimSample(aim.Time, error, aim.Heat, new GunTrajectory(muzzle, aim.GroundDirection, tuning.Range, tuning.ArcHeight));
+            return new GunAimSample(aim.Time, error, aim.Heat, new GunTrajectory(muzzle, aim.GroundDirection, tuning.Range, tuning.ArcHeight,aim.Trajectory.EndHeight));
         }
 
         public void SelectGun(GunKind gun)
@@ -94,7 +94,7 @@ namespace BladeLab
             HasLastGunShotAim = false;
             SelectedGun = gun;
 
-            if (gun != GunKind.None && IsCasting) EndCast("切换武器");
+            if (gun != GunKind.None && IsCasting) EndCast("切换武器", interrupted: true);
             if (gun != GunKind.None && IsCharging) CancelCharge();
             ClearBufferedInput();
             if (fighter != null)
@@ -136,7 +136,10 @@ namespace BladeLab
             for (int pellet = 0; pellet < count; pellet++)
             {
                 GunTrajectory path = launch.Pellet(pellet, count, settings);
-                gunProjectiles.Add(new GunProjectile(AcquireGunView(SelectedGun), SelectedGun, path, settings, gunShotCount));
+                var projectile = new GunProjectile(AcquireGunView(SelectedGun), SelectedGun, path, settings, gunShotCount,
+                    Presentation.Effects, Presentation.FindVisuals(SelectedGun.ToString()));
+                gunProjectiles.Add(projectile);
+                ObserveWorkbenchProjectile(projectile, pellet);
             }
             gunHandling[index].AddShot(settings, launch.GroundDirection, !IsAirborne);
             PlayCombatAudio(SelectedGun == GunKind.Pistol ? CombatCue.PistolShot : CombatCue.MachineShot,
@@ -146,6 +149,8 @@ namespace BladeLab
             Pose(lastMoveAmount, 0f);
             return true;
         }
+
+        partial void ObserveWorkbenchProjectile(GunProjectile projectile, int pellet);
 
         public bool TryReloadGun()
         {
@@ -197,32 +202,36 @@ namespace BladeLab
             AddEvent($"{GunKinds.Label(SelectedGun)}换弹 · {Milliseconds(ReloadTotal)} ms");
         }
 
-        private void ReadGunPointers(ButtonControl fire, ButtonControl aimButton, bool allowed, bool hasAim, Vector3 aim)
+        private void ReadGunPointers(ButtonControl fire, ButtonControl aimButton, bool fireAllowed, bool aimAllowed,
+            bool hasAim, Vector3 aim)
         {
             if (!Held(fire))
                 gunPointerCapture = false;
             if (Pressed(fire))
-                gunPointerCapture = allowed && !Paused;
+                gunPointerCapture = fireAllowed && !Paused;
             if (!Held(aimButton))
                 gunAimCapture = false;
             if (Pressed(aimButton))
-                gunAimCapture = allowed && !Paused;
+                gunAimCapture = aimAllowed && !Paused;
             gunAimHeld = gunAimCapture && Held(aimButton);
 
             if (hasAim)
             {
                 gunAimPoint = Ground(fighter.position) + aim;
+                if(environment && !PrefersGamepad) gunAimPoint=environmentAimPoint;
+                else if(environment) gunAimPoint.y=fighter.position.y;
                 gunHasAimPoint = true;
             }
-            if (Paused || !allowed || !gunPointerCapture || !Held(fire))
+            if (Paused || !fireAllowed || !gunPointerCapture || !Held(fire))
                 gunTriggerHeld = false;
         }
 
         private void ReadGunInput(ButtonControl fire, bool allowed, bool reload)
         {
-            if (reload) TryReloadGun();
+            CaptureButton(TakeInput.GunFrame);
+            if (reload) {CaptureButton(TakeInput.Reload); ReportWorkbenchGunInput(TryReloadGun(), true);}
             gunTriggerHeld = allowed && gunPointerCapture && Held(fire);
-            if (allowed && gunPointerCapture && Pressed(fire)) TryFireGun(ResolveGunAim());
+            if (allowed && gunPointerCapture && Pressed(fire)) {CaptureButton(TakeInput.Fire); ReportWorkbenchGunInput(TryFireGun(ResolveGunAim()), false);}
             else TryFireHeldGun();
         }
 
@@ -351,8 +360,7 @@ namespace BladeLab
 
         private LineRenderer NewGunLine(string name, int points)
         {
-            var line = new GameObject(name).AddComponent<LineRenderer>();
-            line.transform.SetParent(transform, false);
+            var line = ArenaArtParts.Child(transform, name).AddComponent<LineRenderer>();
             line.sharedMaterial = gunPreviewMaterial;
             line.shadowCastingMode = ShadowCastingMode.Off;
             line.receiveShadows = false;
@@ -367,8 +375,7 @@ namespace BladeLab
             Stack<GunShotArt> pool = kind == GunKind.Pistol ? pistolViews : machineViews;
             if (pool.Count == 0)
             {
-                var view = new GameObject("Gun projectile").AddComponent<GunShotArt>();
-                view.transform.SetParent(transform, false);
+                var view = ArenaArtParts.Child(transform, "Gun projectile").AddComponent<GunShotArt>();
                 view.Build(kind);
                 return view;
             }
@@ -386,20 +393,21 @@ namespace BladeLab
             art.gameObject.SetActive(false);
             Stack<GunShotArt> pool = projectile.Kind == GunKind.Pistol ? pistolViews : machineViews;
             if (pool.Count < 128) pool.Push(art);
-            else Destroy(art.gameObject);
+            else ArenaArtParts.DestroyOwned(art.gameObject);
         }
 
         private void DisposeGunKit()
         {
-            if (gunPreviewMaterial != null) Destroy(gunPreviewMaterial);
-            if (gunPreview != null) Destroy(gunPreview.gameObject);
-            if (gunShotMarker != null) Destroy(gunShotMarker.gameObject);
+            ArenaArtParts.DestroyOwned(gunPreviewMaterial);
+            gunPreviewMaterial = null;
+            if (gunPreview != null) ArenaArtParts.DestroyOwned(gunPreview.gameObject);
+            if (gunShotMarker != null) ArenaArtParts.DestroyOwned(gunShotMarker.gameObject);
             foreach (GunProjectile shot in gunProjectiles)
-                if (shot.Art != null) Destroy(shot.Art.gameObject);
+                if (shot.Art != null) ArenaArtParts.DestroyOwned(shot.Art.gameObject);
             foreach (GunShotArt view in pistolViews)
-                if (view != null) Destroy(view.gameObject);
+                if (view != null) ArenaArtParts.DestroyOwned(view.gameObject);
             foreach (GunShotArt view in machineViews)
-                if (view != null) Destroy(view.gameObject);
+                if (view != null) ArenaArtParts.DestroyOwned(view.gameObject);
             gunProjectiles.Clear();
             pistolViews.Clear();
             machineViews.Clear();
@@ -408,22 +416,26 @@ namespace BladeLab
         private void AdvanceGunProjectiles(float remaining)
         {
             if (gunProjectiles.Count == 0) return;
+            float start = workbenchClock - remaining;
             while (true)
             {
                 GunProjectile first = null;
                 int firstTarget = NoGunContact;
+                ShapeImpact firstContact = default;
                 float impactDistance = 0f;
                 float span = remaining;
                 foreach (GunProjectile shot in gunProjectiles)
                 {
                     if (!shot.Flying) continue;
                     float end = Mathf.Min(shot.Path.Range, shot.Distance + shot.Speed * remaining);
-                    int target = ClosestGunTarget(shot.Path, shot.Distance, end, out float distance);
+                    int target = ClosestGunTarget(shot.Path, shot.Distance, end, shot.Collision, out float distance, out var contact,
+                        CombatSliceFraction(remaining), CombatSliceFraction(remaining - (end - shot.Distance) / shot.Speed));
                     if (target == NoGunContact && end < shot.Path.Range) continue;
                     float crossing = Mathf.Max(0f, distance - shot.Distance) / shot.Speed;
                     if (crossing > span + .000001f || first != null && crossing >= span) continue;
                     first = shot;
                     firstTarget = target;
+                    firstContact = contact;
                     impactDistance = distance;
                     span = Mathf.Min(crossing, remaining);
                 }
@@ -432,11 +444,35 @@ namespace BladeLab
                 if (first == null) break;
 
                 first.Impact(impactDistance, firstTarget != NoGunContact);
-                if (firstTarget == DummyGunContact)
-                    ApplyHit(first.ShotId, first.Damage, "枪弹命中", first.Path.Direction * .30f, gun: true);
+                float actual = start + span;
+                float timeline = workbenchHasGunOptions ? actual : impactDistance / first.Speed;
+                string action = first.Kind.ToString();
+                float effectTime = fighterArt.ExternalVisualClock ? combatAudioClock - effectTakeStart - remaining + span
+                    : workbenchAutomatic ? actual : impactDistance / first.Speed;
+                if (firstTarget == BlockedCombatContact && firstContact.Attack != null)
+                {
+                    TraceImpact(action, firstTarget, firstContact, timeline, first.ShotId, CombatContactOutcome.Occluded);
+                    RecordWorkbench(WorkbenchResult.Miss, action, timeline, "弹丸被障碍物拦截", actual);
+                }
+                else if (firstTarget != NoGunContact && firstContact.Attack != null)
+                    SettleShapeImpact(firstTarget, first.Damage, first.ShotId,
+                        firstTarget == DummyGunContact ? first.Path.Direction * .30f : Vector3.zero,
+                        action, timeline, firstContact, null, actual, true, effectTime, first.Path.Direction);
+                else if (firstTarget == DummyGunContact)
+                    ApplyHit(first.ShotId, first.Damage, "枪弹命中", first.Path.Direction * .30f, gun: true,
+                        workbenchActionName: action, workbenchTime: timeline, workbenchActual: actual,
+                        effectPoint: first.Position, effectTime: effectTime);
                 else if (firstTarget >= 0)
-                    DamageSlime(firstTarget, first.Damage, first.ShotId);
+                    DamageSlime(firstTarget, first.Damage, first.ShotId, workbenchActionName: action,
+                        workbenchTime: timeline, workbenchActual: actual, effectPoint: first.Position, effectTime: effectTime,
+                        effectDirection: first.Path.Direction, gun: true);
+                else if (workbenchTrial != null)
+                    RecordWorkbench(WorkbenchResult.Miss, action, timeline, $"第 {first.ShotId} 次开火 · 弹丸到达射程上限", actual);
+                if (firstTarget == NoGunContact && (!string.IsNullOrEmpty(first.Collision.Id) || HasAuthoredTargets || HasCustomBlockerChannels))
+                    TraceImpact(action, BlockedCombatContact, new ShapeImpact(first.Collision.Id ?? "bullet", null, null,
+                        new CombatShapeContact(1f, first.Position)), timeline, first.ShotId, CombatContactOutcome.Miss);
                 remaining -= span;
+                start += span;
             }
 
             for (int index = gunProjectiles.Count - 1; index >= 0; index--)
@@ -447,20 +483,49 @@ namespace BladeLab
             }
         }
 
-        private int ClosestGunTarget(GunTrajectory path, float from, float end, out float distance)
+        private int ClosestGunTarget(GunTrajectory path, float from, float end, out float distance) =>
+            ClosestGunTarget(path, from, end, SelectedGunSettings.ProjectileCollision, out distance, out _);
+
+        private int ClosestGunTarget(GunTrajectory path, float from, float end, CombatShape shape,
+            out float distance, out ShapeImpact impact, float targetStart = 1f, float targetEnd = 1f)
         {
             distance = end;
+            impact = default;
+            if (!string.IsNullOrEmpty(shape.Id) || HasAuthoredTargets || HasCustomBlockerChannels)
+            {
+                if (string.IsNullOrEmpty(shape.Id))
+                    shape = new CombatShape { Id = "bullet", Kind = CombatShapeKind.Sphere, Radius = .055f };
+                if (shape.Disabled || !shape.Validate(out _)) return NoGunContact;
+                int segments = Mathf.Max(1, Mathf.CeilToInt((end - from) / .2f));
+                for (int index = 0; index < segments; index++)
+                {
+                    float first = Mathf.Lerp(from, end, (float)index / segments);
+                    float last = Mathf.Lerp(from, end, (float)(index + 1) / segments);
+                    int contact = ClosestFlightShape(shape, path.Position(first), path.Position(last),
+                        Quaternion.LookRotation(path.Tangent(first)), Quaternion.LookRotation(path.Tangent(last)), out impact,
+                        Mathf.Lerp(targetStart, targetEnd, (float)index / segments),
+                        Mathf.Lerp(targetStart, targetEnd, (float)(index + 1) / segments));
+                    if (contact == NoGunContact) continue;
+                    distance = Mathf.Lerp(first, last, impact.Contact.Fraction);
+                    impact = new ShapeImpact(impact.Attack, impact.Hurtbox, impact.Blocker,
+                        new CombatShapeContact(Mathf.InverseLerp(from, end, distance), impact.Contact.Point));
+                    return contact;
+                }
+                return NoGunContact;
+            }
+            int target = NoGunContact;
+            if(environment && environment.ProjectileContact(path,from,end,out float obstacle))
+            {distance=obstacle;target=-3;}
             if (!MonstersEnabled)
             {
-                if (path.Contact(dummy.position, .52f, 1.72f, from, end, out float contact))
+                if (path.Contact(dummy.position, .52f, 1.72f, from, distance, out float contact))
                 {
                     distance = contact;
                     return DummyGunContact;
                 }
-                return NoGunContact;
+                return target;
             }
 
-            int target = NoGunContact;
             for (int index = 0; index < Encounter.Count; index++)
             {
                 SlimeAgent slime = Encounter[index];

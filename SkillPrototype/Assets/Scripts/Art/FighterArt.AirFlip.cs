@@ -65,8 +65,7 @@ namespace BladeLab
 
         private void BuildFlipTrail()
         {
-            flipTrail = new GameObject("Double jump air trail").AddComponent<LineRenderer>();
-            flipTrail.transform.SetParent(transform, false);
+            flipTrail = ArenaArtParts.Child(transform, "Double jump air trail").AddComponent<LineRenderer>();
             flipTrail.useWorldSpace = false;
             flipTrail.positionCount = 13;
             flipTrail.numCapVertices = 3;

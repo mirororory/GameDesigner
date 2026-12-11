@@ -1,0 +1,133 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace BladeLab
+{
+    [Flags] internal enum TakeInput
+    {
+        None=0, Attack=1, Charge=2, Release=4, Cancel=8, Roll=16, Dash=32, Jump=64, JumpUp=128,
+        Interrupt=256, Reload=512, Fire=1024, GunFrame=2048
+    }
+    [Serializable] internal struct TrialControlFrame
+    {
+        public float Delta;
+        public Vector3 Motion,Aim,Destination,GunPoint;
+        public bool Sprint,Aiming,HasAim,GunHeld,GunAimed,Monsters;
+        public SwordMove Move;
+        public GunKind Gun;
+        public TakeInput Inputs;
+    }
+    [Serializable] internal sealed class TrialControlTake
+    {
+        public float Start;
+        public List<TrialControlFrame> Frames=new List<TrialControlFrame>();
+        public string RequestJson, LoadoutJson, ScenePath, SceneVersion, ComparisonVersion, Revision;
+        public string MonitoredSpawn;
+        public int MonitoredGeneration, MonitorStep;
+        public EnemyDecision[] Decisions, Applications;
+        public bool DecisionsTruncated;
+        public CombatContactRecord[] Contacts;
+        public bool ContactsTruncated;
+    }
+    public sealed partial class PracticeGame
+    {
+        private TrialControlTake recordedTake,playingTake;
+        private TrialControlFrame capturingFrame;
+        private int takeCursor;
+        private bool captureControls;
+        internal TrialControlTake LastTake=>playingTake??recordedTake;
+        internal TrialControlTake RecordedTake=>recordedTake;
+        internal void ResetTake(TrialControlTake play)
+        {
+            playingTake=play?.Frames?.Count>0?play:null;takeCursor=0;recordedTake=null;captureControls=false;
+        }
+        private void CaptureButton(TakeInput flag)
+        {
+            if(captureControls) capturingFrame.Inputs|=flag;
+        }
+        private void BeginControlFrame(Vector3 movement,Vector3 aim,bool hasAim,bool sprint)
+        {
+            captureControls=workbenchTrial!=null && !workbenchAutomatic && playingTake==null && !Paused;
+            if(!captureControls)return;
+            recordedTake??=new TrialControlTake{Start=workbenchClock};
+            capturingFrame=new TrialControlFrame{Motion=movement,Aim=aim,HasAim=hasAim,Sprint=sprint,Monsters=MonstersEnabled};
+        }
+        private void EndControlFrame(float dt)
+        {
+            if(!captureControls)return;
+            capturingFrame.Move=SelectedMove;capturingFrame.Gun=SelectedGun;capturingFrame.GunHeld=gunTriggerHeld;
+            capturingFrame.GunPoint=gunAimPoint;capturingFrame.GunAimed=gunAimHeld;capturingFrame.Aiming=gunHasAimPoint;
+            capturingFrame.Delta=dt;
+            recordedTake.Frames.Add(capturingFrame);
+            captureControls=false;
+        }
+        internal bool ReplayingControls=>playingTake!=null;
+        internal bool ReplayCompleted => playingTake != null && takeCursor >= playingTake.Frames.Count;
+        internal void StepEnemySimulation()
+        {
+            if (ReplayingControls || workbenchAutomatic) { StepTrialInput(); return; }
+            Paused = false;
+            try
+            {
+                const float step = 1f / 120f;
+                BeginControlFrame(Vector3.zero, fighter.forward, false, false);
+                EndControlFrame(step);
+                Advance(step, Vector3.zero, false, false);
+            }
+            finally { Paused = true; }
+        }
+        internal void ResumeManualControl()
+        {
+            if(playingTake!=null)
+            {
+                recordedTake=new TrialControlTake{Start=playingTake.Start,Frames=playingTake.Frames.GetRange(0,takeCursor)};
+                playingTake=null;
+                Paused=false;
+            }
+            TakeWorkbenchControl();
+        }
+        internal void StepTrialInput()
+        {
+            if(playingTake==null){Step();return;}
+            bool wasPaused = Paused;
+            Paused = false;
+            try { PlayControlFrame(StepSeconds, true); }
+            finally { Paused |= wasPaused; }
+        }
+        private bool PlayControlFrame(float dt,bool force=false)
+        {
+            if(playingTake==null)return false;
+            if(Paused && !force)return true;
+            if(workbenchAutomatic)
+            {
+                float left=playingTake.Start-workbenchClock;
+                if(left>.00001f){AdvanceWorkbenchTrial(Mathf.Min(1f / 120f,left));return true;}
+                TakeWorkbenchControl();
+            }
+            if(takeCursor>=playingTake.Frames.Count){Paused=true;return true;}
+            var f=playingTake.Frames[takeCursor++];
+            if(f.Monsters!=MonstersEnabled)SetMonstersEnabled(f.Monsters);
+            if(f.Gun!=SelectedGun)SelectGun(f.Gun);
+            if(f.Gun==GunKind.None && f.Move!=SelectedMove)SelectMove(f.Move);
+            currentMovementInput=f.Motion;
+            if(f.HasAim && f.Gun==GunKind.None)AimDuringAction(f.Aim);
+            gunTriggerHeld=f.GunHeld;gunAimHeld=f.GunAimed;gunHasAimPoint=f.Aiming;gunAimPoint=f.GunPoint;
+            bool Has(TakeInput key)=>(f.Inputs&key)!=0;
+            if(Has(TakeInput.Cancel))CancelCharge();
+            if(Has(TakeInput.Interrupt))Interrupt();
+            if(Has(TakeInput.Roll))TryControlRoll(f.Motion);
+            if(Has(TakeInput.Dash))TryControlDash(f.Destination);
+            if(Has(TakeInput.Charge) && BeginCharge(f.Move))Face(f.Aim);
+            if(Has(TakeInput.Release))ReportWorkbenchInput(f.Move.ToString(),ReleaseCharge(f.Aim),"释放蓄力");
+            if(Has(TakeInput.Attack))ReportWorkbenchAttack(f.Aim,f.Move);
+            if(Has(TakeInput.Reload))ReportWorkbenchGunInput(TryReloadGun(),true);
+            if(Has(TakeInput.Fire))ReportWorkbenchGunInput(TryFireGun(ResolveGunAim()),false);
+            else if(Has(TakeInput.GunFrame))TryFireHeldGun();
+            if(Has(TakeInput.Jump))PressJump(f.Motion);
+            if(Has(TakeInput.JumpUp))ReleaseJump(f.Motion);
+            if(f.Delta>0)Advance(f.Delta,f.Motion,false,f.Sprint);
+            return true;
+        }
+    }
+}

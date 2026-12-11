@@ -1,0 +1,309 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 260efd8f65b9da0479b9ffc45489dde1, type: 3}
+  m_Name: "\u94A9\u65A7\u7A81\u8FDB"
+  m_EditorClassIdentifier: 
+  Template: 2
+  settings:
+    Windup: 0.24
+    Recovery: 0.42
+    Radius: 2.65
+    Angle: 34
+    Damage: 25
+    AllowMoveCancel: 1
+    CancelDelay: 0.23099999
+    CancelEnd: 0.42
+    PoseOffset: 0
+    ChargeSeconds: 1
+    FullChargeMultiplier: 2
+    WaveRange: 2.65
+    WaveSpeed: 17
+    DashRange: 3
+    WindupMobility: 0.85
+    StrikeMobility: 0.85
+    RecoveryMobility: 1
+    StepDistance: 0
+    LightStepDistance: 0.3
+    FullChargeStepDistance: 0
+    UseDefaultFullChargeStep: 1
+    SpinStaminaPerSecond: 36
+    SpinRevolutionSeconds: 0.72
+    DrawPose:
+      BladeYaw: 0
+      BladePitch: 0
+      TorsoYaw: 0
+      HandHeight: 0
+      HandReach: 0
+      LeftFootForward: 0
+      RightFootForward: 0
+    ContactPose:
+      BladeYaw: 0
+      BladePitch: 0
+      TorsoYaw: 0
+      HandHeight: 0
+      HandReach: 0
+      LeftFootForward: 0
+      RightFootForward: 0
+    FollowPose:
+      BladeYaw: 0
+      BladePitch: 0
+      TorsoYaw: 0
+      HandHeight: 0
+      HandReach: 0
+      LeftFootForward: 0
+      RightFootForward: 0
+    Score:
+      rid: 6314851753364553730
+    AllowAttackChain: 0
+    ActiveSeconds: 0
+    BladeHalfWidth: 0
+    HitYaw: 0
+    HitForward: 0
+    HitSide: 0
+    VerticalReach: 0
+    HasArmor: 0
+    CustomSoundTime: 0
+    SoundOffset: 0
+    CustomTrailWindow: 0
+    TrailLead: 0
+    TrailLinger: 0
+    ArmorFrom: 0.23
+    ArmorUntil: 0.32
+    ChainFrom: 0
+    ChainUntil: 0
+    VisualKey: armory.2
+  openingVisuals:
+    rid: -2
+  references:
+    version: 2
+    RefIds:
+    - rid: -2
+      type: {class: , ns: , asm: }
+    - rid: 6314851753364553730
+      type: {class: ActionScore, ns: BladeLab, asm: Assembly-CSharp}
+      data:
+        Rows:
+        - Enabled: 1
+        - Enabled: 1
+        - Enabled: 1
+        - Enabled: 1
+        - Enabled: 1
+        - Enabled: 1
+        - Enabled: 1
+        - Enabled: 1
+        Sounds: []
+        Poses:
+        - Id: 6ee37fb18ab34817834996714c692124
+          Enabled: 1
+          Time: 0
+          Interpolation: 0
+          HandInTangent: {x: 0, y: 0, z: 0}
+          HandOutTangent: {x: 0, y: 0, z: 0}
+          Pose:
+            Hips: {x: 0, y: 0, z: 0}
+            ChestEuler: {x: 0, y: 0, z: 0}
+            HeadEuler: {x: 0, y: 0, z: 0}
+            RightHand: {x: 0, y: 0, z: 0}
+            LeftHand: {x: 0, y: 0, z: 0}
+            LeftFoot: {x: 0, y: 0, z: 0}
+            RightFoot: {x: 0, y: 0, z: 0}
+            WeaponEuler: {x: 0, y: 0, z: 0}
+            RightWristEuler: {x: 0, y: 0, z: 0}
+            GripEuler: {x: 0, y: 0, z: 0}
+            GripOffset: {x: 0, y: 0, z: 0}
+            HeadOffset: {x: 0, y: 0, z: 0}
+            LeftHandEuler: {x: 0, y: 0, z: 0}
+            LeftFootEuler: {x: 0, y: 0, z: 0}
+            RightFootEuler: {x: 0, y: 0, z: 0}
+            RightShoulder: {x: 0, y: 0, z: 0}
+            LeftShoulder: {x: 0, y: 0, z: 0}
+            RightElbow: {x: 0, y: 0, z: 0}
+            LeftElbow: {x: 0, y: 0, z: 0}
+            RightKnee: {x: 0, y: 0, z: 0}
+            LeftKnee: {x: 0, y: 0, z: 0}
+            RightUpperEuler: {x: 0, y: 0, z: 0}
+            LeftUpperEuler: {x: 0, y: 0, z: 0}
+            RightLowerEuler: {x: 0, y: 0, z: 0}
+            LeftLowerEuler: {x: 0, y: 0, z: 0}
+            RightThighEuler: {x: 0, y: 0, z: 0}
+            LeftThighEuler: {x: 0, y: 0, z: 0}
+            RightShinEuler: {x: 0, y: 0, z: 0}
+            LeftShinEuler: {x: 0, y: 0, z: 0}
+        - Id: 3b7727a1e10145d2b24352f5d47a01b5
+          Enabled: 1
+          Time: 0.1608
+          Interpolation: 0
+          HandInTangent: {x: 0, y: 0, z: 0}
+          HandOutTangent: {x: 0, y: 0, z: 0}
+          Pose:
+            Hips: {x: 0, y: 0, z: 0}
+            ChestEuler: {x: 0, y: -25, z: 0}
+            HeadEuler: {x: 0, y: 0, z: 0}
+            RightHand: {x: 0.06, y: 0.1, z: -0.14}
+            LeftHand: {x: 0.12, y: 0.06, z: 0.07}
+            LeftFoot: {x: 0, y: 0, z: 0}
+            RightFoot: {x: 0, y: 0, z: 0}
+            WeaponEuler: {x: 0, y: 0, z: 0}
+            RightWristEuler: {x: -12, y: 0, z: 6}
+            GripEuler: {x: 0, y: 0, z: 0}
+            GripOffset: {x: 0, y: 0, z: 0}
+            HeadOffset: {x: 0, y: 0, z: 0}
+            LeftHandEuler: {x: 0, y: 0, z: 0}
+            LeftFootEuler: {x: 0, y: 0, z: 0}
+            RightFootEuler: {x: 0, y: 0, z: 0}
+            RightShoulder: {x: 0, y: 0, z: 0}
+            LeftShoulder: {x: 0, y: 0, z: 0}
+            RightElbow: {x: 0, y: 0, z: 0}
+            LeftElbow: {x: 0, y: 0, z: 0}
+            RightKnee: {x: 0, y: 0, z: 0}
+            LeftKnee: {x: 0, y: 0, z: 0}
+            RightUpperEuler: {x: 0, y: 0, z: 0}
+            LeftUpperEuler: {x: 0, y: 0, z: 0}
+            RightLowerEuler: {x: 0, y: 0, z: 0}
+            LeftLowerEuler: {x: 0, y: 0, z: 0}
+            RightThighEuler: {x: 0, y: 0, z: 0}
+            LeftThighEuler: {x: 0, y: 0, z: 0}
+            RightShinEuler: {x: 0, y: 0, z: 0}
+            LeftShinEuler: {x: 0, y: 0, z: 0}
+        - Id: 0833aac47054457ca321510b6ac7b5d3
+          Enabled: 1
+          Time: 0.24
+          Interpolation: 0
+          HandInTangent: {x: 0, y: 0, z: 0}
+          HandOutTangent: {x: 0, y: 0, z: 0}
+          Pose:
+            Hips: {x: 0, y: 0, z: 0}
+            ChestEuler: {x: 0, y: 17, z: 0}
+            HeadEuler: {x: 0, y: 0, z: 0}
+            RightHand: {x: 0.02, y: 0.04, z: 0.2}
+            LeftHand: {x: 0, y: 0, z: 0}
+            LeftFoot: {x: 0, y: 0, z: 0}
+            RightFoot: {x: 0, y: 0, z: 0}
+            WeaponEuler: {x: 0, y: 0, z: 0}
+            RightWristEuler: {x: 0, y: 0, z: 0}
+            GripEuler: {x: 0, y: 0, z: 0}
+            GripOffset: {x: 0, y: 0, z: 0}
+            HeadOffset: {x: 0, y: 0, z: 0}
+            LeftHandEuler: {x: 0, y: 0, z: 0}
+            LeftFootEuler: {x: 0, y: 0, z: 0}
+            RightFootEuler: {x: 0, y: 0, z: 0}
+            RightShoulder: {x: 0, y: 0, z: 0}
+            LeftShoulder: {x: 0, y: 0, z: 0}
+            RightElbow: {x: 0, y: 0, z: 0}
+            LeftElbow: {x: 0, y: 0, z: 0}
+            RightKnee: {x: 0, y: 0, z: 0}
+            LeftKnee: {x: 0, y: 0, z: 0}
+            RightUpperEuler: {x: 0, y: 0, z: 0}
+            LeftUpperEuler: {x: 0, y: 0, z: 0}
+            RightLowerEuler: {x: 0, y: 0, z: 0}
+            LeftLowerEuler: {x: 0, y: 0, z: 0}
+            RightThighEuler: {x: 0, y: 0, z: 0}
+            LeftThighEuler: {x: 0, y: 0, z: 0}
+            RightShinEuler: {x: 0, y: 0, z: 0}
+            LeftShinEuler: {x: 0, y: 0, z: 0}
+        - Id: 7cba3cf7f2f641d3bf636be7fe876f27
+          Enabled: 1
+          Time: 0.65999997
+          Interpolation: 0
+          HandInTangent: {x: 0, y: 0, z: 0}
+          HandOutTangent: {x: 0, y: 0, z: 0}
+          Pose:
+            Hips: {x: 0, y: 0, z: 0}
+            ChestEuler: {x: 0, y: 0, z: 0}
+            HeadEuler: {x: 0, y: 0, z: 0}
+            RightHand: {x: 0, y: 0, z: 0}
+            LeftHand: {x: 0, y: 0, z: 0}
+            LeftFoot: {x: 0, y: 0, z: 0}
+            RightFoot: {x: 0, y: 0, z: 0}
+            WeaponEuler: {x: 0, y: 0, z: 0}
+            RightWristEuler: {x: 0, y: 0, z: 0}
+            GripEuler: {x: 0, y: 0, z: 0}
+            GripOffset: {x: 0, y: 0, z: 0}
+            HeadOffset: {x: 0, y: 0, z: 0}
+            LeftHandEuler: {x: 0, y: 0, z: 0}
+            LeftFootEuler: {x: 0, y: 0, z: 0}
+            RightFootEuler: {x: 0, y: 0, z: 0}
+            RightShoulder: {x: 0, y: 0, z: 0}
+            LeftShoulder: {x: 0, y: 0, z: 0}
+            RightElbow: {x: 0, y: 0, z: 0}
+            LeftElbow: {x: 0, y: 0, z: 0}
+            RightKnee: {x: 0, y: 0, z: 0}
+            LeftKnee: {x: 0, y: 0, z: 0}
+            RightUpperEuler: {x: 0, y: 0, z: 0}
+            LeftUpperEuler: {x: 0, y: 0, z: 0}
+            RightLowerEuler: {x: 0, y: 0, z: 0}
+            LeftLowerEuler: {x: 0, y: 0, z: 0}
+            RightThighEuler: {x: 0, y: 0, z: 0}
+            LeftThighEuler: {x: 0, y: 0, z: 0}
+            RightShinEuler: {x: 0, y: 0, z: 0}
+            LeftShinEuler: {x: 0, y: 0, z: 0}
+        Trails: []
+        CustomHits: 0
+        Hits: []
+        ContentEnd: 0
+        WeaponTrajectory:
+          Enabled: 0
+          Space: 0
+          Orientation: 0
+          TangentUp: {x: 0, y: 1, z: 0}
+          Start: 0
+          End: 0.5
+          Progress:
+            serializedVersion: 2
+            m_Curve:
+            - serializedVersion: 3
+              time: 0
+              value: 0
+              inSlope: 0
+              outSlope: 1
+              tangentMode: 0
+              weightedMode: 0
+              inWeight: 0
+              outWeight: 0
+            - serializedVersion: 3
+              time: 1
+              value: 1
+              inSlope: 1
+              outSlope: 0
+              tangentMode: 0
+              weightedMode: 0
+              inWeight: 0
+              outWeight: 0
+            m_PreInfinity: 2
+            m_PostInfinity: 2
+            m_RotationOrder: 4
+          Points: []
+          ChestFollow: 0.25
+          SupportHand: 0
+          RightElbow: {x: 0, y: 0, z: 0}
+          LeftElbow: {x: 0, y: 0, z: 0}
+          LockLeftFoot: 0
+          LockRightFoot: 0
+          LeftFootAnchor: {x: 0, y: 0, z: 0}
+          RightFootAnchor: {x: 0, y: 0, z: 0}
+          FootSpace: 0
+        WeaponMarkers:
+          Enabled: 0
+          PrimaryGrip: {x: 0, y: 0, z: 0}
+          SupportGrip: {x: 0, y: -0.006, z: -0.15}
+          Guard: {x: 0, y: 0, z: 0.09}
+          Tip: {x: 0, y: 0, z: 1.34}
+          EdgeDirection: {x: 1, y: 0, z: 0}
+          UpDirection: {x: 0, y: 1, z: 0}
+        BoneTracks: []
+        GameplayEvents:
+        - Id: 94fcb2c23d7a4415adf2c3b938b398bf
+          EventId: "\u6B66\u5668\u63A5\u89E6"
+          Enabled: 1
+          FollowWindup: 0
+          Time: 0.24
+          Duration: 0

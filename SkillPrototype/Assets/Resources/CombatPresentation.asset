@@ -1,0 +1,474 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ca7d8c581ba77ef4faf4f9b8e332bdda, type: 3}
+  m_Name: CombatPresentation
+  m_EditorClassIdentifier: 
+  Feedback:
+    HeavyDamage: 35
+    HeavyPush: 0.7
+    Light:
+      Knockback: 1
+      PushScale: 1
+      Stun: 1
+      StunScale: 1
+      Flash: 1
+      FlashStrength: 1
+      HitStop: 0
+      HitStopSeconds: 0.04
+      Shake: 0
+      ShakeSize: 0.06
+      ShakeSeconds: 0.14
+    Heavy:
+      Knockback: 1
+      PushScale: 1
+      Stun: 1
+      StunScale: 1
+      Flash: 1
+      FlashStrength: 1
+      HitStop: 0
+      HitStopSeconds: 0.04
+      Shake: 0
+      ShakeSize: 0.06
+      ShakeSeconds: 0.14
+    InterruptStun: 0.4
+    ContactFlash: 0.2
+    DummyRefill: 0.35
+    PlayerReaction: 0.3
+    PlayerStun: 0.22
+    PlayerImmunity: 0.45
+    PlayerRespawn: 1.25
+  Audio:
+    Master: 1
+    Sword:
+      Gain: 1
+      Output: {fileID: 0}
+    Gun:
+      Gain: 1
+      Output: {fileID: 0}
+    Impact:
+      Gain: 1
+      Output: {fileID: 0}
+    Enemy:
+      Gain: 1
+      Output: {fileID: 0}
+    BladeLead: 0.065
+    ThrustLead: 0.055
+    ReloadPhases: {x: 0.2, y: 0.77, z: 0.93}
+  Effects:
+    BladeTrail: 1
+    BladeTrailSize: 1
+    Muzzle: 1
+    MuzzleSize: 1
+    MuzzleOffset: {x: 0, y: 0, z: 0}
+    MuzzleEuler: {x: 0, y: 0, z: 0}
+    Tracer: 1
+    TracerSize: 1
+    WaveFlight: 1
+    WaveWidth: 1
+    WaveStartOffset: {x: 0, y: 0, z: 0}
+    WaveEndOffset: {x: 0, y: 0, z: 0}
+    WaveEuler: {x: 0, y: 0, z: 0}
+    WaveTail:
+      Enabled: 1
+      Duration: 0.32
+      Size: 1
+    WaveImpact:
+      Enabled: 1
+      Duration: 0.32
+      Size: 1
+    GunImpact:
+      Enabled: 1
+      Duration: 0.2
+      Size: 1
+    WoodChips:
+      Enabled: 1
+      Duration: 0.42
+      Size: 1
+    GooSplash:
+      Enabled: 1
+      Duration: 0.24
+      Size: 1
+    SlamRing: 1
+    SlamRingSize: 1
+    EnemyWarning: 1
+    WaveAnchor: 0
+  Inputs:
+    bindings: []
+  Hopper:
+    Health: 90
+    BodyRadius: 0.62
+    DetectionRange: 24
+    AttackRange: 2.7
+    Telegraph: 0.62
+    Recovery: 0.79
+    InitialWait: 0.37
+    Respawn: 4.2
+    HopDuration: 0.47
+    HopDistance: 1.46
+    HopHeight: 0.57
+    Reach: 3.8
+    Speed: 14
+    Damage: 18
+    ProjectileRadius: 0.16
+  Spitter:
+    Health: 75
+    BodyRadius: 0.69
+    DetectionRange: 24
+    AttackRange: 5.45
+    Telegraph: 0.84
+    Recovery: 1.08
+    InitialWait: 0.8
+    Respawn: 5.2
+    HopDuration: 0.56
+    HopDistance: 1.1
+    HopHeight: 0.33
+    Reach: 6.8
+    Speed: 7.1
+    Damage: 13
+    ProjectileRadius: 0.16
+  cues:
+  - Enabled: 1
+    Group: 0
+    Gain: 0.54
+    BasePitch: 1
+    PitchVariation: 0.042
+    MinimumInterval: 0.047
+    Priority: 3
+    VoiceLimit: 2
+    AvoidRepeat: 1
+    UseBuiltInClips: 1
+    Clips: []
+    Layers: []
+  - Enabled: 1
+    Group: 0
+    Gain: 0.54
+    BasePitch: 1
+    PitchVariation: 0.042
+    MinimumInterval: 0.047
+    Priority: 3
+    VoiceLimit: 2
+    AvoidRepeat: 1
+    UseBuiltInClips: 1
+    Clips: []
+    Layers: []
+  - Enabled: 1
+    Group: 0
+    Gain: 0.54
+    BasePitch: 1
+    PitchVariation: 0.042
+    MinimumInterval: 0.047
+    Priority: 3
+    VoiceLimit: 2
+    AvoidRepeat: 1
+    UseBuiltInClips: 1
+    Clips: []
+    Layers: []
+  - Enabled: 1
+    Group: 0
+    Gain: 0.65
+    BasePitch: 1
+    PitchVariation: 0.042
+    MinimumInterval: 0.047
+    Priority: 3
+    VoiceLimit: 2
+    AvoidRepeat: 1
+    UseBuiltInClips: 1
+    Clips: []
+    Layers: []
+  - Enabled: 1
+    Group: 0
+    Gain: 0.54
+    BasePitch: 1
+    PitchVariation: 0.042
+    MinimumInterval: 0.047
+    Priority: 3
+    VoiceLimit: 2
+    AvoidRepeat: 1
+    UseBuiltInClips: 1
+    Clips: []
+    Layers: []
+  - Enabled: 1
+    Group: 0
+    Gain: 0.72
+    BasePitch: 1
+    PitchVariation: 0.042
+    MinimumInterval: 0.047
+    Priority: 4
+    VoiceLimit: 2
+    AvoidRepeat: 1
+    UseBuiltInClips: 1
+    Clips: []
+    Layers: []
+  - Enabled: 1
+    Group: 2
+    Gain: 0.58
+    BasePitch: 1
+    PitchVariation: 0.042
+    MinimumInterval: 0.047
+    Priority: 3
+    VoiceLimit: 2
+    AvoidRepeat: 1
+    UseBuiltInClips: 1
+    Clips: []
+    Layers: []
+  - Enabled: 1
+    Group: 2
+    Gain: 0.72
+    BasePitch: 1
+    PitchVariation: 0.042
+    MinimumInterval: 0.047
+    Priority: 4
+    VoiceLimit: 2
+    AvoidRepeat: 1
+    UseBuiltInClips: 1
+    Clips: []
+    Layers: []
+  - Enabled: 1
+    Group: 2
+    Gain: 0.58
+    BasePitch: 1
+    PitchVariation: 0.042
+    MinimumInterval: 0.047
+    Priority: 3
+    VoiceLimit: 2
+    AvoidRepeat: 1
+    UseBuiltInClips: 1
+    Clips: []
+    Layers: []
+  - Enabled: 1
+    Group: 2
+    Gain: 0.72
+    BasePitch: 1
+    PitchVariation: 0.042
+    MinimumInterval: 0.047
+    Priority: 4
+    VoiceLimit: 2
+    AvoidRepeat: 1
+    UseBuiltInClips: 1
+    Clips: []
+    Layers: []
+  - Enabled: 1
+    Group: 2
+    Gain: 0.58
+    BasePitch: 1
+    PitchVariation: 0.042
+    MinimumInterval: 0.047
+    Priority: 3
+    VoiceLimit: 2
+    AvoidRepeat: 1
+    UseBuiltInClips: 1
+    Clips: []
+    Layers: []
+  - Enabled: 1
+    Group: 2
+    Gain: 0.72
+    BasePitch: 1
+    PitchVariation: 0.042
+    MinimumInterval: 0.047
+    Priority: 4
+    VoiceLimit: 2
+    AvoidRepeat: 1
+    UseBuiltInClips: 1
+    Clips: []
+    Layers: []
+  - Enabled: 1
+    Group: 2
+    Gain: 0.58
+    BasePitch: 1
+    PitchVariation: 0.042
+    MinimumInterval: 0.047
+    Priority: 3
+    VoiceLimit: 2
+    AvoidRepeat: 1
+    UseBuiltInClips: 1
+    Clips: []
+    Layers: []
+  - Enabled: 1
+    Group: 1
+    Gain: 0.82
+    BasePitch: 1
+    PitchVariation: 0.042
+    MinimumInterval: 0.047
+    Priority: 4
+    VoiceLimit: 2
+    AvoidRepeat: 1
+    UseBuiltInClips: 1
+    Clips: []
+    Layers: []
+  - Enabled: 1
+    Group: 1
+    Gain: 0.61
+    BasePitch: 1
+    PitchVariation: 0.042
+    MinimumInterval: 0.034
+    Priority: 4
+    VoiceLimit: 4
+    AvoidRepeat: 1
+    UseBuiltInClips: 1
+    Clips: []
+    Layers: []
+  - Enabled: 1
+    Group: 1
+    Gain: 0.52
+    BasePitch: 1
+    PitchVariation: 0.042
+    MinimumInterval: 0.047
+    Priority: 2
+    VoiceLimit: 2
+    AvoidRepeat: 1
+    UseBuiltInClips: 1
+    Clips: []
+    Layers: []
+  - Enabled: 1
+    Group: 1
+    Gain: 0.52
+    BasePitch: 1
+    PitchVariation: 0.042
+    MinimumInterval: 0.047
+    Priority: 2
+    VoiceLimit: 2
+    AvoidRepeat: 1
+    UseBuiltInClips: 1
+    Clips: []
+    Layers: []
+  - Enabled: 1
+    Group: 1
+    Gain: 0.52
+    BasePitch: 1
+    PitchVariation: 0.042
+    MinimumInterval: 0.047
+    Priority: 2
+    VoiceLimit: 2
+    AvoidRepeat: 1
+    UseBuiltInClips: 1
+    Clips: []
+    Layers: []
+  - Enabled: 1
+    Group: 1
+    Gain: 0.52
+    BasePitch: 1
+    PitchVariation: 0.042
+    MinimumInterval: 0.047
+    Priority: 2
+    VoiceLimit: 2
+    AvoidRepeat: 1
+    UseBuiltInClips: 1
+    Clips: []
+    Layers: []
+  - Enabled: 1
+    Group: 1
+    Gain: 0.52
+    BasePitch: 1
+    PitchVariation: 0.042
+    MinimumInterval: 0.047
+    Priority: 2
+    VoiceLimit: 2
+    AvoidRepeat: 1
+    UseBuiltInClips: 1
+    Clips: []
+    Layers: []
+  - Enabled: 1
+    Group: 1
+    Gain: 0.52
+    BasePitch: 1
+    PitchVariation: 0.042
+    MinimumInterval: 0.047
+    Priority: 2
+    VoiceLimit: 2
+    AvoidRepeat: 1
+    UseBuiltInClips: 1
+    Clips: []
+    Layers: []
+  - Enabled: 1
+    Group: 3
+    Gain: 0.34
+    BasePitch: 1
+    PitchVariation: 0.042
+    MinimumInterval: 0.1
+    Priority: 1
+    VoiceLimit: 2
+    AvoidRepeat: 1
+    UseBuiltInClips: 1
+    Clips: []
+    Layers: []
+  - Enabled: 1
+    Group: 3
+    Gain: 0.34
+    BasePitch: 1
+    PitchVariation: 0.042
+    MinimumInterval: 0.047
+    Priority: 1
+    VoiceLimit: 2
+    AvoidRepeat: 1
+    UseBuiltInClips: 1
+    Clips: []
+    Layers: []
+  - Enabled: 1
+    Group: 3
+    Gain: 0.53
+    BasePitch: 1
+    PitchVariation: 0.042
+    MinimumInterval: 0.047
+    Priority: 2
+    VoiceLimit: 2
+    AvoidRepeat: 1
+    UseBuiltInClips: 1
+    Clips: []
+    Layers: []
+  - Enabled: 1
+    Group: 3
+    Gain: 0.65
+    BasePitch: 1
+    PitchVariation: 0.042
+    MinimumInterval: 0.047
+    Priority: 3
+    VoiceLimit: 2
+    AvoidRepeat: 1
+    UseBuiltInClips: 1
+    Clips: []
+    Layers: []
+  - Enabled: 1
+    Group: 3
+    Gain: 0.53
+    BasePitch: 1
+    PitchVariation: 0.042
+    MinimumInterval: 0.047
+    Priority: 2
+    VoiceLimit: 2
+    AvoidRepeat: 1
+    UseBuiltInClips: 1
+    Clips: []
+    Layers: []
+  - Enabled: 1
+    Group: 3
+    Gain: 0.53
+    BasePitch: 1
+    PitchVariation: 0.042
+    MinimumInterval: 0.047
+    Priority: 2
+    VoiceLimit: 2
+    AvoidRepeat: 1
+    UseBuiltInClips: 1
+    Clips: []
+    Layers: []
+  - Enabled: 1
+    Group: 3
+    Gain: 0.65
+    BasePitch: 1
+    PitchVariation: 0.042
+    MinimumInterval: 0.047
+    Priority: 3
+    VoiceLimit: 2
+    AvoidRepeat: 1
+    UseBuiltInClips: 1
+    Clips: []
+    Layers: []

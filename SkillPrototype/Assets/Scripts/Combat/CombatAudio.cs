@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace BladeLab
 {
-    internal enum CombatCue
+    public enum CombatCue
     {
         Horizontal, Vertical, Thrust, Wave, SpinTurn, SpinSlam,
         WoodLight, WoodHeavy, GelLight, GelHeavy, BodyLight, BodyHeavy, BulletWood,
@@ -26,6 +26,7 @@ namespace BladeLab
         {
             public AudioSource Source;
             public CombatCue Cue;
+            public int Layer;
             public int Priority;
             public double Ends;
             public float Gain;
@@ -55,46 +56,78 @@ namespace BladeLab
         public int Played(CombatCue cue) => history[(int)cue].Played;
         public int LastVariant(CombatCue cue) => history[(int)cue].LastIndex;
 
-        public static int Variants(CombatCue cue) => Clips.TryGetValue(cue.ToString(), out var clips) ? clips.Length : 0;
+        public static int Variants(CombatCue cue) => BuiltInClips(cue).Length;
+
+        public static AudioClip[] BuiltInClips(CombatCue cue) =>
+            Clips.TryGetValue(cue.ToString(), out var clips) ? clips : Array.Empty<AudioClip>();
 
         public static float GainAt(float distance) => 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.8f, 19f, distance));
 
-        public void Play(CombatCue cue, Vector3 offset, Vector3 cameraRight, float time)
+        public void Play(CombatPresentation presentation, CombatCue cue, Vector3 offset, Vector3 cameraRight, float time)
         {
             ref CueHistory previous = ref history[(int)cue];
             previous.Requests++;
             bool repeated = previous.Played > 0;
-            float silence = cue == CombatCue.MachineShot ? .034f : cue == CombatCue.SlimeHop ? .1f : .047f;
-            if ((repeated && time - previous.LastTime < silence) || !Clips.TryGetValue(cue.ToString(), out var clips))
+            CombatAudioCue settings = presentation.AudioFor(cue);
+            if (!settings.Enabled || repeated && time - previous.LastTime < settings.MinimumInterval)
                 return;
 
             offset.y = 0f;
             float distance = offset.magnitude;
-            var (priority, level) = Mix(cue);
-            float gain = level * GainAt(distance);
+            SoundBus bus = presentation.Audio.Bus(settings.Group);
+            float gain = settings.Gain * bus.Gain * presentation.Audio.Master * GainAt(distance);
             if (gain < .008f) return;
 
             double now = AudioSettings.dspTime;
-            Voice voice = GetVoice(cue, priority, now);
-            if (voice == null) return;
-            int index = repeated && clips.Length > 1
-                ? (previous.LastIndex + 1 + (int)(Next() * (clips.Length - 1))) % clips.Length : (int)(Next() * clips.Length);
+            float pan = .62f * Mathf.Clamp(Vector3.Dot(offset, cameraRight) / (distance + 2.8f), -1f, 1f);
+            bool played = PlayBank(settings.Variants(cue), 0, gain,
+                repeated && settings.AvoidRepeat ? previous.LastIndex : -1, out int index);
+            if (played) previous.LastIndex = index;
+            for (int layer = 0; layer < settings.Layers.Length; layer++)
+            {
+                CombatSoundLayer entry = settings.Layers[layer];
+                if (entry != null) played |= PlayBank(entry.Clips, layer + 1, gain * entry.Gain, -1, out _);
+            }
+            if (!played) return;
             previous.LastTime = time;
-            previous.LastIndex = index;
             previous.Played++;
-            AudioClip clip = clips[index];
-            float pitch = Mathf.Lerp(.958f, 1.042f, Next());
-            voice.Source.Stop();
-            voice.Source.clip = clip;
-            voice.Source.pitch = pitch;
-            voice.Source.priority = 180 - priority * 32;
-            voice.Source.panStereo = .62f * Mathf.Clamp(Vector3.Dot(offset, cameraRight) / (distance + 2.8f), -1f, 1f);
-            voice.Cue = cue;
-            voice.Priority = priority;
-            voice.Ends = now + clip.length / pitch;
-            voice.Gain = gain * Mathf.Lerp(.91f, 1f, Next());
             Rebalance(now);
-            voice.Source.Play();
+
+            bool PlayBank(AudioClip[] clips, int layer, float level, int avoid, out int selected)
+            {
+                selected = -1;
+                if (clips == null || clips.Length == 0 || level < .008f) return false;
+                Voice voice = GetVoice(cue, layer, settings.Priority, settings.VoiceLimit, now);
+                if (voice == null) return false;
+                int start = avoid >= 0 && avoid < clips.Length && clips.Length > 1
+                    ? (avoid + 1 + (int)(Next() * (clips.Length - 1))) % clips.Length
+                    : (int)(Next() * clips.Length);
+                selected = start;
+                for (int i = 0; i < clips.Length && (clips[selected] == null || selected == avoid); i++)
+                {
+                    int next = (selected + 1) % clips.Length;
+                    if (next == start) break;
+                    selected = next;
+                }
+                if (clips[selected] == null && avoid >= 0 && avoid < clips.Length) selected = avoid;
+                AudioClip clip = clips[selected];
+                if (clip == null) return false;
+                float pitch = Mathf.Clamp(settings.BasePitch + Mathf.Lerp(-settings.PitchVariation, settings.PitchVariation, Next()), .1f, 3f);
+                voice.Source.Stop();
+                voice.Source.clip = clip;
+                voice.Source.pitch = pitch;
+                voice.Source.priority = 180 - settings.Priority * 32;
+                voice.Source.panStereo = pan;
+                voice.Source.outputAudioMixerGroup = bus.Output;
+                voice.Cue = cue;
+                voice.Layer = layer;
+                voice.Priority = settings.Priority;
+                voice.Ends = now + clip.length / pitch;
+                voice.Gain = level * Mathf.Lerp(.91f, 1f, Next());
+                voice.Source.volume = voice.Gain;
+                voice.Source.Play();
+                return true;
+            }
         }
 
         public void Stop()
@@ -108,7 +141,7 @@ namespace BladeLab
             }
         }
 
-        private Voice GetVoice(CombatCue cue, int priority, double now)
+        private Voice GetVoice(CombatCue cue, int layer, int priority, int voiceLimit, double now)
         {
             Voice free = null, same = null, quietest = null;
             int repeats = 0;
@@ -119,7 +152,7 @@ namespace BladeLab
                     free ??= voice;
                     continue;
                 }
-                if (voice.Cue == cue)
+                if (voice.Cue == cue && voice.Layer == layer)
                 {
                     repeats++;
                     if (same == null || voice.Ends < same.Ends) same = voice;
@@ -128,7 +161,7 @@ namespace BladeLab
                     (voice.Priority == quietest.Priority && voice.Ends < quietest.Ends)) quietest = voice;
             }
 
-            if (repeats >= (cue == CombatCue.MachineShot ? 4 : 2)) return same;
+            if (repeats >= voiceLimit) return same;
             return free ?? (quietest != null && priority >= quietest.Priority ? quietest : null);
         }
 
@@ -147,19 +180,6 @@ namespace BladeLab
             sequence = unchecked(sequence * 1664525u + 1013904223u);
             return (sequence >> 8) * (1f / 16777216f);
         }
-
-        private static (int priority, float level) Mix(CombatCue cue) => cue switch
-        {
-            CombatCue.PistolShot => (4, .82f),
-            CombatCue.MachineShot => (4, .61f),
-            CombatCue.WoodHeavy or CombatCue.GelHeavy or CombatCue.BodyHeavy or CombatCue.SpinSlam => (4, .72f),
-            CombatCue.WoodLight or CombatCue.GelLight or CombatCue.BodyLight or CombatCue.BulletWood => (3, .58f),
-            CombatCue.Horizontal or CombatCue.Vertical or CombatCue.Thrust or CombatCue.SpinTurn => (3, .54f),
-            CombatCue.Wave or CombatCue.SlimeRush or CombatCue.SlimeDefeat => (3, .65f),
-            CombatCue.SlimeHop or CombatCue.SlimeLand => (1, .34f),
-            CombatCue.SlimeWarn or CombatCue.SlimeSpit or CombatCue.GooImpact => (2, .53f),
-            _ => (2, .52f)
-        };
 
         private static Dictionary<string, AudioClip[]> LoadClips()
         {

@@ -1,0 +1,293 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 270ae4f4aa374788b47da22123797b29, type: 3}
+  m_Name: LogicStateMachine
+  m_EditorClassIdentifier: 
+  DataLinks: []
+  Projections: []
+  Kind: 2
+  EntryNode: idle
+  Nodes:
+  - Id: idle
+    Title: "\u5F85\u673A"
+    Key: Idle
+    Kind: 9
+    Position: {x: 0, y: 75}
+    Value: 0
+    Action: 0
+    Clip: {fileID: 0}
+  - Id: approach
+    Title: "\u63A5\u8FD1"
+    Key: Approach
+    Kind: 9
+    Position: {x: 200, y: 0}
+    Value: 0
+    Action: 0
+    Clip: {fileID: 0}
+  - Id: telegraph
+    Title: "\u9884\u8B66"
+    Key: Telegraph
+    Kind: 9
+    Position: {x: 400, y: 75}
+    Value: 0
+    Action: 0
+    Clip: {fileID: 0}
+  - Id: lunge
+    Title: "\u51B2\u649E"
+    Key: Lunge
+    Kind: 9
+    Position: {x: 400, y: 192}
+    Value: 0
+    Action: 0
+    Clip: {fileID: 0}
+  - Id: recover
+    Title: "\u6062\u590D"
+    Key: Recover
+    Kind: 9
+    Position: {x: 200, y: 225}
+    Value: 0
+    Action: 0
+    Clip: {fileID: 0}
+  - Id: stagger
+    Title: "\u53D7\u51FB\u786C\u76F4"
+    Key: Stagger
+    Kind: 9
+    Position: {x: 610, y: 75}
+    Value: 0
+    Action: 0
+    Clip: {fileID: 0}
+  - Id: dead
+    Title: "\u6B7B\u4EA1"
+    Key: Dead
+    Kind: 9
+    Position: {x: 610, y: 192}
+    Value: 0
+    Action: 0
+    Clip: {fileID: 0}
+  Edges:
+  - From: idle
+    To: idle
+    Condition: 18
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 0
+  - From: idle
+    To: approach
+    Condition: 18
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 1
+  - From: idle
+    To: telegraph
+    Condition: 18
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 2
+  - From: idle
+    To: idle
+    Condition: 16
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 3
+  - From: idle
+    To: telegraph
+    Condition: 5
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 4
+  - From: idle
+    To: approach
+    Condition: 0
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 5
+  - From: approach
+    To: idle
+    Condition: 18
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 0
+  - From: approach
+    To: approach
+    Condition: 18
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 1
+  - From: approach
+    To: telegraph
+    Condition: 18
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 2
+  - From: approach
+    To: idle
+    Condition: 16
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 3
+  - From: approach
+    To: telegraph
+    Condition: 5
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 4
+  - From: approach
+    To: approach
+    Condition: 0
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 5
+  - From: recover
+    To: idle
+    Condition: 18
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 0
+  - From: recover
+    To: approach
+    Condition: 18
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 1
+  - From: recover
+    To: telegraph
+    Condition: 18
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 2
+  - From: recover
+    To: idle
+    Condition: 16
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 3
+  - From: recover
+    To: telegraph
+    Condition: 5
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 4
+  - From: recover
+    To: approach
+    Condition: 0
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 5
+  - From: telegraph
+    To: lunge
+    Condition: 6
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 0
+  - From: telegraph
+    To: recover
+    Condition: 7
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 1
+  - From: lunge
+    To: recover
+    Condition: 0
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 0
+  - From: idle
+    To: dead
+    Condition: 19
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 0
+    Interrupt: 1
+  - From: idle
+    To: stagger
+    Condition: 14
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 1
+    Interrupt: 1
+  - From: approach
+    To: dead
+    Condition: 19
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 0
+    Interrupt: 1
+  - From: approach
+    To: stagger
+    Condition: 14
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 1
+    Interrupt: 1
+  - From: telegraph
+    To: dead
+    Condition: 19
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 0
+    Interrupt: 1
+  - From: telegraph
+    To: stagger
+    Condition: 14
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 1
+    Interrupt: 1
+  - From: lunge
+    To: dead
+    Condition: 19
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 0
+    Interrupt: 1
+  - From: lunge
+    To: stagger
+    Condition: 14
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 1
+    Interrupt: 1
+  - From: recover
+    To: dead
+    Condition: 19
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 0
+    Interrupt: 1
+  - From: recover
+    To: stagger
+    Condition: 14
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 1
+    Interrupt: 1
+  - From: stagger
+    To: dead
+    Condition: 19
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 0
+    Interrupt: 1
+  - From: stagger
+    To: stagger
+    Condition: 14
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 1
+    Interrupt: 1
+  - From: stagger
+    To: idle
+    Condition: 15
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 0
+    Interrupt: 0

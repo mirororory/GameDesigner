@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9741e0ec9b1ce324a9376f4afe33a1fe, type: 3}
+  m_Name: "\u957F\u67C4\u6218\u65A7"
+  m_EditorClassIdentifier: 
+  Model: {fileID: 4049624192045737294, guid: 5d7f2da437261b144b0d16636477d5c9, type: 3}
+  LocalPosition: {x: 0, y: 0, z: 0}
+  LocalEuler: {x: 0, y: 0, z: 0}
+  LocalScale: {x: 1, y: 1, z: 1}
+  SupportHand: {x: 0, y: 0, z: 0}
+  UseSupportHand: 0
+  Markers:
+    Enabled: 1
+    PrimaryGrip: {x: 0, y: 0, z: 0}
+    SupportGrip: {x: 0, y: -0.006, z: -0.15}
+    Guard: {x: 0, y: 0, z: 0.09}
+    Tip: {x: 0, y: 0, z: 1.35}
+    EdgeDirection: {x: 1, y: 0, z: 0}
+    UpDirection: {x: 0, y: 1, z: 0}
+  ArrowPrefab: {fileID: 0}
+  ArrowHalfWidth: 0.065
+  ArrowSlots: 
+  Actions:
+  - InputSlot: 0
+    Action: {fileID: 11400000, guid: 6fe728c8e9798dc4f9613c666f56a1d7, type: 2}
+  - InputSlot: 1
+    Action: {fileID: 11400000, guid: a2b864eab5d44c341b09c44d2ad53fa6, type: 2}
+  - InputSlot: 2
+    Action: {fileID: 11400000, guid: c3e16c8fa3fd4744b882ebfbf3e69a1c, type: 2}

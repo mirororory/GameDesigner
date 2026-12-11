@@ -15,8 +15,7 @@ namespace BladeLab
             Material glowMaterial = parts.RibbonMaterial();
             for (int i = 0; i < chargeLines.Length; i++)
             {
-                var line = new GameObject("Blade charge fill").AddComponent<LineRenderer>();
-                line.transform.SetParent(sword, false);
+                var line = ArenaArtParts.Child(sword, "Blade charge fill").AddComponent<LineRenderer>();
                 line.sharedMaterial = glowMaterial;
                 line.useWorldSpace = false;
                 line.positionCount = 2;

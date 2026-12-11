@@ -1,0 +1,98 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3257cb7cb644b0948af7f3221a5a84de, type: 3}
+  m_Name: CombatLibrary
+  m_EditorClassIdentifier: 
+  swords:
+  - {fileID: 11400000, guid: 1e57564c9a530c84f8368b004eeb9613, type: 2}
+  - {fileID: 11400000, guid: 0a620130fee69bd47bff10f2493334e2, type: 2}
+  - {fileID: 11400000, guid: d5bab84c17b47634698e598cde7d1deb, type: 2}
+  - {fileID: 11400000, guid: 467f1a572735083418ef6a03cf75aff9, type: 2}
+  - {fileID: 11400000, guid: 6c0c4cfa067ee3049ba89dfaf5095c11, type: 2}
+  movement:
+    WalkSpeed: 4.2
+    SprintSpeed: 7.4
+    WalkAcceleration: 34
+    SprintAcceleration: 42
+    WalkBraking: 52
+    SprintBraking: 52
+    GroundFriction: 1
+    SideSpeed: 0.96
+    BackSpeed: 0.88
+    AirControl: 0.45
+    JumpApex: 0.85
+    RiseGravity: 14.5
+    FallGravity: 16.8
+    DoubleJumpApex: 0.75
+    DoubleJumpWindow: 0.5
+    JumpChargeSeconds: 0.8
+    ChargedJumpApex: 1.9
+    Roll:
+      Distance: 2.6
+      Duration: 0.46
+      InvulnerableFrom: 0.05
+      InvulnerableUntil: 0.27
+      StaminaCost: 16
+      CustomRecovery: 0
+      StandAt: 0
+      ChainAt: 0
+  dashRange: 3
+  pistol:
+    BulletSpeed: 27
+    BulletsPerShot: 1
+    MagazineSize: 8
+    ReloadSeconds: 1.05
+    Range: 11
+    ArcHeight: 0.1
+    SpreadDegrees: 8
+    FireInterval: 0.24
+    Damage: 24
+    AimHalfLife: 0.032
+    AimTurnSpeed: 760
+    IdleSway: 0.4
+    WalkSway: 1.6
+    RunSway: 3.4
+    AimSwayScale: 0.25
+    HeatPerShot: 0.26
+    HeatHalfLife: 0.24
+    HipRecoilYaw: 19
+    AimRecoilYaw: 12
+    HipBurstStability: 0
+    AimBurstStability: 0
+    PushThreshold: 0
+    RecoilDistance: -0.07
+    MaxPushSpeed: 0.4
+  machineGun:
+    BulletSpeed: 34
+    BulletsPerShot: 1
+    MagazineSize: 24
+    ReloadSeconds: 1.55
+    Range: 13
+    ArcHeight: 0.03
+    SpreadDegrees: 12
+    FireInterval: 0.09
+    Damage: 9
+    AimHalfLife: 0.055
+    AimTurnSpeed: 500
+    IdleSway: 0.6
+    WalkSway: 2.2
+    RunSway: 4.5
+    AimSwayScale: 0.3
+    HeatPerShot: 0.15
+    HeatHalfLife: 0.48
+    HipRecoilYaw: 30
+    AimRecoilYaw: 23
+    HipBurstStability: 0
+    AimBurstStability: 0
+    PushThreshold: 0
+    RecoilDistance: -0.06
+    MaxPushSpeed: 0.75

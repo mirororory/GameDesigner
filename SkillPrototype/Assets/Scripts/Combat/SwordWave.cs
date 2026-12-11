@@ -7,7 +7,15 @@ namespace BladeLab
         private const float EdgeTolerance = 0.0001f;
 
         private readonly WaveArt art;
+        private readonly GameObject arrow;
+        public bool Arrow { get; }
+        internal bool UsesCollisionShape { get; }
+        internal CombatShape CollisionShape { get; }
+        internal Quaternion FlightRotation => Quaternion.LookRotation(forward);
+        public SwordMove Move { get; }
+        public string Label => Arrow ? "箭矢" : "剑气";
         private readonly SwordWaveEffects effects;
+        private readonly ActionVisuals authoredEffects;
         private readonly Vector3 muzzle;
         private readonly Vector3 origin;
         private readonly Vector3 forward;
@@ -18,49 +26,87 @@ namespace BladeLab
         private float distance;
         private readonly float launchDistance;
         private bool launching = true;
+        private readonly bool terrainHeight;
+        private readonly float heightTolerance;
         private int slimeMask;
         public bool HitAnySlime => slimeMask != 0;
 
         public int CastId { get; }
         public int Damage { get; }
+        public float Windup { get; }
         public bool Contacted { get; set; }
         public float TravelSeconds => (distance - launchDistance) / speed;
-        public float RemainingSeconds => (range - distance) / speed;
+        public float RemainingSeconds => Arrow && (Contacted || HitAnySlime) ? 0f : (range - distance) / speed;
         public float Range => range;
         public Vector3 SlimeKnockback => forward * Mathf.Lerp(.56f, 1.65f, charge);
-        public void SetVisible(bool visible) => art.gameObject.SetActive(visible);
+        public void SetVisible(bool visible)
+        {
+            if (arrow) arrow.SetActive(visible);
+            if (art) art.gameObject.SetActive(visible && effects.Settings.WaveFlight && authoredEffects?.ReplacesEffect(BuiltinWorkbenchEffect.WaveFlight)!=true);
+        }
 
         public SwordWave(SwordWaveEffects effects, Vector3 origin, Vector3 forward, Vector3 muzzle, SlashSettings sample,
-            float charge, int castId, int damage)
+            float charge, int castId, int damage,PracticeEnvironment environment=null,float heightTolerance=1.2f,
+            ActionVisuals authoredEffects = null, WeaponActionSet weapon = null, SwordMove move = SwordMove.Wave,
+            bool useCollisionShape = false)
         {
+            Move=move;
+            Arrow=weapon && weapon.FiresArrow(move);
+            UsesCollisionShape = Arrow && (useCollisionShape || !string.IsNullOrEmpty(weapon.ProjectileCollision.Id));
+            if (UsesCollisionShape)
+                CollisionShape = string.IsNullOrEmpty(weapon.ProjectileCollision.Id)
+                    ? new CombatShape { Id = "arrow", Kind = CombatShapeKind.Sphere, Radius = Mathf.Max(.01f, weapon.ArrowHalfWidth) }
+                    : weapon.ProjectileCollision;
+            if (Arrow) origin=new Vector3(muzzle.x,origin.y,muzzle.z);
             this.origin = origin;
             this.forward = forward;
             this.charge = charge;
             this.muzzle = muzzle;
             this.effects = effects;
+            this.authoredEffects = authoredEffects;
             SwordFootprint footprint = SwordMoves.Footprint(SwordMove.Wave, sample, charge);
             range = footprint.Reach;
+            terrainHeight=environment;
+            this.heightTolerance=heightTolerance;
+            if (environment && !UsesCollisionShape)
+            {
+                if (environment.AuthoredBlockers.Count == 0) range = Mathf.Min(range, environment.Sweep(origin, forward, range));
+                else if (environment.Contact(muzzle, muzzle + forward * range, 0f, LevelCollisionChannel.Projectile, out var wall))
+                    range *= wall.Fraction;
+            }
             speed = sample.WaveSpeed;
-            halfWidth = footprint.HalfWidth;
+            halfWidth = Arrow ? Mathf.Max(.01f,weapon.ArrowHalfWidth) : footprint.HalfWidth;
             CastId = castId;
             Damage = damage;
+            Windup = sample.Windup;
 
             distance = launchDistance = LaunchDistance(origin, muzzle, forward, range);
-            art = effects.Rent();
+            if(Arrow) arrow=UnityEngine.Object.Instantiate(weapon.ArrowPrefab,effects.Root);
+            else art = effects.Rent();
+            SetVisible(true);
             UpdateArt();
         }
 
         internal static float LaunchDistance(Vector3 origin, Vector3 muzzle, Vector3 forward, float range)
             => Mathf.Clamp(Vector3.Dot(muzzle - origin, forward), 0f, range);
 
-        public void ShowImpact(Vector3 target, float radius = 0f)
+        internal Vector3 FlightPosition(float after = 0f) => muzzle + forward * (distance - launchDistance + after * speed);
+
+        public void ShowImpact(Transform body, float radius = 0f)
         {
+            if (Arrow) return;
+            if (authoredEffects?.ReplacesEffect(BuiltinWorkbenchEffect.WaveImpact) == true) return;
+            Vector3 target = body.position;
             if (ContactInterval(origin, forward, range, halfWidth, target, radius, out _, out _, out Vector3 point))
-                effects.ImpactAt(point, forward, charge);
+                effects.ImpactAt(point, target, body, forward, charge);
         }
 
-        public void Expire() => effects.LeaveTail(art, origin + forward * launchDistance,
-            forward, range - launchDistance, speed, charge);
+        public void Expire()
+        {
+            if (Arrow) { Dispose(); return; }
+            if (authoredEffects?.ReplacesEffect(BuiltinWorkbenchEffect.WaveTail) == true) effects.Release(art);
+            else effects.LeaveTail(art, origin + forward * launchDistance, forward, range - launchDistance, speed, charge);
+        }
 
         public float TimeToContact(Vector3 target)
         {
@@ -75,8 +121,9 @@ namespace BladeLab
             return true;
         }
 
-        private float TimeToBody(Vector3 target, float radius)
+        internal float TimeToBody(Vector3 target, float radius)
         {
+            if(terrainHeight&&Mathf.Abs(target.y-origin.y)>heightTolerance) return float.PositiveInfinity;
             if (!ContactInterval(origin, forward, range, halfWidth, target, radius, out float entry, out float exit, out _)
                 || exit < (launching ? 0f : distance) - EdgeTolerance)
                 return float.PositiveInfinity;
@@ -108,17 +155,25 @@ namespace BladeLab
 
         private void UpdateArt()
         {
-            SampleFlightArt(art, origin, forward, muzzle, launchDistance, distance - launchDistance, range, speed, charge);
+            if(arrow)
+            {
+                arrow.transform.SetPositionAndRotation(muzzle+forward*(distance-launchDistance),Quaternion.LookRotation(forward));
+                return;
+            }
+            if (!art || !art.gameObject.activeSelf) return;
+            SampleFlightArt(art, origin, forward, muzzle, launchDistance, distance - launchDistance, range, speed, charge,
+                effects.Settings);
         }
 
         internal static void SampleFlightArt(WaveArt art, Vector3 origin, Vector3 forward, Vector3 muzzle,
-            float launchDistance, float travelled, float range, float speed, float charge) =>
+            float launchDistance, float travelled, float range, float speed, float charge, CombatEffectsSettings settings = null) =>
             art.Sample(origin + forward * launchDistance, forward, travelled, range - launchDistance, speed,
-                charge, muzzle, launchDistance);
+                charge, muzzle, launchDistance, settings);
 
         public void Dispose()
         {
-            effects.Release(art);
+            if(arrow) ArenaArtParts.DestroyOwned(arrow);
+            else effects.Release(art);
         }
     }
 }

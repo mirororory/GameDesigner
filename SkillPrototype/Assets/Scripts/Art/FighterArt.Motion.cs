@@ -119,6 +119,12 @@ namespace BladeLab
                 Vector3.Lerp(Hips, gait.Hips, amount * 0.76f), Lean + gait.Lean * (amount * 0.27f), Head,
                 Vector3.Lerp(LeftFoot, gait.LeftFoot, amount), Vector3.Lerp(RightFoot, gait.RightFoot, amount),
                 Vector2.Lerp(FootYaw, gait.FootYaw, amount), Offhand, Grip);
+
+            public MotionFrame Adjust(StrokeAdjustment delta) => new MotionFrame(
+                new SwordPose(Sword.Yaw + delta.BladeYaw, Sword.Pitch + delta.BladePitch,
+                    Sword.Height + delta.HandHeight, Sword.Reach + delta.HandReach, Sword.Torso + delta.TorsoYaw, Sword.Offset),
+                Hips, Lean, Head, LeftFoot + Vector3.forward * delta.LeftFootForward,
+                RightFoot + Vector3.forward * delta.RightFootForward, FootYaw, Offhand, Grip);
         }
 
         private readonly struct Stroke

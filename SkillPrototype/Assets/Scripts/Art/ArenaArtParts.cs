@@ -1,5 +1,9 @@
 using System.Collections.Generic;
 using UnityEngine;
+#if UNITY_EDITOR
+using UnityEditor;
+using UnityEngine.SceneManagement;
+#endif
 
 namespace BladeLab
 {
@@ -46,10 +50,34 @@ namespace BladeLab
 
         public static Transform Pivot(Transform parent, string name, Vector3 position)
         {
-            Transform pivot = new GameObject(name).transform;
-            pivot.SetParent(parent, false);
+            Transform pivot = Child(parent, name).transform;
             pivot.localPosition = position;
             return pivot;
+        }
+
+        internal static GameObject Child(Transform parent, string name)
+        {
+#if UNITY_EDITOR
+            HideFlags flags = parent.gameObject.hideFlags;
+            if ((flags & HideFlags.DontSaveInEditor) != 0)
+            {
+                GameObject child = EditorUtility.CreateGameObjectWithHideFlags(name, flags);
+                if (child.scene != parent.gameObject.scene)
+                    SceneManager.MoveGameObjectToScene(child, parent.gameObject.scene);
+                child.transform.SetParent(parent, false);
+                return child;
+            }
+#endif
+            var instance = new GameObject(name);
+            instance.transform.SetParent(parent, false);
+            return instance;
+        }
+
+        internal static void DestroyOwned(Object value)
+        {
+            if (value == null) return;
+            if (Application.isPlaying) Object.Destroy(value);
+            else Object.DestroyImmediate(value);
         }
 
         public Material Surface(string name, Color color, float gloss = 0.12f)
@@ -113,7 +141,7 @@ namespace BladeLab
         public void Release()
         {
             foreach (Object asset in owned)
-                Object.Destroy(asset);
+                DestroyOwned(asset);
             owned.Clear();
         }
 

@@ -1,0 +1,141 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace BladeLab
+{
+    public sealed class PracticeLevel : MonoBehaviour
+    {
+        [SerializeField] private LevelLayout source;
+        [SerializeField] private LevelElement[] enemies = Array.Empty<LevelElement>();
+        [SerializeField] private LevelElement[] volumes = Array.Empty<LevelElement>();
+        [SerializeField] private LevelElement spawn;
+
+        private readonly HashSet<string> activated = new HashSet<string>();
+        private readonly HashSet<string> cleared = new HashSet<string>();
+        private readonly HashSet<string> entered = new HashSet<string>();
+        private readonly HashSet<string> checkpointActivated = new HashSet<string>();
+        private readonly HashSet<string> checkpointCleared = new HashSet<string>();
+        private LevelElement checkpoint;
+
+        public LevelLayout Source => source;
+        public IReadOnlyList<LevelElement> Enemies => enemies;
+        public LevelElement Spawn => spawn;
+        public bool Completed { get; private set; }
+        public string ActiveCheckpoint => checkpoint.Id;
+
+        public void Configure(LevelLayout layout, LevelLayoutData snapshot = null)
+        {
+            source = layout;
+            var elements = (snapshot ?? layout.Data).Elements;
+            enemies = elements.Where(element => element.Kind == LevelElementKind.EnemySpawn).ToArray();
+            volumes = elements.Where(element => element.IsVolume).ToArray();
+            spawn = elements.First(element => element.Kind == LevelElementKind.PlayerSpawn);
+        }
+
+        internal void ResetProgress(SlimeEncounter encounter)
+        {
+            activated.Clear();
+            activated.UnionWith(checkpointActivated);
+            cleared.Clear();
+            cleared.UnionWith(checkpointCleared);
+            entered.Clear();
+            if (!string.IsNullOrEmpty(checkpoint.Id)) entered.Add(checkpoint.Id);
+            Completed = false;
+            RefreshEnemies(encounter);
+        }
+
+        internal void ResetTrialCheckpoint()
+        {
+            checkpoint = default;
+            checkpointActivated.Clear();
+            checkpointCleared.Clear();
+        }
+
+        internal void UpdateProgress(PracticeGame game, Vector3 feet)
+        {
+            SlimeEncounter encounter = game.Encounter;
+            foreach (string id in activated)
+            {
+                if (cleared.Contains(id)) continue;
+                bool alive = false;
+                for (int i = 0; i < enemies.Length && !alive; i++)
+                    alive = enemies[i].EncounterId == id && encounter[i].Alive;
+                if (!alive)
+                {
+                    cleared.Add(id);
+                    game.NotifyLevel("遭遇完成 · " + DisplayName(id));
+                }
+            }
+
+            // Sample a little above the feet so a volume on the floor also catches its boundary.
+            Vector3 body = feet + Vector3.up * .14f;
+            foreach (LevelElement volume in volumes)
+            {
+                if (!volume.Contains(body))
+                {
+                    if (volume.Kind == LevelElementKind.Exit || volume.Kind == LevelElementKind.Checkpoint)
+                        entered.Remove(volume.Id);
+                    continue;
+                }
+                if (volume.Kind == LevelElementKind.Exit && !Completed && ExitOpen(volume, encounter))
+                {
+                    Completed = true;
+                    game.NotifyLevel("关卡完成 · " + volume.DisplayName);
+                }
+                if (entered.Contains(volume.Id)) continue;
+                entered.Add(volume.Id);
+                switch (volume.Kind)
+                {
+                    case LevelElementKind.Encounter:
+                        Activate(volume.Id, game);
+                        break;
+                    case LevelElementKind.Trigger:
+                        game.NotifyLevel("触发 · " + volume.DisplayName);
+                        Activate(volume.EncounterId, game);
+                        break;
+                    case LevelElementKind.Checkpoint:
+                        checkpoint = volume;
+                        checkpointActivated.Clear();
+                        checkpointActivated.UnionWith(activated);
+                        checkpointCleared.Clear();
+                        checkpointCleared.UnionWith(cleared);
+                        game.SetLevelCheckpoint(volume);
+                        game.NotifyLevel("检查点 · " + volume.DisplayName);
+                        break;
+                    case LevelElementKind.Exit:
+                        if (!Completed) game.NotifyLevel("出口未开启 · 请完成遭遇");
+                        break;
+                }
+            }
+        }
+
+        private bool ExitOpen(LevelElement volume, SlimeEncounter encounter)
+        {
+            if (!string.IsNullOrEmpty(volume.EncounterId)) return cleared.Contains(volume.EncounterId);
+            if (volumes.Any(element => element.Kind == LevelElementKind.Encounter && !cleared.Contains(element.Id))) return false;
+            for (int i = 0; i < enemies.Length; i++)
+                if (string.IsNullOrEmpty(enemies[i].EncounterId) && encounter[i].Alive) return false;
+            return true;
+        }
+
+        internal void Activate(string id, PracticeGame game)
+        {
+            if (string.IsNullOrEmpty(id) || !activated.Add(id)) return;
+            RefreshEnemies(game.Encounter);
+            game.NotifyLevel("遭遇开始 · " + DisplayName(id));
+        }
+
+        private string DisplayName(string id) => Array.Find(volumes, marker => marker.Id == id).DisplayName ?? id;
+
+        private void RefreshEnemies(SlimeEncounter encounter)
+        {
+            for (int i = 0; i < enemies.Length; i++)
+            {
+                string group = enemies[i].EncounterId;
+                encounter[i].SetWorkbenchIncluded(string.IsNullOrEmpty(group) || activated.Contains(group) && !cleared.Contains(group));
+            }
+        }
+    }
+}

@@ -14,7 +14,7 @@ namespace BladeLab
 
             if (float.IsFinite(worldAimPoint.x) && float.IsFinite(worldAimPoint.z))
             {
-                gunAimPoint = Ground(worldAimPoint);
+                gunAimPoint = environment ? worldAimPoint : Ground(worldAimPoint);
                 gunHasAimPoint = true;
             }
             gunAimHeld = aiming;
@@ -54,7 +54,7 @@ namespace BladeLab
         }
 
         public static GunAimSample SampleGunAim(GunKind gun, GunSettings settings, GunHandlingState state,
-            Vector3 rootPosition, Vector3 worldAimPoint, Vector2 localVelocity, Vector2 localAcceleration, float gaitPhase)
+            Vector3 rootPosition, Vector3 worldAimPoint, Vector2 localVelocity, Vector2 localAcceleration, float gaitPhase,float endHeight=.10f)
         {
             Vector3 localMuzzle = SampleLocalMuzzle(gun, state);
             Vector3 muzzle = rootPosition + Quaternion.Euler(0f, state.BaseYaw, 0f) * localMuzzle;
@@ -66,7 +66,7 @@ namespace BladeLab
                 error = Vector3.SignedAngle(toCursor, direction, Vector3.up);
 
             return new GunAimSample(state.Time, error, state.Heat,
-                new GunTrajectory(muzzle, direction, settings.Range, settings.ArcHeight));
+                new GunTrajectory(muzzle, direction, settings.Range, settings.ArcHeight,endHeight));
         }
 
         public static float ResolveGunAimYaw(GunKind gun, GunHandlingState handling, Vector3 rootPosition,

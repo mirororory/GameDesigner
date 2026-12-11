@@ -1,0 +1,327 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 260efd8f65b9da0479b9ffc45489dde1, type: 3}
+  m_Name: "\u5251\u5C16\u5F27\u65A9\u793A\u4F8B"
+  m_EditorClassIdentifier: 
+  Template: 0
+  settings:
+    Windup: 0.2
+    Recovery: 0.3
+    Radius: 2
+    Angle: 100
+    Damage: 30
+    AllowMoveCancel: 0
+    CancelDelay: 0.13
+    CancelEnd: 0.3
+    PoseOffset: 0
+    ChargeSeconds: 1
+    FullChargeMultiplier: 2
+    WaveRange: 7
+    WaveSpeed: 12
+    DashRange: 3
+    WindupMobility: 0.85
+    StrikeMobility: 0.85
+    RecoveryMobility: 1
+    StepDistance: 0
+    LightStepDistance: 0
+    FullChargeStepDistance: 0
+    UseDefaultFullChargeStep: 1
+    SpinStaminaPerSecond: 36
+    SpinRevolutionSeconds: 0.72
+    DrawPose:
+      BladeYaw: 0
+      BladePitch: 0
+      TorsoYaw: 0
+      HandHeight: 0
+      HandReach: 0
+      LeftFootForward: 0
+      RightFootForward: 0
+    ContactPose:
+      BladeYaw: 0
+      BladePitch: 0
+      TorsoYaw: 0
+      HandHeight: 0
+      HandReach: 0
+      LeftFootForward: 0
+      RightFootForward: 0
+    FollowPose:
+      BladeYaw: 0
+      BladePitch: 0
+      TorsoYaw: 0
+      HandHeight: 0
+      HandReach: 0
+      LeftFootForward: 0
+      RightFootForward: 0
+    Score:
+      rid: 6314851752060911617
+    AllowAttackChain: 0
+    ActiveSeconds: 0
+    BladeHalfWidth: 0
+    HitYaw: 0
+    HitForward: 0
+    HitSide: 0
+    VerticalReach: 0
+    HasArmor: 0
+    CustomSoundTime: 0
+    SoundOffset: 0
+    CustomTrailWindow: 0
+    TrailLead: 0
+    TrailLinger: 0
+    ArmorFrom: 0
+    ArmorUntil: 0
+    ChainFrom: 0
+    ChainUntil: 0
+    VisualKey: bladelab.example.horizontal-arc.v1
+  openingVisuals:
+    rid: 6314851752060911618
+  references:
+    version: 2
+    RefIds:
+    - rid: 6314851752060911617
+      type: {class: ActionScore, ns: BladeLab, asm: Assembly-CSharp}
+      data:
+        Rows:
+        - Enabled: 1
+        - Enabled: 1
+        - Enabled: 1
+        - Enabled: 1
+        - Enabled: 1
+        - Enabled: 1
+        - Enabled: 1
+        - Enabled: 1
+        Sounds:
+        - Id: a18a4306c0c445c8ad9a6f34fb7757cd
+          Enabled: 1
+          FollowContact: 1
+          Time: -0.065
+          Cue: 0
+        Poses: []
+        Trails:
+        - Id: ed722cd16b224600b9844a331e5c7c09
+          Enabled: 1
+          Start: 0.030000001
+          End: 0.32999998
+        CustomHits: 0
+        Hits: []
+        ContentEnd: 0
+        WeaponTrajectory:
+          Enabled: 1
+          Space: 0
+          Orientation: 0
+          TangentUp: {x: 0, y: 1, z: 0}
+          Start: 0.030000001
+          End: 0.32999998
+          Progress:
+            serializedVersion: 2
+            m_Curve:
+            - serializedVersion: 3
+              time: 0
+              value: 0
+              inSlope: 0
+              outSlope: 0.36
+              tangentMode: 0
+              weightedMode: 0
+              inWeight: 0
+              outWeight: 0
+            - serializedVersion: 3
+              time: 0.5
+              value: 0.31
+              inSlope: 1.3
+              outSlope: 1.3
+              tangentMode: 0
+              weightedMode: 0
+              inWeight: 0
+              outWeight: 0
+            - serializedVersion: 3
+              time: 1
+              value: 1
+              inSlope: 0
+              outSlope: 0
+              tangentMode: 0
+              weightedMode: 0
+              inWeight: 0
+              outWeight: 0
+            m_PreInfinity: 2
+            m_PostInfinity: 2
+            m_RotationOrder: 4
+          Points:
+          - Time: 0
+            Position: {x: 1.2108423, y: 1.02, z: 1.3739154}
+            InTangent: {x: 0.1442291, y: -0.05498485, z: -0.08968711}
+            OutTangent: {x: -0.1442291, y: 0.05498485, z: 0.08968711}
+            EdgeEuler: {x: 0.00000042688683, y: 44, z: 348}
+            Roll: -12
+          - Time: 0.25
+            Position: {x: 0.77815497, y: 1.1849545, z: 1.6429768}
+            InTangent: {x: 0.15514039, y: -0.038781423, z: -0.059287827}
+            OutTangent: {x: -0.15514039, y: 0.038781423, z: 0.059287827}
+            EdgeEuler: {x: 352.92892, y: 22.000002, z: 355}
+            Roll: -5
+          - Time: 0.5
+            Position: {x: 0.28, y: 1.2526885, z: 1.7296424}
+            InTangent: {x: 0.16605167, y: -0, z: -0}
+            OutTangent: {x: -0.16605167, y: 0, z: 0}
+            EdgeEuler: {x: 350, y: -0.000000013546006, z: 2}
+            Roll: 2
+          - Time: 0.75
+            Position: {x: -0.218155, y: 1.1849545, z: 1.6429768}
+            InTangent: {x: 0.15514036, y: 0.038781423, z: 0.059287827}
+            OutTangent: {x: -0.15514036, y: -0.038781423, z: -0.059287827}
+            EdgeEuler: {x: 352.92892, y: 338, z: 9}
+            Roll: 9
+          - Time: 1
+            Position: {x: -0.6508422, y: 1.02, z: 1.3739154}
+            InTangent: {x: 0.14422907, y: 0.05498485, z: 0.08968711}
+            OutTangent: {x: -0.14422907, y: -0.05498485, z: -0.08968711}
+            EdgeEuler: {x: 0.0000012806605, y: 316, z: 16.000004}
+            Roll: 16
+          ChestFollow: 0.25
+          SupportHand: 0
+          RightElbow: {x: 0, y: 0, z: 0}
+          LeftElbow: {x: 0, y: 0, z: 0}
+          LockLeftFoot: 0
+          LockRightFoot: 0
+          LeftFootAnchor: {x: 0, y: 0, z: 0}
+          RightFootAnchor: {x: 0, y: 0, z: 0}
+          FootSpace: 0
+        WeaponMarkers:
+          Enabled: 0
+          PrimaryGrip: {x: 0, y: 0, z: 0}
+          SupportGrip: {x: 0, y: -0.006, z: -0.15}
+          Guard: {x: 0, y: 0, z: 0.09}
+          Tip: {x: 0, y: 0, z: 1.34}
+          EdgeDirection: {x: 1, y: 0, z: 0}
+          UpDirection: {x: 0, y: 1, z: 0}
+        BoneTracks: []
+    - rid: 6314851752060911618
+      type: {class: ActionVisuals, ns: BladeLab, asm: Assembly-CSharp}
+      data:
+        Key: bladelab.example.horizontal-arc.v1
+        Objects:
+        - Id: b857cb1a235f4ea5bc7c66c5e5d77151
+          Name: "\u5200\u950B\u62D6\u5C3E"
+          Model: {fileID: 0}
+          Target: 4
+          Socket: 4
+          BuiltinEffect: 1
+          EffectTrigger: 0
+          EffectPlayback: 0
+          EffectEnabled: 1
+          EffectDuration: 0.35
+          Position: {x: 0, y: 0, z: 0}
+          Euler: {x: 0, y: 0, z: 0}
+          Pivot: {x: 0, y: 0, z: 0}
+          Scale: {x: 1, y: 1, z: 1}
+          Markers:
+            Enabled: 0
+            PrimaryGrip: {x: 0, y: 0, z: 0}
+            SupportGrip: {x: 0, y: -0.006, z: -0.15}
+            Guard: {x: 0, y: 0, z: 0.09}
+            Tip: {x: 0, y: 0, z: 1.34}
+            EdgeDirection: {x: 1, y: 0, z: 0}
+            UpDirection: {x: 0, y: 1, z: 0}
+          Windows:
+          - First: 1
+            End: 20
+        - Id: 6160ebeee8df438c8b633ac7bc4accc7
+          Name: "\u843D\u5730\u73AF\u65A9"
+          Model: {fileID: 0}
+          Target: 4
+          Socket: 4
+          BuiltinEffect: 5
+          EffectTrigger: 0
+          EffectPlayback: 0
+          EffectEnabled: 1
+          EffectDuration: 0.36
+          Position: {x: 0, y: 0, z: 0}
+          Euler: {x: 0, y: 0, z: 0}
+          Pivot: {x: 0, y: 0, z: 0}
+          Scale: {x: 1, y: 1, z: 1}
+          Markers:
+            Enabled: 0
+            PrimaryGrip: {x: 0, y: 0, z: 0}
+            SupportGrip: {x: 0, y: -0.006, z: -0.15}
+            Guard: {x: 0, y: 0, z: 0.09}
+            Tip: {x: 0, y: 0, z: 1.34}
+            EdgeDirection: {x: 1, y: 0, z: 0}
+            UpDirection: {x: 0, y: 1, z: 0}
+          Windows:
+          - First: 10
+            End: 28
+        Clips: []
+        Groups: []
+        Pose:
+          Rows:
+          - Enabled: 1
+          - Enabled: 1
+          - Enabled: 1
+          - Enabled: 1
+          - Enabled: 1
+          - Enabled: 1
+          - Enabled: 1
+          - Enabled: 1
+          Sounds: []
+          Poses: []
+          Trails: []
+          CustomHits: 0
+          Hits: []
+          ContentEnd: 0
+          WeaponTrajectory:
+            Enabled: 0
+            Space: 0
+            Orientation: 0
+            TangentUp: {x: 0, y: 1, z: 0}
+            Start: 0
+            End: 0.5
+            Progress:
+              serializedVersion: 2
+              m_Curve:
+              - serializedVersion: 3
+                time: 0
+                value: 0
+                inSlope: 0
+                outSlope: 1
+                tangentMode: 0
+                weightedMode: 0
+                inWeight: 0
+                outWeight: 0
+              - serializedVersion: 3
+                time: 1
+                value: 1
+                inSlope: 1
+                outSlope: 0
+                tangentMode: 0
+                weightedMode: 0
+                inWeight: 0
+                outWeight: 0
+              m_PreInfinity: 2
+              m_PostInfinity: 2
+              m_RotationOrder: 4
+            Points: []
+            ChestFollow: 0.25
+            SupportHand: 0
+            RightElbow: {x: 0, y: 0, z: 0}
+            LeftElbow: {x: 0, y: 0, z: 0}
+            LockLeftFoot: 0
+            LockRightFoot: 0
+            LeftFootAnchor: {x: 0, y: 0, z: 0}
+            RightFootAnchor: {x: 0, y: 0, z: 0}
+            FootSpace: 0
+          WeaponMarkers:
+            Enabled: 0
+            PrimaryGrip: {x: 0, y: 0, z: 0}
+            SupportGrip: {x: 0, y: -0.006, z: -0.15}
+            Guard: {x: 0, y: 0, z: 0.09}
+            Tip: {x: 0, y: 0, z: 1.34}
+            EdgeDirection: {x: 1, y: 0, z: 0}
+            UpDirection: {x: 0, y: 1, z: 0}
+          BoneTracks: []

@@ -5,6 +5,29 @@ namespace BladeLab
 {
     public sealed partial class FighterArt : MonoBehaviour
     {
+        internal RigAdjustment? EditorPoseOverride { get; set; }
+        public IPracticeEnvironment Environment { get; set; }
+        internal RigAdjustment CurrentAdjustment { get; private set; }
+        internal Vector3 ControlPosition(int control) => control == 6 && HumanJoint(2) ? HumanJoint(2).TransformPoint(CurrentAdjustment.GripOffset) : HumanJoint(control) is Transform bone ? bone.position : control switch
+        {
+            0 => body.position,
+            1 => neck.position,
+            2 => rightArm.Hand.position,
+            6 => rightArm.Hand.TransformPoint(CurrentAdjustment.GripOffset),
+            3 => leftArm.Hand.position,
+            4 => leftLeg.SolePosition,
+            5 => rightLeg.SolePosition,
+            7 => rightArm.ShoulderPosition,
+            8 => rightArm.ElbowPosition,
+            9 => leftArm.ShoulderPosition,
+            10 => leftArm.ElbowPosition,
+            11 => leftLeg.HipPosition,
+            12 => leftLeg.KneePosition,
+            13 => rightLeg.HipPosition,
+            14 => rightLeg.KneePosition,
+            _ => BladeTipPosition
+        };
+        private Transform neck;
         private const int RibbonSamples = 16;
         private const float BladeTip = 1.34f;
         private static readonly Color SteelTint = new Color32(207, 234, 230, 255);
@@ -74,6 +97,9 @@ namespace BladeLab
         private Color[] hurtBaseColors;
         private LineRenderer[] hitMarks;
         private float appliedHurtFlash;
+        private float hurtFlashStrength = 1f;
+        internal CombatEffectsSettings CombatEffects { get; set; }
+        private CombatEffectsSettings VisualEffects => CombatEffects ?? CombatPresentation.Current.Effects;
 
         public void Build()
         {
@@ -104,7 +130,8 @@ namespace BladeLab
             parts.Block(scarfTail, "Scarf edge", new Vector3(-0.01f, -0.27f, -0.073f), new Vector3(0.155f, 0.031f, 0.062f), copper);
 
             // Helmet is 0.60 m high on a 1.80 m figure, measured in the neutral pose.
-            head = ArenaArtParts.Pivot(body, "Helmet", new Vector3(0f, 0.88f, 0.01f));
+            neck = ArenaArtParts.Pivot(body, "Neck", new Vector3(0f, .60f, .01f));
+            head = ArenaArtParts.Pivot(neck, "Helmet", Vector3.up * .28f);
             parts.Round(head, "Helmet shell", Vector3.zero, new Vector3(0.71f, 0.60f, 0.64f), armorLight);
             parts.Block(head, "Lower helmet", new Vector3(0f, -0.15f, 0.04f), new Vector3(0.56f, 0.19f, 0.49f), armor);
             parts.Block(head, "Visor", new Vector3(0f, -0.035f, 0.274f), new Vector3(0.53f, 0.205f, 0.13f), ink);
@@ -143,6 +170,7 @@ namespace BladeLab
             BuildFlipTrail();
             BuildRollStreaks();
             BuildHitReaction(ink, cloth, armor, armorLight, steel, copper, scarf, scarfShade);
+            originalRenderers = GetComponentsInChildren<Renderer>(true);
             Pose(0f, 0.2f, 0.3f, false, 0f, 0f);
         }
 
@@ -171,11 +199,12 @@ namespace BladeLab
 
         public void SetJumpPreparation(float fraction) => jumpPreparation = Mathf.Clamp01(fraction);
 
-        public void SetHitReaction(Vector3 localFromAttacker, float remainingNormalized)
+        public void SetHitReaction(Vector3 localFromAttacker, float remainingNormalized, float flashStrength = 1f)
         {
             localFromAttacker.y = 0f;
             hitDirection = localFromAttacker.sqrMagnitude > 0.0001f ? localFromAttacker.normalized : -Vector3.forward;
             hitRemaining = Mathf.Clamp01(remainingNormalized);
+            hurtFlashStrength = flashStrength;
         }
 
         public void Pose(float elapsed, float windup, float recovery, bool attacking, float move01, float dt)
@@ -184,11 +213,37 @@ namespace BladeLab
         }
 
         public void Pose(float elapsed, float windup, float recovery, bool attacking, float move01, float dt, SwordMove move,
-            float waveSweepOffset = 0f)
+            float waveSweepOffset = 0f, SlashSettings authored = default)
         {
-            movementClock += dt;
-            if (gunEquipped) TrackGunStepDirection();
+            PoseAnimationGraph(elapsed, windup, recovery, attacking, move01, dt, move, waveSweepOffset, authored);
+        }
+
+        private void PoseFrame(float elapsed, float windup, float recovery, bool attacking, float dt,
+            SwordMove move, float waveSweepOffset, SlashSettings authored, WorkbenchGraphNode graphState, bool present)
+        {
+            if (graphState != null && !graphState.Clip)
+            {
+                if (graphState.Key == "Locomotion") attacking = false;
+                else if (graphState.Key == "ProjectAction" && graphActionSettings != null)
+                {
+                    move = graphState.Action;
+                    authored = graphActionSettings(move);
+                    windup = move == SwordMove.Wave ? authored.Windup : authored.VisualContact;
+                    recovery = authored.Duration - windup;
+                    waveSweepOffset = authored.PoseOffset;
+                    elapsed = GraphAnimationTime(graphState, authored.Duration);
+                    attacking = true;
+                    VisualSequence = graphActionVisuals?.Invoke(string.IsNullOrEmpty(authored.VisualKey) ? move.ToString() : authored.VisualKey);
+                    VisualTime = elapsed;
+                }
+            }
             GaitSample gait = SampleGait(attacking ? 0f : 1f);
+            if(bowString)
+            {
+                bool drawing=attacking && elapsed<windup;
+                float draw=charging ? chargeFraction : drawing ? Mathf.Lerp(releasedCharge,1f,elapsed/Mathf.Max(.001f,windup)) : 0f;
+                bowString.Sample(draw,!attacking || drawing);
+            }
             float power = charging ? chargeFraction : attacking ? releasedCharge : 0f;
             float anticipation = 0f;
             float swing = 0f;
@@ -203,6 +258,10 @@ namespace BladeLab
             Vector3 visualLift = Vector3.up * (spinning ? spinPose.Height : 0f) + previewOffset;
             MotionFrame frame = gait.Frame;
             Stroke stroke = GetStroke(move);
+            if ((attacking || charging) && !gunEquipped && move != SwordMove.Spin)
+                stroke = new Stroke(stroke.Draw.Adjust(authored.DrawPose), stroke.Contact.Adjust(authored.ContactPose),
+                    stroke.Follow.Adjust(authored.FollowPose), stroke.DrawEnd, stroke.StrikeStart, stroke.FollowEnd,
+                    stroke.RecoverStart, stroke.TrailColor);
             if (gunEquipped)
                 frame = GunBodyFrame(gait);
             else if (spinning)
@@ -219,6 +278,11 @@ namespace BladeLab
             float gaitLegs = gunEquipped ? 1f : spinning ? 0f : attacking || charging ? LegMotion(gait) : 1f;
             if (!gunEquipped && !spinning && (attacking || charging))
                 frame = frame.WithFootwork(gait.Frame, gaitLegs);
+            RigAdjustment adjustment = EditorPoseOverride ?? (VisualSequence?.Pose.Poses.Length > 0 ? VisualSequence.Pose.SamplePose(VisualTime) : attacking && authored.Score != null ? authored.Score.SamplePose(elapsed) : default);
+            CurrentAdjustment = adjustment;
+            frame = new MotionFrame(frame.Sword, frame.Hips + adjustment.Hips, frame.Lean,
+                frame.Head, frame.LeftFoot + adjustment.LeftFoot,
+                frame.RightFoot + adjustment.RightFoot, frame.FootYaw, frame.Offhand + adjustment.LeftHand, frame.Grip);
             if (groundRollWeight > 0f) frame = MotionFrame.Blend(frame, SampleGroundRoll(frame), groundRollWeight);
             else if (airFlip.Active) frame = TuckForFlip(frame, !attacking && !charging && !gunEquipped);
 
@@ -234,10 +298,13 @@ namespace BladeLab
             body.localPosition = visualTurn * frame.Hips + visualLift + shove + crouch + Vector3.up * (0.62f - stagger * 0.06f - recoil * 0.095f);
             body.localRotation = visualTurn * Quaternion.Euler(frame.Lean.x - stagger * 17f + recoilPitch + preparation * 8f,
                 torsoYaw + hitDirection.x * recoil * 12f, frame.Lean.y + stagger * 10f + recoilRoll);
+            body.localRotation *= Quaternion.Euler(adjustment.ChestEuler);
             body.localPosition += new Vector3(-.19f, -.29f, 0f) * downed;
             body.localRotation *= Quaternion.Euler(18f * downed, 0f, 54f * downed);
             head.localRotation = Quaternion.Euler(frame.Head + new Vector3(stagger * 12f + recoilPitch * 0.34f - preparation * 5f, 0f,
                 -stagger * 5f + recoilRoll * 0.38f));
+            neck.localRotation = Quaternion.Euler(adjustment.HeadEuler);
+            neck.localPosition = new Vector3(0f, .60f, .01f) + adjustment.HeadOffset;
             scarfTail.localRotation = Quaternion.Euler(-12f - gait.Moving * 16f - swing * 18f - gait.Tuck * 38f - gait.Run * 39f + recoilPitch,
                 torsoYaw * 0.44f + localMotionVelocity.x * 3.7f, -14f - gait.Stride * 12f + recoilRoll);
             if (spinning)
@@ -253,6 +320,11 @@ namespace BladeLab
             Vector3 rightHip = body.localPosition + hipsYaw * new Vector3(0.145f, -0.055f, 0f);
             Vector3 leftSole = visualTurn * frame.LeftFoot + visualLift;
             Vector3 rightSole = visualTurn * frame.RightFoot + visualLift + Vector3.up * thrustStep;
+            if (Environment != null && !airborne && groundRollWeight <= 0f)
+            {
+                leftSole = GroundFoot(leftSole);
+                rightSole = GroundFoot(rightSole);
+            }
             float leftYaw = frame.FootYaw.x + spinYaw, rightYaw = frame.FootYaw.y + spinYaw;
             float leftPitch = gait.ToePitch.x * gaitLegs, rightPitch = gait.ToePitch.y * gaitLegs;
             if (gunEquipped)
@@ -263,51 +335,72 @@ namespace BladeLab
                 rightSole = KeepGunContact(ref gunRightPlant, rightSole, rightHip, 1, ref rightYaw, rightPitch,
                     grounded && gait.RightSupport, dt);
             }
-            leftLeg.Pose(leftHip, leftSole, leftYaw, leftPitch);
-            rightLeg.Pose(rightHip, rightSole, rightYaw, rightPitch);
+            leftLeg.Pose(leftHip, leftSole, leftYaw + adjustment.LeftFootEuler.y, leftPitch + adjustment.LeftFootEuler.x, adjustment.LeftFootEuler.z, adjustment.LeftKnee, adjustment.LeftThighEuler, adjustment.LeftShinEuler);
+            rightLeg.Pose(rightHip, rightSole, rightYaw + adjustment.RightFootEuler.y, rightPitch + adjustment.RightFootEuler.x, adjustment.RightFootEuler.z, adjustment.RightKnee, adjustment.RightThighEuler, adjustment.RightShinEuler);
 
             Quaternion bladeRotation = visualTurn * frame.Sword.BladeRotation(stagger);
+            bladeRotation *= Quaternion.Euler(adjustment.WeaponEuler) * Quaternion.Euler(adjustment.RightWristEuler);
             Vector3 relaxedHands = attacking ? Vector3.zero : crouch * .72f;
             Vector3 wrist = visualTurn * frame.Sword.Wrist(stagger) + visualLift + SwordWristRecoil(recoil) + relaxedHands;
+            wrist += visualTurn * adjustment.RightHand;
             wrist = Vector3.Lerp(wrist, new Vector3(.28f, .22f, .30f), downed);
             Vector3 grip = wrist + bladeRotation * new Vector3(0f, -0.006f, -0.15f);
             Vector3 guard = visualTurn * frame.Offhand + visualLift + shove * 0.56f + relaxedHands
                 + Vector3.up * (0.37f * stagger + 0.30f * recoil);
             guard = Vector3.Lerp(guard, new Vector3(-.52f, .10f, .12f), downed);
             Vector3 offhand = Vector3.Lerp(guard, grip, frame.Grip);
+            if (!gunEquipped && equipment && equipment.UseSupportHand && equippedModel)
+                offhand = wrist + bladeRotation * (equipment.LocalPosition +
+                    Quaternion.Euler(equipment.LocalEuler) * Vector3.Scale(equipment.SupportHand, equipment.LocalScale));
             if (gunEquipped)
-                PoseGun(gait, shove, stagger);
+                PoseGun(gait, shove, stagger, present);
             else
             {
-                rightArm.Pose(body.localPosition, body.localRotation, wrist, bladeRotation);
+                rightArm.Pose(body.localPosition, body.localRotation, wrist, bladeRotation, adjustment.RightElbow, adjustment.RightShoulder, adjustment.RightUpperEuler, adjustment.RightLowerEuler);
+                bladeRotation = rightArm.Hand.localRotation; wrist = rightArm.Hand.localPosition;
                 leftArm.Pose(body.localPosition, body.localRotation, offhand,
-                    Quaternion.Slerp(Quaternion.identity, bladeRotation, frame.Grip));
+                    Quaternion.Slerp(Quaternion.identity, bladeRotation, frame.Grip) * Quaternion.Euler(adjustment.LeftHandEuler), adjustment.LeftElbow, adjustment.LeftShoulder, adjustment.LeftUpperEuler, adjustment.LeftLowerEuler);
             }
 
-            float waveGlow = attacking && move == SwordMove.Wave ? anticipation * (1f - swing * 0.72f) : 0f;
-            Color tint = Color.Lerp(SteelTint, Wave.TrailColor, waveGlow * 0.87f);
-            Color powerTint = move == SwordMove.Wave ? new Color(0.62f, 0.96f, 1f)
-                : move == SwordMove.Spin ? SpinGold : ChargeTint;
-            if (spinning && spinPose.Stage == SpinStage.Recovery)
-                afterContact = spinPose.Progress01;
-            tint = Color.Lerp(tint, powerTint, power * (1f - afterContact));
-            if (tint != appliedBladeTint)
+            if (present)
             {
-                bladeSurface.color = tint;
-                appliedBladeTint = tint;
-            }
-            ApplyChargeGlow(power, afterContact, powerTint);
+                float waveGlow = attacking && move == SwordMove.Wave ? anticipation * (1f - swing * 0.72f) : 0f;
+                Color tint = Color.Lerp(SteelTint, Wave.TrailColor, waveGlow * 0.87f);
+                Color powerTint = move == SwordMove.Wave ? new Color(0.62f, 0.96f, 1f)
+                    : move == SwordMove.Spin ? SpinGold : ChargeTint;
+                if (spinning && spinPose.Stage == SpinStage.Recovery)
+                    afterContact = spinPose.Progress01;
+                tint = Color.Lerp(tint, powerTint, power * (1f - afterContact));
+                if (tint != appliedBladeTint)
+                {
+                    bladeSurface.color = tint;
+                    appliedBladeTint = tint;
+                }
+                ApplyChargeGlow(power, afterContact, powerTint);
 
-            ApplyHitReaction(hitAge, shove);
-            ribbon.transform.localPosition = previewOffset;
-            ribbon.transform.localRotation = Quaternion.identity;
-            ribbon.enabled = false;
-            if (spinning)
-                DrawSpinEffects();
-            else
-                spinRenderer.enabled = false;
-            if (!gunEquipped && !spinning && attacking && swing > 0.02f && afterContact < stroke.FollowEnd && recoil < 0.25f)
-                UpdateRibbon(stroke, move, swing + followThrough, afterContact, power);
+                ApplyHitReaction(hitAge, shove);
+                ribbon.transform.localPosition = previewOffset;
+                ribbon.transform.localRotation = Quaternion.identity;
+                ribbon.enabled = false;
+                if (spinning)
+                    DrawSpinEffects();
+                else
+                    spinRenderer.enabled = false;
+                if (VisualEffects.BladeTrail && !ReplacesEffect(BuiltinWorkbenchEffect.BladeTrail) && !gunEquipped && !spinning && attacking && recoil < .25f)
+                {
+                    bool visible = authored.Score != null ? authored.Score.TrailAt(elapsed) : authored.CustomTrailWindow
+                        ? elapsed >= windup - authored.TrailLead && elapsed < windup + authored.TrailLinger
+                        : swing > .02f && afterContact < stroke.FollowEnd;
+                    float fade = authored.CustomTrailWindow
+                        ? Mathf.Clamp01((elapsed - windup) / Mathf.Max(.001f, authored.TrailLinger)) * stroke.FollowEnd
+                        : afterContact;
+                    if (authored.Score != null)
+                        foreach (var window in authored.Score.Trails)
+                            if (window.Enabled && elapsed >= window.Start && elapsed < window.End)
+                                fade = Mathf.InverseLerp(window.Start, window.End, elapsed) * stroke.FollowEnd;
+                    if (visible) UpdateRibbon(stroke, move, swing + followThrough, fade, power);
+                }
+            }
             AirFlipPose rotation = groundRollWeight > 0f
                 ? new AirFlipPose(Mathf.InverseLerp(.12f, .79f, groundRollPhase), Vector3.right, RollPivot + previewOffset)
                 : airFlip;
@@ -318,10 +411,26 @@ namespace BladeLab
                 rightLeg.Flip(rotation);
                 leftArm.Flip(rotation);
                 rightArm.Flip(rotation);
-                if (ribbon.enabled) rotation.TransformRigPart(ribbon.transform);
+                if (present && ribbon.enabled) rotation.TransformRigPart(ribbon.transform);
             }
-            DrawFlipTrail();
-            DrawRollStreaks();
+            if (!human) SampleProceduralGraphClip(graphState);
+            SampleCharacter(adjustment, graphState);
+            ApplyBoneOffsets(authored.Score, elapsed, attacking && !gunEquipped);
+            if (present)
+            {
+                DrawFlipTrail();
+                DrawRollStreaks();
+                BlendGraphPose();
+                ApplyVisualFrame(adjustment, authored.Score, elapsed, attacking && !gunEquipped);
+            }
+        }
+
+        private Vector3 GroundFoot(Vector3 local)
+        {
+            Vector3 world = transform.TransformPoint(local);
+            if (Environment.GroundAt(world, out var hit))
+                local.y += Mathf.Clamp(hit.point.y - transform.position.y, -.35f, .35f);
+            return local;
         }
 
         private static Stroke GetStroke(SwordMove move)
@@ -333,6 +442,23 @@ namespace BladeLab
                 case SwordMove.Wave: return Wave;
                 default: return Horizontal;
             }
+        }
+
+        internal static Vector2 TrailWindow(SwordMove move, SlashSettings settings)
+        {
+            float contact = move == SwordMove.Wave ? settings.Windup : settings.VisualContact;
+            if (settings.CustomTrailWindow)
+                return new Vector2(Mathf.Max(0f, contact - settings.TrailLead), Mathf.Min(settings.Duration, contact + settings.TrailLinger));
+            var stroke = GetStroke(move);
+            float start = move == SwordMove.Wave ? WaveSweepStart(1f, settings.PoseOffset) : stroke.StrikeStart;
+            // Same eased swing threshold as the procedural ribbon.
+            float lo = start, hi = 1f;
+            for (int i = 0; i < 12; i++)
+            {
+                float mid = (lo + hi) * .5f;
+                if (Ease((mid - start) / (1f - start)) > .02f) hi = mid; else lo = mid;
+            }
+            return new Vector2(hi * contact, contact + (settings.Duration - contact) * stroke.FollowEnd);
         }
 
         private Mesh BuildBlade()
@@ -406,6 +532,7 @@ namespace BladeLab
             bool wave = move == SwordMove.Wave;
             float length = Mathf.Min(thrust ? .92f : wave ? .88f : .57f, travel);
             float opacity = 0.89f * (1f - Ease(recoveryProgress / stroke.FollowEnd));
+            float size = VisualEffects.BladeTrailSize;
             Color center = Color.Lerp(stroke.TrailColor, wave ? Color.white : ChargeTint, charge);
             for (int sample = 0; sample < RibbonSamples; sample++)
             {
@@ -431,6 +558,9 @@ namespace BladeLab
                     ribbonPoints[row + 1] = tip + direction * (edge * .65f - .064f) + Vector3.up * .024f;
                     ribbonPoints[row + 2] = tip + direction * (edge + .036f) + Vector3.up * .012f;
                 }
+                ribbonPoints[row] = tip + (ribbonPoints[row] - tip) * size;
+                ribbonPoints[row + 1] = tip + (ribbonPoints[row + 1] - tip) * size;
+                ribbonPoints[row + 2] = tip + (ribbonPoints[row + 2] - tip) * size;
                 ribbonColors[row] = new Color(0.23f, 0.72f, 0.81f, 0f);
                 center.a = fade;
                 ribbonColors[row + 1] = center;
@@ -460,9 +590,12 @@ namespace BladeLab
             return Mathf.SmoothStep(0f, 1f, progress);
         }
 
-        private void OnDestroy()
+        internal void ReleaseArt()
         {
+            if (graph.IsValid()) graph.Destroy();
             parts?.Release();
         }
+
+        private void OnDestroy() => ReleaseArt();
     }
 }

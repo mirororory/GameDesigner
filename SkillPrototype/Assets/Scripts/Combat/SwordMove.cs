@@ -58,6 +58,8 @@ namespace BladeLab
             float baseReach = move == SwordMove.Wave ? settings.WaveRange : settings.Radius;
             float reach = EffectiveReach(move, settings, charge);
             float width = HalfWidth(move, baseReach) * WidthMultiplier(charge);
+            if ((move == SwordMove.Thrust || move == SwordMove.Vertical) && settings.BladeHalfWidth > 0f)
+                width = Mathf.Min(.5f * reach, settings.BladeHalfWidth * WidthMultiplier(charge));
             float angle = move == SwordMove.Horizontal ? settings.Angle * (1f + charge * .20f) : settings.Angle;
             float step = StepAtCharge(move, settings, charge, reach);
             return new SwordFootprint(reach, angle, width, step);

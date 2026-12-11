@@ -11,6 +11,7 @@ namespace BladeLab
     internal sealed class PracticeVerification : MonoBehaviour
     {
         private string output;
+        private bool offscreenCamera;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void StartIfRequested()
@@ -20,6 +21,10 @@ namespace BladeLab
             if (index < 0 || index + 1 >= args.Length) return;
             var review = new GameObject("Player verification").AddComponent<PracticeVerification>();
             review.output = Path.GetFullPath(args[index + 1]);
+            review.offscreenCamera = Array.IndexOf(args, "-verifyOffscreenCamera") >= 0;
+            // Test devices are queued by this verifier and must work on an inactive test desktop.
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            Application.runInBackground = true;
         }
 
         private IEnumerator Start()
@@ -922,7 +927,9 @@ namespace BladeLab
 
         private void Capture(string name)
         {
-            Texture2D image = ScreenCapture.CaptureScreenshotAsTexture();
+            // A hidden Windows player can have no swap-chain image. Render the actual practice camera
+            // to a texture for unattended world checks. The ordinary screenshot path still covers the HUD.
+            Texture2D image = offscreenCamera ? CapturePracticeCamera() : ScreenCapture.CaptureScreenshotAsTexture();
             if (!image) throw new InvalidOperationException("Framebuffer read failed");
             int litSamples = 0;
             for (int y = 17; y < image.height; y += 49)
@@ -931,6 +938,30 @@ namespace BladeLab
             if (litSamples < 10) throw new InvalidOperationException("Player captured an empty frame");
             File.WriteAllBytes(Path.Combine(output, name), image.EncodeToPNG());
             Destroy(image);
+        }
+
+        private static Texture2D CapturePracticeCamera()
+        {
+            Camera camera = FindObjectOfType<PracticeScene>().Game.PracticeCamera;
+            var active = RenderTexture.active;
+            var previous = camera.targetTexture;
+            var surface = RenderTexture.GetTemporary(Mathf.Max(320, Screen.width), Mathf.Max(200, Screen.height), 24);
+            try
+            {
+                camera.targetTexture = surface;
+                camera.Render();
+                RenderTexture.active = surface;
+                var image = new Texture2D(surface.width, surface.height, TextureFormat.RGB24, false);
+                image.ReadPixels(new Rect(0, 0, surface.width, surface.height), 0, 0);
+                image.Apply();
+                return image;
+            }
+            finally
+            {
+                camera.targetTexture = previous;
+                RenderTexture.active = active;
+                RenderTexture.ReleaseTemporary(surface);
+            }
         }
 
         private static void Check(bool passed, string test)

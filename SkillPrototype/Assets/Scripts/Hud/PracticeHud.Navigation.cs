@@ -28,7 +28,7 @@ namespace BladeLab
                 EndPadTuning();
                 return;
             }
-            if (pad != null && pad.rightStickButton.wasPressedThisFrame)
+            if (pad != null && game.PadTuningPressed)
             {
                 if (tuningPad != null) SetTuningOpen(false);
                 else BeginPadTuning(pad);

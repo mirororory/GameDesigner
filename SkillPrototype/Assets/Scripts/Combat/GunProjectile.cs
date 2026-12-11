@@ -5,19 +5,20 @@ namespace BladeLab
     // ArcHeight is the extra midpoint lift above the line from the muzzle to the far endpoint.
     public readonly struct GunTrajectory
     {
-        private const float EndHeight = .10f;
+        public readonly float EndHeight;
         private const float ProjectileRadius = .055f;
         public readonly Vector3 Origin;
         public readonly Vector3 Direction;
         public readonly float Range;
         private readonly float arcHeight;
 
-        public GunTrajectory(Vector3 origin, Vector3 direction, float range, float arcHeight)
+        public GunTrajectory(Vector3 origin, Vector3 direction, float range, float arcHeight,float endHeight=.10f)
         {
             Origin = origin;
             Direction = direction;
             Range = range;
             this.arcHeight = arcHeight;
+            EndHeight=endHeight;
         }
 
         public Vector3 Position(float distance)
@@ -95,7 +96,9 @@ namespace BladeLab
 
     internal sealed class GunProjectile
     {
-        private const float ImpactDuration = .20f;
+        private readonly CombatEffectsSettings effects;
+        private readonly bool replacesTracer, replacesImpact;
+        private float impactDuration;
         private float impactAge;
 
         public GunKind Kind { get; }
@@ -104,19 +107,25 @@ namespace BladeLab
         public float Speed { get; }
         public int Damage { get; }
         public int ShotId { get; }
+        public CombatShape Collision { get; }
         public float Distance { get; private set; }
         public bool Flying { get; private set; } = true;
-        public bool Expired => !Flying && impactAge >= ImpactDuration;
+        public bool Expired => !Flying && impactAge >= impactDuration;
         public Vector3 Position => Path.Position(Distance);
 
-        public GunProjectile(GunShotArt art, GunKind kind, GunTrajectory path, GunSettings settings, int shotId)
+        public GunProjectile(GunShotArt art, GunKind kind, GunTrajectory path, GunSettings settings, int shotId,
+            CombatEffectsSettings effects, ActionVisuals authoredEffects = null)
         {
             Kind = kind;
             Art = art;
             Path = path;
             Speed = settings.BulletSpeed;
             Damage = settings.Damage;
+            Collision = settings.ProjectileCollision;
             ShotId = shotId;
+            this.effects = effects;
+            replacesTracer = authoredEffects?.ReplacesEffect(BuiltinWorkbenchEffect.Tracer) == true;
+            replacesImpact = authoredEffects?.ReplacesEffect(BuiltinWorkbenchEffect.GunImpact) == true;
             SampleArt();
         }
 
@@ -139,13 +148,16 @@ namespace BladeLab
         {
             Distance = distance;
             Flying = false;
+            impactDuration = effects.GunImpact.Enabled && !replacesImpact ? Mathf.Max(.02f, effects.GunImpact.Duration) : 0f;
+            if (replacesImpact) { Art.gameObject.SetActive(false); return; }
             SampleArt();
-            Art.Impact(Position, Path.Tangent(Distance), hit);
+            Art.Impact(Position, Path.Tangent(Distance), hit, effects.GunImpact);
         }
 
         private void SampleArt()
         {
-            Art.Track(Position, Path.Tangent(Distance), Distance / Speed);
+            bool visible = effects.Tracer && !replacesTracer;
+            Art.Track(Position, Path.Tangent(Distance), Distance / Speed, visible, effects.TracerSize);
         }
     }
 }

@@ -46,7 +46,12 @@ namespace BladeLab
         public static float SpinLandingSeconds(SlashSettings settings, float stamina = MaxStamina)
             => SpinRotationSeconds(settings, stamina) + settings.Windup;
         public static float SpinDuration(SlashSettings settings, float stamina = MaxStamina)
-            => SpinLandingSeconds(settings, stamina) + settings.Recovery;
+        {
+            float minimum = SpinLandingSeconds(settings, stamina) + settings.Recovery;
+            if (settings.Score?.UseAttackShapes == true || settings.Score?.HurtboxWindows?.Length > 0)
+                return settings.Score.Duration(minimum, settings.VisualContact, settings.Windup);
+            return settings.Score?.GameplayEnd(minimum, settings.Windup) ?? minimum;
+        }
         public static int SpinSlamDamage(SlashSettings settings) => Mathf.RoundToInt(settings.Damage * settings.FullChargeMultiplier);
         public static int SpinRevolutionDamage(SlashSettings settings) => Mathf.Max(1, Mathf.RoundToInt(SpinSlamDamage(settings) * .25f));
 
@@ -82,7 +87,7 @@ namespace BladeLab
             return new SpinPoseSample(SpinStage.Recovery, angle + 200f, Mathf.Clamp01(recovery), 0f);
         }
 
-        private bool StartSpin(Vector3 direction, SlashSettings settings)
+        private bool StartSpin(Vector3 direction, SlashSettings settings, SkillRun skill = null)
         {
             if (Stamina <= .01f || IsAirborne)
                 return false;
@@ -92,18 +97,20 @@ namespace BladeLab
             castOrigin = Ground(fighter.position);
             ResetSwordStep();
             ActiveMove = SwordMove.Spin;
-            ActiveSettings = settings;
+            ActiveSettings = PrepareSkillSettings(skill, SwordMove.Spin, settings);
             ActiveCharge01 = 1f;
-            ActiveDamage = SpinSlamDamage(settings);
+            ActiveDamage = SkillBaseDamage(skill, SpinSlamDamage(settings));
             SpinStartingStamina = Stamina;
             ActionState = FighterAction.Spinning;
             attackBuffer = 0f;
             checkedHit = false;
             spinLanded = false;
             spinHits.Clear();
+            scoreHitGroups.Clear();
             contactFlash = 0f;
             Elapsed = 0f;
             CastCount++;
+            BeginSkillCast(skill);
             AddEvent($"#{CastCount} 旋风斩起转 · 耐力 {Stamina:0.#}");
             PlayCombatAudio(CombatCue.SpinTurn, fighter.position);
             Pose(0f, 0f);
@@ -130,10 +137,12 @@ namespace BladeLab
             float rotationEnd = SpinRotationSeconds(ActiveSettings, SpinStartingStamina);
             float recoveryEnd = SpinDuration(ActiveSettings, SpinStartingStamina);
             float next = Mathf.Min(Elapsed + dt, recoveryEnd);
+            bool authoredHits = ActiveSettings.Score?.UseAttackShapes == true;
+            SampleSkillTimeline(Elapsed, next);
             if (Elapsed < rotationEnd)
             {
                 float until = Mathf.Min(next, rotationEnd);
-                SweepSpin(originBeforeMove, Ground(fighter.position), Elapsed, until);
+                if (!authoredHits) SweepSpin(Ground(originBeforeMove), Ground(fighter.position), Elapsed, until);
                 float period = ActiveSettings.SpinRevolutionSeconds;
                 if (until < rotationEnd && SpinRevolution(until, period) > SpinRevolution(Elapsed, period))
                     PlayCombatAudio(CombatCue.SpinTurn, fighter.position);
@@ -158,9 +167,11 @@ namespace BladeLab
             {
                 next = Mathf.Max(next, landing);
                 spinLanded = true;
-                SlamSpin();
+                if (authoredHits) PlayCombatAudio(CombatCue.SpinSlam, fighter.position);
+                else SlamSpin();
             }
 
+            if (authoredHits && ActiveSettings.Score.RowEnabled(2)) AdvanceShapeHits(Elapsed, next, originBeforeMove);
             Elapsed = next;
             if (Reached(Elapsed, recoveryEnd))
             {
@@ -175,11 +186,11 @@ namespace BladeLab
             int turn = SpinRevolution(from, period);
             float angleFrom = from / period * 360f;
             float angleTo = to / period * 360f;
-            int damage = SpinRevolutionDamage(ActiveSettings);
+            int damage = SkillBaseDamage(activeSkillCast?.Run, SpinRevolutionDamage(ActiveSettings));
             if (!MonstersEnabled)
             {
                 if (SpinPass(SpinDummyId, dummy.position, 0f, start, end, turn, angleFrom, angleTo))
-                    ApplyHit(CastCount, damage, $"旋风第 {turn + 1} 圈", SwordKnockback(dummy.position - end, .34f));
+                    ApplyHit(CastCount, damage, $"旋风第 {turn + 1} 圈", SwordKnockback(dummy.position - end, .34f), workbenchTime: to);
                 return;
             }
 
@@ -187,7 +198,7 @@ namespace BladeLab
             {
                 SlimeAgent slime = Encounter[i];
                 if (slime.Alive && SpinPass(i, slime.Position, slime.BodyRadius, start, end, turn, angleFrom, angleTo))
-                    DamageSlime(i, damage, CastCount, SwordKnockback(Ground(slime.Position - end), .34f));
+                    DamageSlime(i, damage, CastCount, SwordKnockback(Ground(slime.Position - end), .34f), workbenchTime: to);
             }
         }
 
@@ -244,14 +255,19 @@ namespace BladeLab
             }
             else if (Ground(dummy.position - origin).magnitude <= radius + .0001f)
             {
-                ApplyHit(CastCount, ActiveDamage, "旋风砸地", SwordKnockback(dummy.position - origin, 1.24f));
+                ApplyHit(CastCount, ActiveDamage, "旋风砸地", SwordKnockback(dummy.position - origin, 1.24f),
+                    workbenchTime: SpinLandingSeconds(ActiveSettings, SpinStartingStamina));
                 hit = true;
             }
 
             contactFlash = ContactFlashSeconds;
             landedHit = hit;
             if (!hit)
+            {
                 AddEvent($"#{CastCount} 旋风砸地 · 范围内无目标");
+                RecordWorkbench(WorkbenchResult.Miss, "Spin", ActiveSettings.ChargeSeconds + SpinLandingSeconds(ActiveSettings, SpinStartingStamina),
+                    "旋风砸地范围内无目标");
+            }
         }
 
         private static int SpinRevolution(float time, float period) => Mathf.FloorToInt(time / period + .00001f);

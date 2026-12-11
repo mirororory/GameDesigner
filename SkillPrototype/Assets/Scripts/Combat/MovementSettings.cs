@@ -141,6 +141,13 @@ namespace BladeLab
     public struct RollSettings
     {
         public float Distance, Duration, InvulnerableFrom, InvulnerableUntil, StaminaCost;
+        public bool CustomRecovery;
+        public float StandAt, ChainAt;
+        public float StandTime => CustomRecovery ? Mathf.Clamp(StandAt, .01f, Duration - .01f) : Duration * FighterArt.RollStandPhase;
+        public float ChainTime => CustomRecovery ? Mathf.Clamp(ChainAt, 0f, Duration) : Duration;
+        internal float PosePhase(float elapsed) => elapsed < StandTime
+            ? FighterArt.RollStandPhase * Mathf.Clamp01(elapsed / StandTime)
+            : Mathf.Lerp(FighterArt.RollStandPhase, 1f, Mathf.InverseLerp(StandTime, Duration, elapsed));
         public bool HasInvulnerability => InvulnerableUntil > InvulnerableFrom;
         public bool ProtectsAt(float seconds) => seconds >= InvulnerableFrom && seconds < InvulnerableUntil;
         public static RollSettings Default => new RollSettings
@@ -158,6 +165,9 @@ namespace BladeLab
             {
                 Distance = SlashSettings.ClampFinite(Distance, .25f, 5f, preset.Distance),
                 Duration = duration,
+                CustomRecovery = CustomRecovery,
+                StandAt = Mathf.Clamp(StandAt, 0f, duration),
+                ChainAt = Mathf.Clamp(ChainAt, 0f, duration),
                 InvulnerableFrom = SlashSettings.ClampFinite(InvulnerableFrom, 0f, end, Mathf.Min(end, preset.InvulnerableFrom)),
                 InvulnerableUntil = end,
                 StaminaCost = SlashSettings.ClampFinite(StaminaCost, 0f, 50f, preset.StaminaCost)

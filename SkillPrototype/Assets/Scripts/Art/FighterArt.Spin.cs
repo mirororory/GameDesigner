@@ -109,16 +109,16 @@ namespace BladeLab
             spinIndices.Clear();
             switch (spinPose.Stage)
             {
-                case SpinStage.Rotating:
+                case SpinStage.Rotating when VisualEffects.BladeTrail && !ReplacesEffect(BuiltinWorkbenchEffect.BladeTrail):
                     DrawOrbit(1f);
                     break;
-                case SpinStage.Rising:
+                case SpinStage.Rising when VisualEffects.BladeTrail && !ReplacesEffect(BuiltinWorkbenchEffect.BladeTrail):
                     DrawOrbit(1f - Ease(spinPose.Progress01 / .42f));
                     break;
-                case SpinStage.Slamming:
+                case SpinStage.Slamming when VisualEffects.BladeTrail && !ReplacesEffect(BuiltinWorkbenchEffect.BladeTrail):
                     DrawFallingBlade();
                     break;
-                case SpinStage.Recovery:
+                case SpinStage.Recovery when VisualEffects.SlamRing && !ReplacesEffect(BuiltinWorkbenchEffect.SlamRing):
                     DrawSlamRing();
                     break;
             }
@@ -206,6 +206,7 @@ namespace BladeLab
         private void SpinTrailPoint(Vector3 point, Vector3 along, float width, float alpha, bool join)
         {
             int row = spinVertices.Count;
+            along *= VisualEffects.BladeTrailSize;
             SpinVertex(point - along * width, SpinGold, 0f);
             SpinVertex(point - along * .10f + Vector3.up * .036f, SpinWhite, alpha);
             SpinVertex(point + along * .065f + Vector3.up * .022f, SpinGold, 0f);
@@ -278,6 +279,12 @@ namespace BladeLab
 
         private void SpinVertex(Vector3 vertex, Color color, float alpha)
         {
+            if (spinPose.Stage == SpinStage.Recovery)
+            {
+                float size = VisualEffects.SlamRingSize;
+                vertex.x *= size;
+                vertex.z *= size;
+            }
             color.a = alpha;
             spinVertices.Add(vertex);
             spinColors.Add(color);

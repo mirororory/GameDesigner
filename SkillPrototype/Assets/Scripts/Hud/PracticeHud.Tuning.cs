@@ -6,11 +6,16 @@ namespace BladeLab
     {
         private void DrawArenaTuning(Rect rect)
         {
-            Text(At(rect, 15, 99, TuningContent, 27), "练习对象", heading, TextColor);
-            if (Button(At(rect, 15, 135, 153, 34), "史莱姆", game.MonstersEnabled)) game.SetMonstersEnabled(true);
-            if (Button(At(rect, 174, 135, 153, 34), "木桩", !game.MonstersEnabled)) game.SetMonstersEnabled(false);
+            if (game.Level)
+                Text(At(rect, 15, 99, TuningContent, 27), "关卡遭遇", heading, TextColor);
+            else
+            {
+                Text(At(rect, 15, 99, TuningContent, 27), "练习对象", heading, TextColor);
+                if (Button(At(rect, 15, 135, 153, 34), "史莱姆", game.MonstersEnabled)) game.SetMonstersEnabled(true);
+                if (Button(At(rect, 174, 135, 153, 34), "木桩", !game.MonstersEnabled)) game.SetMonstersEnabled(false);
+            }
             Text(At(rect, 15, 193, TuningContent, 23), "实战工具", label, TextColor);
-            if (Button(At(rect, 15, 222, 153, 32), "重置站位与生命")) game.ResetTrial();
+            if (Button(At(rect, 15, 222, 153, 32), "重置站位与生命")) game.ResetPracticeFromInput();
             if (Button(At(rect, 174, 222, 153, 32), "模拟受击打断"))
             {
                 game.EndPosePreview();
@@ -123,7 +128,7 @@ namespace BladeLab
                     break;
                 case TuningPage.Guns:
                     bool timeline = gunPage == GunPage.Timeline;
-                    string fire = !timeline ? "试一发" : game.MonstersEnabled ? "切到木桩试射"
+                    string fire = !timeline ? "试一发" : game.Level ? "预览本段" : game.MonstersEnabled ? "切到木桩试射"
                         : game.IsPosePreview ? "试射本段" : "打开预览";
                     if (!Button(bounds, fire, true, timeline || !game.IsReloading)) break;
                     ReleaseScrub();
@@ -132,6 +137,7 @@ namespace BladeLab
                         if (game.TestGunShot()) EndPadTuning();
                         else ShowFeedback("等动作或换弹结束后再试射。");
                     }
+                    else if (game.Level) game.BeginPosePreview(0f);
                     else if (game.MonstersEnabled)
                     {
                         game.SetMonstersEnabled(false);

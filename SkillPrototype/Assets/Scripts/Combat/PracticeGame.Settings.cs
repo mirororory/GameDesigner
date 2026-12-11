@@ -16,6 +16,7 @@ namespace BladeLab
         private PracticeSettingsData moveSettings;
         private PracticeSettingsData defaultMoveSettings;
         private bool persistSettings;
+        private string localTuningKey;
 
         public SlashSettings Settings
         {
@@ -61,23 +62,30 @@ namespace BladeLab
         private void InitializeSettings(SlashDefinition definition)
         {
             SlashSettings seed = definition != null ? definition.Settings : SlashSettings.Default;
-            defaultMoveSettings = PracticeSettingsData.FromShared(seed, false);
+            var library = Resources.Load<CombatLibrary>("CombatLibrary");
+            defaultMoveSettings = library ? library.Read(seed) : PracticeSettingsData.FromShared(seed, false);
             persistSettings = Array.IndexOf(Environment.GetCommandLineArgs(), "-verifyBladeLab") < 0;
-            string saved = persistSettings ? PlayerPrefs.GetString(SettingsKey, string.Empty) : null;
-            if (persistSettings && !PracticeSettingsData.TryRead(saved, out _))
-                saved = PlayerPrefs.GetString(BurstSettingsKey, string.Empty);
-            if (persistSettings && !PracticeSettingsData.TryRead(saved, out _))
-                saved = PlayerPrefs.GetString(HandlingSettingsKey, string.Empty);
-            if (persistSettings && !PracticeSettingsData.TryRead(saved, out _))
-                saved = PlayerPrefs.GetString(FirstGunSettingsKey, string.Empty);
-            if (persistSettings && !PracticeSettingsData.TryRead(saved, out _))
-                saved = PlayerPrefs.GetString(SpinSettingsKey, string.Empty);
-            if (persistSettings && !PracticeSettingsData.TryRead(saved, out _))
-                saved = PlayerPrefs.GetString(MoveMotorSettingsKey, string.Empty);
-            if (persistSettings && !PracticeSettingsData.TryRead(saved, out _))
-                saved = PlayerPrefs.GetString(PreviousSettingsKey, string.Empty);
-            string legacy = persistSettings ? PlayerPrefs.GetString(LegacySettingsKey, string.Empty) : null;
-            moveSettings = DecodeSettings(saved, legacy, seed);
+            string authored = JsonUtility.ToJson(defaultMoveSettings);
+            localTuningKey = "BladeLab.Training." + Hash128.Compute(authored);
+            moveSettings = persistSettings && PracticeSettingsData.TryRead(PlayerPrefs.GetString(localTuningKey), out var local)
+                ? local : JsonUtility.FromJson<PracticeSettingsData>(authored);
+        }
+
+        internal static PracticeSettingsData ReadLocalTuning(SlashSettings seed, string authored, Func<string, string> read = null)
+        {
+            read ??= PlayerPrefs.GetString;
+            string[] keys = { "BladeLab.Training." + Hash128.Compute(authored), SettingsKey, BurstSettingsKey,
+                HandlingSettingsKey, FirstGunSettingsKey, SpinSettingsKey, MoveMotorSettingsKey, PreviousSettingsKey };
+            foreach (string key in keys)
+                if (PracticeSettingsData.TryRead(read(key), out var local)) return local;
+            string legacy = read(LegacySettingsKey);
+            if (string.IsNullOrEmpty(legacy)) return null;
+            try
+            {
+                var old = JsonUtility.FromJson<SlashSettings>(legacy);
+                return old.Damage > 0 || old.Windup > 0f || old.Radius > 0f ? DecodeSettings(null, legacy, seed) : null;
+            }
+            catch (ArgumentException) { return null; }
         }
 
         public string ExportSettingsJson()
@@ -108,7 +116,7 @@ namespace BladeLab
             if (!persistSettings)
                 return;
 
-            PlayerPrefs.SetString(SettingsKey, ExportSettingsJson());
+            PlayerPrefs.SetString(localTuningKey, ExportSettingsJson());
             PlayerPrefs.Save();
             AddEvent("已保存剑招、枪械与移动参数");
         }

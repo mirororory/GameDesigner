@@ -3,7 +3,7 @@ using UnityEngine;
 namespace BladeLab
 {
     public enum FighterAction { Free, Charging, FullyCharged, Windup, Recovery, HitStun, Down, Spinning, Rolling }
-    public enum PreviewGait { Standing, SideWalk, SideRun }
+    public enum PreviewGait { Standing, SideWalk, SideRun, Backward }
 
     public sealed partial class PracticeGame
     {
@@ -40,7 +40,7 @@ namespace BladeLab
 
         private bool InsideCancelWindow()
         {
-            return ActiveSettings.AllowMoveCancel && Reached(Elapsed, ActiveSettings.Windup + ActiveSettings.CancelDelay)
+            return ActionScore.Enabled(ActiveSettings.Score,3) && ActiveSettings.AllowMoveCancel && Reached(Elapsed, ActiveSettings.Windup + ActiveSettings.CancelDelay)
                 && !Reached(Elapsed, ActiveSettings.Windup + ActiveSettings.CancelWindowEnd);
         }
 
@@ -74,7 +74,7 @@ namespace BladeLab
                 attackBuffer = 0f;
                 return true;
             }
-            if (IsCasting && !IsPosePreview && PlayerHealth > 0)
+            if (IsCasting && !CapturesSkillInput(move) && !IsPosePreview && PlayerHealth > 0)
             {
                 bufferedAim = direction;
                 bufferedMove = move;
@@ -101,7 +101,7 @@ namespace BladeLab
             if (attackBuffer > 0f && CanStartAttack())
             {
                 attackBuffer = 0f;
-                TryStartMove(bufferedAim, bufferedMove);
+                TryStartMove(bufferedAim, bufferedMove, signalInput: false);
             }
         }
 

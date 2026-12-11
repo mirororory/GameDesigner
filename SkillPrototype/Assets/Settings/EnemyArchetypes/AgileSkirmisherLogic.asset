@@ -1,0 +1,237 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 270ae4f4aa374788b47da22123797b29, type: 3}
+  m_Name: AgileSkirmisherLogic
+  m_EditorClassIdentifier:
+  DataLinks: []
+  Projections: []
+  Kind: 2
+  EntryNode: patrol
+  Nodes:
+  - Id: patrol
+    Title: 来回巡逻
+    Key: Patrol
+    Kind: 9
+    Position: {x: 0, y: 0}
+    Value: 0.65
+    Action: 0
+    Clip: {fileID: 0}
+  - Id: approach
+    Title: 快速跳近
+    Key: Approach
+    Kind: 9
+    Position: {x: 220, y: 0}
+    Value: 0.34
+    Action: 0
+    Clip: {fileID: 0}
+  - Id: telegraph
+    Title: 突袭预警
+    Key: Telegraph
+    Kind: 9
+    Position: {x: 440, y: 0}
+    Value: 0.33
+    Action: 0
+    Clip: {fileID: 0}
+  - Id: lunge
+    Title: 短促冲锋
+    Key: Lunge
+    Kind: 9
+    Position: {x: 0, y: 150}
+    Value: 0
+    Action: 0
+    Clip: {fileID: 0}
+  - Id: recover
+    Title: 快速回身
+    Key: Recover
+    Kind: 9
+    Position: {x: 220, y: 150}
+    Value: 0.45
+    Action: 0
+    Clip: {fileID: 0}
+  - Id: stagger
+    Title: 受击硬直
+    Key: Stagger
+    Kind: 9
+    Position: {x: 665, y: 0}
+    Value: 0.24
+    Action: 0
+    Clip: {fileID: 0}
+  - Id: dead
+    Title: 战败
+    Key: Dead
+    Kind: 9
+    Position: {x: 665, y: 150}
+    Value: 0
+    Action: 0
+    Clip: {fileID: 0}
+  Edges:
+  - From: patrol
+    To: telegraph
+    Condition: 18
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 5
+    Interrupt: 0
+  - From: patrol
+    To: approach
+    Condition: 18
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 6
+    Interrupt: 0
+  - From: patrol
+    To: patrol
+    Condition: 18
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 7
+    Interrupt: 0
+  - From: patrol
+    To: dead
+    Condition: 19
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 0
+    Interrupt: 1
+  - From: patrol
+    To: stagger
+    Condition: 14
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 1
+    Interrupt: 1
+  - From: approach
+    To: telegraph
+    Condition: 18
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 5
+    Interrupt: 0
+  - From: approach
+    To: approach
+    Condition: 18
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 6
+    Interrupt: 0
+  - From: approach
+    To: patrol
+    Condition: 18
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 7
+    Interrupt: 0
+  - From: approach
+    To: dead
+    Condition: 19
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 0
+    Interrupt: 1
+  - From: approach
+    To: stagger
+    Condition: 14
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 1
+    Interrupt: 1
+  - From: telegraph
+    To: lunge
+    Condition: 0
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 5
+    Interrupt: 0
+  - From: telegraph
+    To: dead
+    Condition: 19
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 0
+    Interrupt: 1
+  - From: telegraph
+    To: stagger
+    Condition: 14
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 1
+    Interrupt: 1
+  - From: lunge
+    To: recover
+    Condition: 0
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 5
+    Interrupt: 0
+  - From: lunge
+    To: dead
+    Condition: 19
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 0
+    Interrupt: 1
+  - From: lunge
+    To: stagger
+    Condition: 14
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 1
+    Interrupt: 1
+  - From: recover
+    To: telegraph
+    Condition: 18
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 5
+    Interrupt: 0
+  - From: recover
+    To: approach
+    Condition: 18
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 6
+    Interrupt: 0
+  - From: recover
+    To: patrol
+    Condition: 18
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 7
+    Interrupt: 0
+  - From: recover
+    To: dead
+    Condition: 19
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 0
+    Interrupt: 1
+  - From: recover
+    To: stagger
+    Condition: 14
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 1
+    Interrupt: 1
+  - From: stagger
+    To: patrol
+    Condition: 15
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 5
+    Interrupt: 0
+  - From: stagger
+    To: dead
+    Condition: 19
+    Threshold: 0
+    BlendSeconds: 0
+    Priority: 0
+    Interrupt: 1

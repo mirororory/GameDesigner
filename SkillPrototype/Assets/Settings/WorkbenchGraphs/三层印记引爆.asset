@@ -1,0 +1,114 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ac84b48f945c40f78f94aea713acf6fd, type: 3}
+  m_Name: "\u4E09\u5C42\u5370\u8BB0\u5F15\u7206"
+  m_EditorClassIdentifier: 
+  Id: blade-lab.three-marks
+  DisplayName: "\u4E09\u5C42\u5370\u8BB0\u5F15\u7206"
+  EntryMove: 0
+  StaminaCost: 0
+  Cooldown: 0
+  BaseDamageScale: 0.5
+  RequiredTag: 
+  BlockedTag: 
+  Rules:
+  - Id: add-mark
+    Enabled: 1
+    Trigger: 2
+    EventId: 
+    CaptureDuringCast: 0
+    MatchMove: 0
+    Move: 0
+    Condition:
+      Kind: 0
+      Target: 0
+      Key: 
+      Value: 0
+      Status: {fileID: 0}
+      StatusSourceSkillId: 
+    ConditionMode: 0
+    Conditions: []
+    Atoms:
+    - Kind: 2
+      Target: 0
+      Key: "\u7EC3\u4E60\u5370\u8BB0"
+      ResolverId: 
+      Value: 1
+      Duration: 8
+      Radius: 0
+      Move: 0
+      Status: {fileID: 0}
+  - Id: third-mark
+    Enabled: 1
+    Trigger: 0
+    EventId: 
+    CaptureDuringCast: 0
+    MatchMove: 0
+    Move: 0
+    Condition:
+      Kind: 2
+      Target: 0
+      Key: "\u7EC3\u4E60\u5370\u8BB0"
+      Value: 3
+      Status: {fileID: 0}
+      StatusSourceSkillId: 
+    ConditionMode: 0
+    Conditions: []
+    Atoms: []
+  - Id: detonate
+    Enabled: 1
+    Trigger: 0
+    EventId: 
+    CaptureDuringCast: 0
+    MatchMove: 0
+    Move: 0
+    Condition:
+      Kind: 2
+      Target: 0
+      Key: "\u7EC3\u4E60\u5370\u8BB0"
+      Value: 3
+      Status: {fileID: 0}
+      StatusSourceSkillId: 
+    ConditionMode: 0
+    Conditions: []
+    Atoms:
+    - Kind: 3
+      Target: 0
+      Key: "\u7EC3\u4E60\u5370\u8BB0"
+      ResolverId: 
+      Value: 0
+      Duration: 0
+      Radius: 0
+      Move: 0
+      Status: {fileID: 0}
+    - Kind: 1
+      Target: 0
+      Key: "\u5370\u8BB0\u5F15\u7206"
+      ResolverId: 
+      Value: 36
+      Duration: 0
+      Radius: 1.25
+      Move: 0
+      Status: {fileID: 0}
+    - Kind: 7
+      Target: 0
+      Key: "\u4E09\u5C42\u5370\u8BB0\u5F15\u7206"
+      ResolverId: 
+      Value: 0
+      Duration: 0
+      Radius: 0
+      Move: 0
+      Status: {fileID: 0}
+  EntryEvents: []
+  Flow: {fileID: 11400000, guid: b3741c7d1f4ee1b40a25c5a7465e82fa, type: 2}
+  FlowTrigger: 2
+  FlowEventId: 

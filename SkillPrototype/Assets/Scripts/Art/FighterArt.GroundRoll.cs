@@ -50,8 +50,7 @@ namespace BladeLab
             Material material = parts.MotionTraceMaterial();
             for (int i = 0; i < rollStreaks.Length; i++)
             {
-                var streak = new GameObject("Ground roll dust").AddComponent<LineRenderer>();
-                streak.transform.SetParent(transform, false);
+                var streak = ArenaArtParts.Child(transform, "Ground roll dust").AddComponent<LineRenderer>();
                 streak.useWorldSpace = false;
                 streak.positionCount = 6;
                 streak.sharedMaterial = material;

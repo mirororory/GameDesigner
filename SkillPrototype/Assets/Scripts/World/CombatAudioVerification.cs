@@ -30,6 +30,7 @@ namespace BladeLab
                     CombatCue.MachineSeat, CombatCue.MachineReady, check);
                 CheckSlimes(game, check);
                 CheckPreview(game, check);
+                CheckAuthoredPresentation(game, check);
             }
             finally
             {
@@ -112,6 +113,50 @@ namespace BladeLab
                 game.PreviewFighterTransform.parent.GetComponentsInChildren<AudioSource>().Length == 0,
                 "Gun scrubbing plays the isolated visual events in both directions without a live audio event or source");
             game.EndPosePreview();
+        }
+
+        private static void CheckAuthoredPresentation(PracticeGame game, Action<bool, string> check)
+        {
+            var draft = ScriptableObject.CreateInstance<CombatPresentation>();
+            try
+            {
+                game.SetMonstersEnabled(false);
+                game.SelectMove(SwordMove.Horizontal);
+                game.RestoreDefaults();
+                draft.Feedback.Light.HitStop = true;
+                draft.Feedback.Light.HitStopSeconds = .09f;
+                draft.Feedback.Heavy.HitStop = true;
+                draft.Feedback.Heavy.HitStopSeconds = .09f;
+                draft.AudioFor(CombatCue.WoodLight).Enabled = false;
+                draft.AudioFor(CombatCue.WoodHeavy).Enabled = false;
+                draft.Effects.WoodChips.Enabled = false;
+                game.SetPresentationOverride(draft);
+                game.ResetTrial();
+                game.PositionDummy(1.5f, 0f);
+                int requests = game.Sound.Requests(CombatCue.WoodLight) + game.Sound.Requests(CombatCue.WoodHeavy);
+                int played = game.Sound.Played(CombatCue.WoodLight) + game.Sound.Played(CombatCue.WoodHeavy);
+                bool cast = game.CastForward();
+                float hit = game.ActiveSettings.Windup;
+                game.Simulate(hit + .025f, Vector3.zero);
+                check(cast && game.Health < PracticeGame.MaxHealth && Mathf.Abs(game.Elapsed - hit) < .005f
+                    && requests + 1 == game.Sound.Requests(CombatCue.WoodLight) + game.Sound.Requests(CombatCue.WoodHeavy)
+                    && played == game.Sound.Played(CombatCue.WoodLight) + game.Sound.Played(CombatCue.WoodHeavy),
+                    "Authored hit stop freezes the cast after real damage and a muted contact stays silent");
+                game.Simulate(.15f, Vector3.zero);
+                check(game.Elapsed > hit, "The cast resumes after the authored hit stop");
+
+                draft.Hopper.Health = 131;
+                draft.Hopper.DetectionRange = .3f;
+                game.SetMonstersEnabled(true);
+                game.Simulate(.5f, Vector3.zero);
+                check(game.Encounter[0].Health == 131 && game.Encounter[0].Phase == SlimePhase.Idle,
+                    "The authored opponent starts with its new health and waits outside its detection range");
+            }
+            finally
+            {
+                game.SetPresentationOverride(null);
+                UnityEngine.Object.Destroy(draft);
+            }
         }
     }
 }

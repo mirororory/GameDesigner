@@ -5,7 +5,7 @@ namespace BladeLab
 {
     public sealed partial class PracticeGame
     {
-        private const float LandingDuration = .14f;
+        internal const float LandingDuration = .14f;
         private const float ReverseBrakingMultiplier = 60f / 52f;
         private Vector3 motorVelocity;
         private Vector3 worldAcceleration;
@@ -41,7 +41,7 @@ namespace BladeLab
         public float VerticalVelocity { get; private set; }
         public Vector3 JumpDirection { get; private set; }
         public float AirTime => firstLegTime + jumpElapsed;
-        public float TimeToLand => IsAirborne ? Mathf.Max(0f, legDuration - jumpElapsed) : 0f;
+        public float TimeToLand => environmentFall ? float.PositiveInfinity : IsAirborne ? Mathf.Max(0f, legDuration - jumpElapsed) : 0f;
         public float JumpProgress01 => IsAirborne ? Mathf.Clamp01(jumpElapsed / legDuration) : 0f;
         private float DoubleJumpTurn01 => usedDoubleJump && IsAirborne
             ? Mathf.Clamp01(jumpElapsed / Mathf.Min(.44f, legDuration * .76f)) : 0f;
@@ -110,6 +110,7 @@ namespace BladeLab
 
         private void StartGroundJump(Vector3 movement, float height)
         {
+            if(environment) environmentBase=fighter.position.y;
             CancelJumpHold();
             usedDoubleJump = false;
             firstLegTime = 0f;
@@ -135,6 +136,11 @@ namespace BladeLab
 
         private void StartJumpLeg(float height)
         {
+            if(environmentFall)
+            {
+                environmentBase=fighter.position.y;
+                JumpHeight=0;environmentFall=false;
+            }
             legStartHeight = JumpHeight;
             flight.JumpApex = height;
             legDuration = flight.RiseSeconds + Mathf.Sqrt(2f * (legStartHeight + height) / flight.FallGravity);
@@ -146,6 +152,7 @@ namespace BladeLab
 
         private void AdvanceJump(float dt)
         {
+            if(environmentFall) {AdvanceEnvironmentFall(dt);return;}
             float riseTime = flight.RiseSeconds;
             float duration = legDuration;
             jumpElapsed = Mathf.Min(duration, jumpElapsed + dt);
@@ -156,19 +163,42 @@ namespace BladeLab
             if (Reached(jumpElapsed, duration))
             {
                 jumpElapsed = duration;
-                IsAirborne = false;
-                JumpHeight = 0f;
-                VerticalVelocity = 0f;
-                landingRemaining = LandingDuration;
+                if(environment)
+                {
+                    environmentFall=true;
+                    environmentY=environmentBase+JumpHeight;
+                }
+                else
+                {
+                    IsAirborne = false;
+                    JumpHeight = 0f;
+                    VerticalVelocity = 0f;
+                    landingRemaining = LandingDuration;
+                }
             }
 
             Vector3 position = fighter.position;
-            position.y = fighterStart.y + JumpHeight;
-            fighter.position = position;
+            position.y = (environment?environmentBase:fighterStart.y) + JumpHeight;
+            if (!environment)
+            {
+                fighter.position = position;
+                return;
+            }
+            Vector3 reached = MoveOnEnvironment(fighter.position, position - fighter.position, false, "跳跃");
+            if (position.y > fighter.position.y && reached.y < position.y - .0001f)
+            {
+                environmentFall = true;
+                environmentY = reached.y;
+                VerticalVelocity = 0f;
+                JumpHeight = Mathf.Max(0f, reached.y - environmentBase);
+            }
+            fighter.position = reached;
         }
 
         private void StopMotor()
         {
+            environmentFall=false;
+            if(fighter) environmentBase=fighterStart.y;
             StopPlanarMotor();
             CancelJumpHold();
             firstLegTime = 0f;
@@ -357,7 +387,7 @@ namespace BladeLab
 
         private void AdvanceSwordStep(float distance, Vector3 direction, float dt)
         {
-            float limit = LimitSwordStep(Ground(fighter.position), direction, distance, out int obstacle);
+            float limit = LimitSwordStep(Ground(fighter.position), direction, distance, out int obstacle, ActiveMove.ToString());
             if (limit != 0f)
                 WorldVelocity += Move(direction * limit) / dt;
             if (Mathf.Abs(distance - limit) > .000001f)
