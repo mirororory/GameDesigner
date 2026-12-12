@@ -42,6 +42,7 @@ namespace BladeLab.Editor
 
         private void OnGUI()
         {
+            using var menuScope = new WorkbenchMenu.Scope(this);
             if (!source) return;
             var draft = WorkbenchDocumentStore.Edit(source);
             var fields = new SerializedObject(draft);
@@ -64,9 +65,9 @@ namespace BladeLab.Editor
                 var absolute = fields.FindProperty("OverrideRetreatRange");
                 bool wasAbsolute = absolute.boolValue;
                 var threshold = fields.FindProperty("RetreatRange");
-                EditorGUILayout.PropertyField(absolute, new GUIContent("使用绝对后跳距离"));
+                WorkbenchChrome.PropertyField(absolute, new GUIContent("使用绝对后跳距离"));
                 if (absolute.boolValue && !wasAbsolute) threshold.floatValue = draft.EffectiveRetreatRange;
-                if (absolute.boolValue) EditorGUILayout.PropertyField(threshold, new GUIContent("后跳距离 / 米"));
+                if (absolute.boolValue) WorkbenchChrome.PropertyField(threshold, new GUIContent("后跳距离 / 米"));
                 else EditorGUILayout.LabelField("后跳距离 / 米", $"射程 {draft.Tuning?.AttackRange:0.00} × 0.58 = {draft.EffectiveRetreatRange:0.00}");
             }
             EditorGUILayout.LabelField("移动", EditorStyles.boldLabel);
@@ -174,7 +175,7 @@ namespace BladeLab.Editor
             if (property == null) return;
             bool assetField = property.propertyType == SerializedPropertyType.ObjectReference;
             var previous = assetField ? property.objectReferenceValue : null;
-            EditorGUILayout.PropertyField(property, new GUIContent(label));
+            WorkbenchChrome.PropertyField(property, new GUIContent(label));
             if (!assetField) return;
             if (property.objectReferenceValue && !WorkbenchAssetCatalog.IsUsable(property.objectReferenceValue))
             {
@@ -187,7 +188,7 @@ namespace BladeLab.Editor
         private static void DrawField(SerializedProperty fields, string key, string label)
         {
             var property = fields?.FindPropertyRelative(key);
-            if (property != null) EditorGUILayout.PropertyField(property, new GUIContent(label));
+            if (property != null) WorkbenchChrome.PropertyField(property, new GUIContent(label));
         }
     }
 }

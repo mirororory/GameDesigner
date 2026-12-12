@@ -56,7 +56,7 @@ namespace BladeLab.Editor
             Undo.RecordObject(presentation, label);
             StopPlayback();
         }
-        private void OnProjectChange() { lastLibraryFilter = null; Repaint(); }
+        private void OnProjectChange() { lastLibraryFilter = null; timelineVariants = null; Repaint(); }
         private void SelectAsset(Object asset)
         {
             if (librarySelection == asset && libraryEffect < 0) return;
@@ -119,7 +119,7 @@ namespace BladeLab.Editor
         }
         private void AddMenu()
         {
-            var menu = new GenericMenu();
+            var menu = new WorkbenchMenu();
             menu.AddItem(new GUIContent("导入磁盘素材…"), false, WorkbenchAssetManagerWindow.BrowseImport);
             menu.AddItem(new GUIContent("新建武器动作集…"),false,CreateWeaponSet);
             for (int i = 0; i < 5; i++)
@@ -224,7 +224,7 @@ namespace BladeLab.Editor
         }
         private void AssetMenu(Object asset)
         {
-            var menu = new GenericMenu();
+            var menu = new WorkbenchMenu();
             var drop = new WorkbenchAssetDrop(WorkbenchAssetDestination.Action, VisualSocket.RightHand, seconds, true, Id);
             menu.AddItem(new GUIContent("在项目中定位"), false, () => EditorGUIUtility.PingObject(asset));
             menu.AddItem(new GUIContent("查看使用此资产的位置"), false, () => FindUsage(asset));
@@ -324,15 +324,15 @@ namespace BladeLab.Editor
             GetLevelPanel().PickEnemyPalette(enemy);
         }
 
-        private void FindUsage(Object asset)
+        internal void FindUsage(Object asset)
         {
-            var menu = new GenericMenu();
+            var menu = new WorkbenchMenu();
             int count = 0;
             foreach (var owner in ReferencingAssets(asset))
             {
                 string ownerPath = AssetDatabase.GetAssetPath(owner);
                 count++;
-                menu.AddItem(new GUIContent("项目位置/" + ownerPath.Substring("Assets/".Length)), false, () => OpenReference(owner));
+                menu.Add("项目位置/" + owner.name.Replace('/', '／'), false, () => OpenReference(owner), tooltip: ownerPath);
             }
             foreach (var seq in presentation.VisualActions)
             {
@@ -509,7 +509,7 @@ namespace BladeLab.Editor
                         if (clips.Length == 1) AddAsset(clips[0], socket ?? VisualSocket.Body, time, true);
                         else if (clips.Length > 1)
                         {
-                            var menu = new GenericMenu();
+                            var menu = new WorkbenchMenu();
                             foreach (var c in clips) menu.AddItem(new GUIContent($"{c.name}  {c.length:F2}s"), false, () => AddAsset(c, VisualSocket.Body, time, true));
                             menu.ShowAsContext();
                         }
@@ -518,7 +518,7 @@ namespace BladeLab.Editor
                     else if (inView && viewport.DropObject != null && asset is GameObject replacement)
                     {
                         string objectId = viewport.DropObject;
-                        var menu = new GenericMenu();
+                        var menu = new WorkbenchMenu();
                         menu.AddItem(new GUIContent("添加为新附件"), false, () => AddAsset(replacement, socket ?? VisualSocket.Ground, time, false));
                         if (!lockedObjects.Contains(objectId)) menu.AddItem(new GUIContent("替换此模型并保留时间轨"), false, () => { selectedObjectId = objectId; ReplaceModel(replacement); });
                         menu.ShowAsContext();

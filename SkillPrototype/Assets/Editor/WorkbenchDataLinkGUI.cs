@@ -25,7 +25,7 @@ namespace BladeLab.Editor
             }
             var projection=graph.Projections.Find(p=>p.NodeId==selectedNodeId);
             EditorGUI.BeginChangeCheck();
-            var number=(SkillNumberOutput)EditorGUILayout.EnumPopup("输出数值",projection?.Number??SkillNumberOutput.NodeValue);
+            var number=(SkillNumberOutput)WorkbenchChrome.EnumPopup("输出数值",projection?.Number??SkillNumberOutput.NodeValue);
             float radius=Mathf.Max(0,EditorGUILayout.DelayedFloatField("输出目标半径（米）",projection?.TargetRadius??0, WorkbenchChrome.Number));
             string key=number==SkillNumberOutput.BuffStacks ? EditorGUILayout.DelayedTextField("状态键",projection?.BuffKey??"", WorkbenchChrome.Field) : "";
             if(EditorGUI.EndChangeCheck())

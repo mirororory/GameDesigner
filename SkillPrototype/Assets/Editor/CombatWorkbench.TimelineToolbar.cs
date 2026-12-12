@@ -5,12 +5,12 @@ namespace BladeLab.Editor
 {
     public sealed partial class CombatWorkbench
     {
-        private const float TimelineInlineControlsWidth = 526f;
-        private const float TimelineFullLabelsWidth = 752f;
+        private const float TimelineInlineControlsWidth = 534f;
+        private const float TimelineFullLabelsWidth = 774f;
         private static readonly string[] TimelineSpeedLabels = { "0.25×", "0.5×", "1×" };
         private static readonly float[] TimelineSpeeds = { .25f, .5f, 1f };
         [SerializeField] private bool timelineSnap = true;
-        private Vector2 timelinePlayControl, timelinePreviousControl, timelineNextControl, timelineFrameControl;
+        private Vector2 timelinePlayControl, timelinePreviousControl, timelineNextControl, timelineFrameControl, timelineSpeedControl;
         private Vector2 timelineZoomInControl, timelineFitControl, timelineSnapControl, timelineOptionsControl;
 
         private float TimelineToolbarHeight => JointInspectionActive || loopSelection ? 54f : 28f;
@@ -21,7 +21,7 @@ namespace BladeLab.Editor
             float width = Mathf.Max(0f, ActionColumnWidth - 12f);
             bool roomy = width >= TimelineFullLabelsWidth;
             bool inline = width >= TimelineInlineControlsWidth;
-            bool stepButtons = width >= 236f;
+            bool stepButtons = width >= 248f;
             if (Event.current.type == EventType.Repaint)
             {
                 timelinePreviousControl = timelineNextControl = Vector2.zero;
@@ -72,12 +72,12 @@ namespace BladeLab.Editor
 
         private void DrawTimelineFrame(bool roomy, bool inline, bool stepButtons)
         {
-            GUILayout.Label(inline ? "当前帧" : "帧", WorkbenchChrome.Hint, GUILayout.Width(inline ? 34f : 13f));
+            GUILayout.Label(inline ? "当前帧" : "帧", WorkbenchChrome.BarLabel, GUILayout.Width(inline ? 40f : 15f));
             int current = ActionVisuals.Frame(seconds);
             const string fieldHelp = "输入帧编号后按 Enter 跳转";
-            Rect rect = GUILayoutUtility.GetRect(GUIContent.none, WorkbenchChrome.Field, GUILayout.Width(stepButtons ? 41f : 37f));
+            Rect rect = GUILayoutUtility.GetRect(GUIContent.none, WorkbenchChrome.FrameNumber, GUILayout.Width(stepButtons ? 44f : 37f));
             RecordTimelineControl(rect, ref timelineFrameControl);
-            int frame = EditorGUI.DelayedIntField(rect, current, WorkbenchChrome.Field);
+            int frame = EditorGUI.DelayedIntField(rect, current, WorkbenchChrome.FrameNumber);
             GUI.Label(rect, new GUIContent(string.Empty, fieldHelp));
             if (frame != current)
             {
@@ -85,16 +85,18 @@ namespace BladeLab.Editor
                 seconds = TimelineSeek(Mathf.Clamp(frame, 0, LastTimelineFrame) / 60f);
                 RevealTimelineTime(seconds);
             }
-            string count = $"/ {LastTimelineFrame}";
+            GUILayout.Space(4f);
+            string count = $"/  {LastTimelineFrame}";
             GUILayout.Label(new GUIContent(roomy ? $"{count}  ·  {seconds:F2} 秒" : count, $"共 {LastTimelineFrame} 帧 · 当前 {seconds:F2} 秒"),
-                WorkbenchChrome.Hint, GUILayout.Width(roomy ? 105f : stepButtons ? 44f : 33f));
+                WorkbenchChrome.BarLabel, GUILayout.Width(roomy ? 103f : stepButtons ? 42f : 33f));
         }
 
         private void DrawTimelineInlineTools(bool roomy)
         {
-            if (roomy) GUILayout.Label("速度", WorkbenchChrome.Hint, GUILayout.Width(25f));
+            if (roomy) GUILayout.Label("速度", WorkbenchChrome.BarLabel, GUILayout.Width(30f));
             int rate = speed == 1f ? 2 : speed == .5f ? 1 : 0;
             int next = WorkbenchChrome.Popup(rate, TimelineSpeedLabels, GUILayout.Width(64f));
+            RecordTimelineControl(GUILayoutUtility.GetLastRect(), ref timelineSpeedControl);
             if (rate != next) SetTimelineSpeed(TimelineSpeeds[next]);
 
             WorkbenchChrome.Separate();
@@ -118,13 +120,13 @@ namespace BladeLab.Editor
         {
             using (new EditorGUILayout.HorizontalScope(WorkbenchChrome.Bar))
             {
-                GUILayout.Label("循环秒", WorkbenchChrome.Hint, GUILayout.Width(48f));
+                GUILayout.Label("循环秒", WorkbenchChrome.BarLabel, GUILayout.Width(48f));
                 float duration = Duration();
                 EditorGUI.BeginChangeCheck();
-                loopFrom = Mathf.Clamp(EditorGUILayout.DelayedFloatField(loopFrom, WorkbenchChrome.Field, GUILayout.Width(58f)), 0f, duration);
-                GUILayout.Label("到", WorkbenchChrome.Hint, GUILayout.Width(14f));
+                loopFrom = Mathf.Clamp(EditorGUILayout.DelayedFloatField(loopFrom, WorkbenchChrome.FrameNumber, GUILayout.Width(58f)), 0f, duration);
+                GUILayout.Label("到", WorkbenchChrome.BarLabel, GUILayout.Width(14f));
                 loopUntil = Mathf.Clamp(EditorGUILayout.DelayedFloatField(loopUntil > loopFrom ? loopUntil : duration,
-                    WorkbenchChrome.Field, GUILayout.Width(58f)), loopFrom, duration);
+                    WorkbenchChrome.FrameNumber, GUILayout.Width(58f)), loopFrom, duration);
                 if (EditorGUI.EndChangeCheck()) RestartTimelineAudio();
             }
         }
@@ -173,16 +175,16 @@ namespace BladeLab.Editor
             Repaint();
         }
 
-        private GenericMenu BuildTimelineToolbarMenu()
+        private WorkbenchMenu BuildTimelineToolbarMenu()
         {
-            var menu = new GenericMenu();
-            menu.AddItem(new GUIContent(playing ? "暂停（空格）" : "播放（空格）"), false, TogglePlayback);
-            menu.AddItem(new GUIContent("逐帧/上一帧（←）"), false, () => StepTimelineFrame(-1));
-            menu.AddItem(new GUIContent("逐帧/下一帧（→）"), false, () => StepTimelineFrame(1));
-            menu.AddItem(new GUIContent("逐帧/快退 5 帧（Shift + ←）"), false, () => StepTimelineFrame(-TimelineFastStep));
-            menu.AddItem(new GUIContent("逐帧/快进 5 帧（Shift + →）"), false, () => StepTimelineFrame(TimelineFastStep));
-            menu.AddItem(new GUIContent("事件定位/上一个（↑）"), false, () => JumpTimelineEvent(false));
-            menu.AddItem(new GUIContent("事件定位/下一个（↓）"), false, () => JumpTimelineEvent(true));
+            var menu = new WorkbenchMenu();
+            menu.Add(playing ? "暂停" : "播放", false, TogglePlayback, "空格");
+            menu.Add("逐帧/上一帧", false, () => StepTimelineFrame(-1), "←");
+            menu.Add("逐帧/下一帧", false, () => StepTimelineFrame(1), "→");
+            menu.Add("逐帧/快退 5 帧", false, () => StepTimelineFrame(-TimelineFastStep), "Shift + ←");
+            menu.Add("逐帧/快进 5 帧", false, () => StepTimelineFrame(TimelineFastStep), "Shift + →");
+            menu.Add("事件定位/上一个", false, () => JumpTimelineEvent(false), "↑");
+            menu.Add("事件定位/下一个", false, () => JumpTimelineEvent(true), "↓");
             menu.AddItem(new GUIContent("姿势关键帧/上一个"), false, () => JumpPose(false));
             menu.AddItem(new GUIContent("姿势关键帧/下一个"), false, () => JumpPose(true));
             for (int i = 0; i < TimelineSpeeds.Length; i++)
@@ -202,11 +204,13 @@ namespace BladeLab.Editor
             menu.AddItem(new GUIContent("拖动时吸附"), timelineSnap, () => { timelineSnap = !timelineSnap; Repaint(); });
             menu.AddItem(new GUIContent("试听声音"), sounds, ToggleTimelineSound);
             menu.AddItem(new GUIContent("循环选定区间"), loopSelection, ToggleTimelineLoop);
+            AddDensityItems(menu);
+            menu.AddItem(new GUIContent("轨道与分组"), false, ShowTrackMenu);
             if (!drawingGraphTimeline)
                 menu.AddItem(new GUIContent("联合检查"), jointInspection, ToggleTimelineInspection);
             return menu;
         }
 
-        private void ShowTimelineToolbarMenu() => BuildTimelineToolbarMenu().ShowAsContext();
+        private void ShowTimelineToolbarMenu() => BuildTimelineToolbarMenu().DropDown(GUILayoutUtility.GetLastRect());
     }
 }

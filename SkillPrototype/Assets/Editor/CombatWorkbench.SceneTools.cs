@@ -213,7 +213,7 @@ namespace BladeLab.Editor
 
         private void OpenSceneToolMenu(SceneToolRail rail, Rect button, bool enemy, bool wholeScene)
         {
-            var menu = new GenericMenu();
+            var menu = new WorkbenchMenu();
             var view = drawSceneTab;
             for (int index = 0; index < SceneToolOrder.Length; index++)
             {

@@ -53,7 +53,7 @@ namespace BladeLab.Editor
 
         private void SandboxAddMenu()
         {
-            var menu = new GenericMenu();
+            var menu = new WorkbenchMenu();
             void Add(WorkbenchSandbox.Shape shape, string label)
             {
                 menu.AddItem(new GUIContent(label), false, () =>
@@ -76,14 +76,18 @@ namespace BladeLab.Editor
             var data = WorkbenchSandbox.instance;
             var item = selected.Visual;
             using var disabled = new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode);
+            WorkbenchChrome.Paint(GUILayoutUtility.GetRect(1f, 1f, GUILayout.ExpandWidth(true)), WorkbenchChrome.Divider);
+            using var panel = new EditorGUILayout.VerticalScope(WorkbenchChrome.Bar);
+            GUILayout.Space(4f);
             using var scroll = new EditorGUILayout.ScrollViewScope(sandboxInspectorScroll,
-                GUILayout.Height(Mathf.Clamp(floatingBodySize.y * .47f, 78f, 215f)));
+                GUILayout.Height(Mathf.Clamp(floatingBodySize.y * .47f, 78f, 110f)));
             sandboxInspectorScroll = scroll.scrollPosition;
             EditorGUI.BeginChangeCheck();
             string label = EditorGUILayout.DelayedTextField(item.Name, WorkbenchChrome.Field);
-            Vector3 position = EditorGUILayout.Vector3Field("位置", item.Position);
-            Vector3 rotation = EditorGUILayout.Vector3Field("旋转", item.Euler);
-            Vector3 scale = EditorGUILayout.Vector3Field("缩放", item.Scale);
+            GUILayout.Space(3f);
+            Vector3 position = SandboxVectorField("位置", item.Position);
+            Vector3 rotation = SandboxVectorField("旋转", item.Euler);
+            Vector3 scale = SandboxVectorField("缩放", item.Scale);
             if (EditorGUI.EndChangeCheck())
             {
                 data.RecordChange();
@@ -93,6 +97,7 @@ namespace BladeLab.Editor
                 item.Scale = scale;
                 Repaint();
             }
+            GUILayout.Space(2f);
             using var row = new EditorGUILayout.HorizontalScope();
             if (GUILayout.Button(selected.Hidden ? "显示" : "隐藏", WorkbenchChrome.Small))
             {
@@ -108,6 +113,14 @@ namespace BladeLab.Editor
                 data.items.Remove(selected);
                 SelectSandboxObject(null);
             }
+        }
+
+        private static Vector3 SandboxVectorField(string label, Vector3 value)
+        {
+            var rect = EditorGUILayout.GetControlRect(false, EditorGUIUtility.singleLineHeight);
+            GUI.Label(new Rect(rect.x, rect.y, 34f, rect.height), label, WorkbenchChrome.Hint);
+            rect.xMin += 34f;
+            return EditorGUI.Vector3Field(rect, GUIContent.none, value);
         }
 
         private void SaveSandbox()

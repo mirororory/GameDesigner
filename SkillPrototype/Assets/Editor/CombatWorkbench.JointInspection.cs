@@ -70,11 +70,11 @@ namespace BladeLab.Editor
             {
                 int first = ActionVisuals.Frame(loopFrom);
                 int end = loopUntil > loopFrom ? ActionVisuals.Frame(loopUntil) : LastTimelineFrame;
-                GUILayout.Label(new GUIContent("循环帧", "首帧包含在循环内，终点是首次不播放的帧"), WorkbenchChrome.Hint, GUILayout.Width(48f));
+                GUILayout.Label(new GUIContent("循环帧", "首帧包含在循环内，终点是首次不播放的帧"), WorkbenchChrome.BarLabel, GUILayout.Width(48f));
                 EditorGUI.BeginChangeCheck();
-                int nextFirst = EditorGUILayout.DelayedIntField(first, WorkbenchChrome.Field, GUILayout.Width(58f));
-                GUILayout.Label("到", WorkbenchChrome.Hint, GUILayout.Width(14f));
-                int nextEnd = EditorGUILayout.DelayedIntField(end, WorkbenchChrome.Field, GUILayout.Width(58f));
+                int nextFirst = EditorGUILayout.DelayedIntField(first, WorkbenchChrome.FrameNumber, GUILayout.Width(58f));
+                GUILayout.Label("到", WorkbenchChrome.BarLabel, GUILayout.Width(14f));
+                int nextEnd = EditorGUILayout.DelayedIntField(end, WorkbenchChrome.FrameNumber, GUILayout.Width(58f));
                 if (EditorGUI.EndChangeCheck())
                 {
                     SetInspectionRange(nextFirst, nextEnd);

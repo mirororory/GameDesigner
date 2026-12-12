@@ -24,7 +24,7 @@ namespace BladeLab.Editor
 
         private void LibraryMenu(WorkbenchExternalLibrary library)
         {
-            var menu = new GenericMenu();
+            var menu = new WorkbenchMenu();
             if (!library.disconnected) menu.AddItem(new GUIContent("刷新目录"), false, () => WorkbenchExternalAssets.Refresh(library.id));
             menu.AddItem(new GUIContent("在文件管理器定位"), false, () => EditorUtility.RevealInFinder(library.root));
             menu.AddItem(new GUIContent(library.disconnected ? "重新连接" : "断开连接"), false, () =>
@@ -71,7 +71,7 @@ namespace BladeLab.Editor
 
         private void CollectionMenu(WorkbenchAssetCollection collection)
         {
-            var menu = new GenericMenu();
+            var menu = new WorkbenchMenu();
             menu.AddItem(new GUIContent("重命名集合…"), false, () => WorkbenchAssetTextWindow.Open("重命名集合", "集合名称", collection.name, (value, _) =>
             { collection.name = value; WorkbenchAssetOrganization.SaveCollection(collection.shared); }));
             if (collection.smart) menu.AddItem(new GUIContent("以当前筛选更新集合"), false, () =>
@@ -91,14 +91,26 @@ namespace BladeLab.Editor
 
         private void ShowOrganize()
         {
-            var menu = new GenericMenu();
+            var menu = new WorkbenchMenu();
             var selected = Selected();
             var project = selected.Where(item => !item.External).ToArray();
             var external = selected.Where(item => item.External).ToArray();
-            menu.AddItem(new GUIContent("新建手动集合…"), false, () => CreateCollection(false));
-            menu.AddItem(new GUIContent("保存当前筛选为智能集合…"), false, () => CreateCollection(true));
+            if (selected.Length == 1)
+            {
+                menu.Add("资产预览", AssetPreviewVisible, TogglePreview, "空格");
+                var asset = selected[0].Asset;
+                if (asset)
+                {
+                    menu.Add("在项目中定位", false, () => EditorGUIUtility.PingObject(asset));
+                    if (host) menu.Add("查看使用此资产的位置", false, () => host.FindUsage(asset));
+                }
+                menu.AddSeparator("");
+            }
+            menu.AddItem(new GUIContent("新建集合/手动集合…"), false, () => CreateCollection(false));
+            menu.AddItem(new GUIContent("新建集合/当前筛选另存为智能集合…"), false, () => CreateCollection(true));
             if (selected.Length > 0)
             {
+                menu.AddSeparator("");
                 menu.AddItem(new GUIContent("新增标签…"), false, () => EditTags(selected, true));
                 menu.AddItem(new GUIContent("移除标签…"), false, () => EditTags(selected, false));
                 menu.AddItem(new GUIContent("切换收藏"), false, () => Favorite(selected));
@@ -117,6 +129,7 @@ namespace BladeLab.Editor
             }
             if (external.Length > 0)
             {
+                menu.AddSeparator("");
                 menu.AddItem(new GUIContent("手动入库…"), false, () => Stage(external));
                 bool hide = scope != Hidden;
                 menu.AddItem(new GUIContent(hide ? "在库目录中隐藏" : "取消隐藏"), false, () =>
@@ -130,6 +143,7 @@ namespace BladeLab.Editor
                     WorkbenchAssetOrganization.EditNotes(project, note => note.archived = archive));
                 menu.AddItem(new GUIContent("移动到目录…"), false, () => ChooseMove(project));
                 menu.AddItem(new GUIContent("批量改名…"), false, () => Rename(project));
+                menu.AddSeparator("");
                 menu.AddItem(new GUIContent("检查影响并回收…"), false, () => ReviewMoves(project, WorkbenchAssetOrganization.RecycleTarget, true));
             }
             if (WorkbenchLocalAssetStore.instance.lastMoves.Any(item => AssetDatabase.GUIDToAssetPath(item.guid) == item.target))
@@ -170,7 +184,7 @@ namespace BladeLab.Editor
             var ids = local.notes.Select(note => note.id).Concat(local.imports.Select(link => link.source))
                 .Concat(local.collections.SelectMany(collection => collection.members))
                 .Where(id => WorkbenchExternalAssets.IsExternalId(id) && !available.ContainsKey(id)).Distinct().ToArray();
-            var menu = new GenericMenu();
+            var menu = new WorkbenchMenu();
             if (ids.Length == 0) menu.AddDisabledItem(new GUIContent("没有缺失的外部来源"));
             foreach (string id in ids)
                 menu.AddItem(new GUIContent(id.Replace('/', '／')), false, () =>
@@ -433,6 +447,7 @@ namespace BladeLab.Editor
 
         private void OnGUI()
         {
+            using var fields = WorkbenchChrome.PaintEditorFields();
             WorkbenchChrome.Paint(new Rect(0, 0, position.width, position.height), WorkbenchChrome.Surface);
             using var panel = new EditorGUILayout.VerticalScope(WorkbenchChrome.Panel, GUILayout.ExpandHeight(true));
             GUILayout.Label(label, EditorStyles.wordWrappedLabel);

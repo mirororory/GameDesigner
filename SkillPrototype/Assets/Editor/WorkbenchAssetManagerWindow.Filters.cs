@@ -119,7 +119,7 @@ namespace BladeLab.Editor
                     ControlPoints.Clear();
                 }
 
-                WorkbenchChrome.PaintFloatingSurface(rect, true);
+                WorkbenchChrome.Paint(rect, WorkbenchChrome.MenuSurface);
                 var header = new Rect(rect.x, rect.y, rect.width, Header);
                 WorkbenchChrome.Paint(new Rect(header.x + Inset, header.yMax - 1f, header.width - 2f * Inset, 1f), WorkbenchChrome.Divider);
                 GUI.Label(new Rect(Inset, 0f, rect.width - 68f, Header), "资产筛选", EditorStyles.boldLabel);

@@ -58,7 +58,7 @@ namespace BladeLab.Editor
             return ArcExampleFolder + "/剑尖弧斩示例 - " + SwordMoves.Label(template) + ".asset";
         }
 
-        private void AddArcExampleMenu(GenericMenu menu)
+        private void AddArcExampleMenu(WorkbenchMenu menu)
         {
             const string create = "剑尖弧斩示例/从当前动作新建";
             if (!Sword) { menu.AddDisabledItem(new GUIContent(create)); return; }

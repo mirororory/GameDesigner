@@ -13,15 +13,17 @@ namespace BladeLab.Editor
             public readonly Mark? Mark;
             public readonly ActionGameplayEvent Gameplay;
             public readonly VisualAttachment Attachment;
+            public readonly FrameSpan Span;
 
             public TimelineEventTarget(float time, string label, Mark? mark = null,
-                ActionGameplayEvent gameplay = null, VisualAttachment attachment = null)
+                ActionGameplayEvent gameplay = null, VisualAttachment attachment = null, FrameSpan span = null)
             {
                 Time = time;
                 Label = label;
                 Mark = mark;
                 Gameplay = gameplay;
                 Attachment = attachment;
+                Span = span;
             }
         }
 
@@ -31,7 +33,7 @@ namespace BladeLab.Editor
             float duration = Duration();
             float direction = forward ? 1f : -1f;
             int activeRow = hasSelected ? selectedMark.Row : targetedTimelineRow ?? -1;
-            bool gameplayTrack = activeRow < 0 && !string.IsNullOrEmpty(gameplaySelection);
+            bool gameplayTrack = activeRow < 0 && (targetedTimelineRow == GameplayLane || !string.IsNullOrEmpty(gameplaySelection));
             string activeAttachment = activeRow < 0 && !gameplayTrack ? selectedObjectId : null;
             var score = Sword ? Shown.Get((SwordMove)action).Score : null;
             float nearest = float.PositiveInfinity, nearestOnTrack = float.PositiveInfinity;
@@ -72,8 +74,8 @@ namespace BladeLab.Editor
                     foreach (var window in layer.Windows)
                     {
                         if (window == null) continue;
-                        Consider(new TimelineEventTarget(window.First / 60f, layer.Name + "开始", attachment: layer), selected);
-                        Consider(new TimelineEventTarget(window.End / 60f, layer.Name + "结束", attachment: layer), selected);
+                        Consider(new TimelineEventTarget(window.First / 60f, layer.Name + "开始", attachment: layer, span: window), selected);
+                        Consider(new TimelineEventTarget(window.End / 60f, layer.Name + "结束", attachment: layer, span: window), selected);
                     }
                 }
 
@@ -87,6 +89,9 @@ namespace BladeLab.Editor
             selectedItems.Clear();
             rememberedTimelineMark = null;
             selectedObjectId = selectedEvent.Attachment?.Id;
+            selectedSpan = selectedEvent.Span;
+            hurtLaneFocused = false;
+            targetedTimelineRow = null;
             gameplaySelection = selectedEvent.Gameplay?.Id;
             hasSelected = selectedEvent.Mark.HasValue;
             if (selectedEvent.Mark.HasValue)
@@ -104,11 +109,8 @@ namespace BladeLab.Editor
 
         private void RevealTimelineRow(int row)
         {
-            int displayedRow = rowPositions[row];
-            if (displayedRow < 0) return;
-            float visible = Mathf.Max(TimelineRowHeight, timelineRect.height - TimelineRulerHeight - TimelineScrollHeight);
-            float top = displayedRow * TimelineRowHeight;
-            verticalScroll.y = Mathf.Clamp(verticalScroll.y, Mathf.Max(0f, top + TimelineRowHeight - visible), top);
+            ExpandTrack(row);
+            pendingTrackReveal = row;
         }
     }
 }

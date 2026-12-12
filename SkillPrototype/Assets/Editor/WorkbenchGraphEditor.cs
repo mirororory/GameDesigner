@@ -561,7 +561,7 @@ namespace BladeLab.Editor
                 case WorkbenchGraphNodeKind.SkillCondition:
                     key = EditorGUILayout.TextField("技能规则 ID", key, WorkbenchChrome.Field);
                     if (node.Kind == WorkbenchGraphNodeKind.SkillAction && string.IsNullOrEmpty(key))
-                        action = (SwordMove)EditorGUILayout.EnumPopup("项目动作", action);
+                        action = (SwordMove)WorkbenchChrome.EnumPopup("项目动作", action);
                     break;
                 case WorkbenchGraphNodeKind.Wait:
                     key = EditorGUILayout.TextField("等待事件 ID", key, WorkbenchChrome.Field);
@@ -583,7 +583,7 @@ namespace BladeLab.Editor
                     if (key == "AnimationClip")
                         clip = (AnimationClip)EditorGUILayout.ObjectField("片段", clip, typeof(AnimationClip), false);
                     else clip = null;
-                    if (key == "ProjectAction") action = (SwordMove)EditorGUILayout.EnumPopup("项目动作", action);
+                    if (key == "ProjectAction") action = (SwordMove)WorkbenchChrome.EnumPopup("项目动作", action);
                     value = EditorGUILayout.FloatField("速度（0 用 1×）", value, WorkbenchChrome.Number);
                     break;
             }
@@ -655,10 +655,10 @@ namespace BladeLab.Editor
             return next >= 0 ? choices[next] : value;
         }
 
-        private GenericMenu AddNodeMenu(Vector2 position, WorkbenchGraphNode origin = null,
+        private WorkbenchMenu AddNodeMenu(Vector2 position, WorkbenchGraphNode origin = null,
             bool input = false, WorkbenchGraphCondition condition = WorkbenchGraphCondition.Always)
         {
-            var menu = new GenericMenu();
+            var menu = new WorkbenchMenu();
             foreach (WorkbenchGraphNodeKind type in Enum.GetValues(typeof(WorkbenchGraphNodeKind)))
             {
                 if (!Asset.AllowsNode(type) || type == WorkbenchGraphNodeKind.Entry && Asset.Nodes.Any(node => node != null && node.Kind == type)) continue;
@@ -672,9 +672,9 @@ namespace BladeLab.Editor
             return menu;
         }
 
-        private GenericMenu NodeMenu(WorkbenchGraphNode node)
+        private WorkbenchMenu NodeMenu(WorkbenchGraphNode node)
         {
-            var menu = new GenericMenu();
+            var menu = new WorkbenchMenu();
             menu.AddItem(new GUIContent("选择"), false, () => SelectNode(node.Id));
             if (Asset.Kind is WorkbenchGraphKind.BehaviorTree or WorkbenchGraphKind.LogicStateMachine)
             {
@@ -692,6 +692,7 @@ namespace BladeLab.Editor
             if (Asset.Kind != WorkbenchGraphKind.SkillFlow || node.Kind == WorkbenchGraphNodeKind.Entry)
                 menu.AddItem(new GUIContent("设为入口"), node.Id == Asset.EntryNode, () =>
                     Change("设置图入口", () => Asset.EntryNode = node.Id));
+            menu.AddSeparator("");
             menu.AddItem(new GUIContent("删除节点"), false, () => Delete(node.Id));
             return menu;
         }
@@ -857,7 +858,7 @@ namespace BladeLab.Editor
                 this.AddManipulator(new RectangleSelector());
                 graphViewChanged = ApplyEdits;
                 nodeCreationRequest = context => owner.AddNodeMenu(contentViewContainer.WorldToLocal(
-                    context.screenMousePosition - owner.guiScreenOrigin)).ShowAsContext();
+                    context.screenMousePosition - owner.guiScreenOrigin)).Show(host, new Rect(context.screenMousePosition - owner.guiScreenOrigin, Vector2.zero), host is CombatWorkbench workbench ? workbench.MenuScale : 1f);
                 serializeGraphElements = _ =>
                 {
                     ReadSelection();
@@ -874,6 +875,37 @@ namespace BladeLab.Editor
                 RegisterCallback<KeyUpEvent>(_ => schedule.Execute(ReadSelection), TrickleDown.TrickleDown);
                 RegisterCallback<AttachToPanelEvent>(_ => WorkbenchDocumentStore.Changed += RefreshLater);
                 RegisterCallback<DetachFromPanelEvent>(_ => WorkbenchDocumentStore.Changed -= RefreshLater);
+            }
+
+            public override void BuildContextualMenu(ContextualMenuPopulateEvent evt)
+            {
+                if (!owner.Asset || !enabledInHierarchy) return;
+                base.BuildContextualMenu(evt);
+                var target = evt.target as VisualElement;
+                var node = target as GraphCanvasNode ?? target?.GetFirstAncestorOfType<GraphCanvasNode>();
+                var model = node != null ? owner.Asset.FindNode(node.Id) : null;
+                var menu = model != null ? owner.NodeMenu(model) : new WorkbenchMenu();
+                if (model == null)
+                {
+                    var add = owner.AddNodeMenu(contentViewContainer.WorldToLocal(evt.mousePosition));
+                    if (add.GetItemCount() > 0) menu.Add("添加节点", false, null).Children.AddRange(add.Items);
+                }
+                // Preserve GraphView's built-in selection and clipboard actions.
+                foreach (var action in evt.menu.MenuItems().OfType<DropdownMenuAction>())
+                {
+                    action.UpdateActionStatus(new DropdownMenuEventInfo(evt));
+                    if ((action.status & DropdownMenuAction.Status.Hidden) != 0 || action.name == "Create Node") continue;
+                    var title = action.name switch
+                    {
+                        "Cut" => "剪切", "Copy" => "复制", "Paste" => "粘贴", "Delete" => "删除选择",
+                        "Duplicate" => "创建副本", "Select All" => "全选", _ => action.name
+                    };
+                    menu.Add(title, (action.status & DropdownMenuAction.Status.Checked) != 0,
+                        (action.status & DropdownMenuAction.Status.Disabled) == 0 ? action.Execute : null);
+                }
+                evt.menu.MenuItems().Clear();
+                evt.StopImmediatePropagation();
+                menu.Show(host, new Rect(evt.mousePosition, Vector2.zero), host is CombatWorkbench workbench ? workbench.MenuScale : 1f);
             }
 
             private void RefreshLater()
@@ -1014,7 +1046,8 @@ namespace BladeLab.Editor
                 var origin = owner.Asset.FindNode((port.node as GraphCanvasNode)?.Id);
                 if (origin == null) return;
                 owner.AddNodeMenu(contentViewContainer.WorldToLocal(position), origin, port.direction == Direction.Input,
-                    port.userData is WorkbenchGraphCondition condition ? condition : WorkbenchGraphCondition.Always).ShowAsContext();
+                    port.userData is WorkbenchGraphCondition condition ? condition : WorkbenchGraphCondition.Always)
+                    .Show(host, new Rect(position, Vector2.zero), host is CombatWorkbench workbench ? workbench.MenuScale : 1f);
             }
 
             private GraphViewChange ApplyEdits(GraphViewChange change)

@@ -7,7 +7,7 @@ namespace BladeLab.Editor
 {
     public sealed partial class CombatWorkbench
     {
-        private const float TimelineRowHeight = 26f, TimelineRulerHeight = 24f, TimelineScrollHeight = 15f;
+        private const float TimelineRowHeight = 26f, TimelineRulerHeight = 24f, TimelineScrollHeight = 23f;
         private readonly Dictionary<string, TimelineHit> timelineRangeEdges = new Dictionary<string, TimelineHit>();
         private GUIStyle timelinePlayheadLabel, timelineTrackLabel;
         private int? targetedTimelineRow;
@@ -18,12 +18,13 @@ namespace BladeLab.Editor
             float labelWidth = content.xMin - area.xMin;
             var heading = new Rect(area.xMin, area.yMin, labelWidth, ruler);
             WorkbenchChrome.Paint(heading, WorkbenchChrome.BarColor);
-            GUI.Label(new Rect(heading.x + 10f, heading.y, heading.width - 14f, heading.height), "轨道", EditorStyles.miniBoldLabel);
+            if (WorkbenchChrome.DropDown(new Rect(heading.x + 3, heading.y + 1, heading.width - 7, 22),
+                new GUIContent($"轨道  {TrackNumber(activeTrack)} / {trackOrder.Count}", "切换轨道、折叠分组、调整密度"))) ShowTrackMenu();
             WorkbenchChrome.Paint(new Rect(content.xMin - 1f, area.yMin, 1f, area.height - TimelineScrollHeight), WorkbenchChrome.Divider);
             WorkbenchChrome.Paint(new Rect(area.x, area.yMin + ruler - 1f, labelWidth, 1f), WorkbenchChrome.Divider);
             var rows = Rect.MinMaxRect(area.xMin, area.yMin + ruler, area.xMax, content.yMax);
             var label = timelineTrackLabel ??= new GUIStyle(EditorStyles.label) { clipping = TextClipping.Clip, fontSize = 11 };
-            bool compact = labelWidth < 116f;
+            bool compact = labelWidth < 138f;
             label.fontSize = compact ? 10 : 11;
             for (int i = 0; i < Rows.Length; i++)
             {
@@ -32,7 +33,7 @@ namespace BladeLab.Editor
                 float y = rows.y + index * rowHeight - verticalScroll.y;
                 if (y < rows.y - .01f || y + rowHeight > rows.yMax + .01f) continue;
                 var tint = TrackColors[i];
-                bool active = i == timelineRow;
+                bool active = i == activeTrack;
                 float stripes = index % 2 == 0 ? .64f : .46f;
                 Color rowColor = Color.Lerp(WorkbenchChrome.Recess, WorkbenchChrome.Surface, stripes);
                 Color labelColor = active ? Color.Lerp(WorkbenchChrome.Surface, tint, .14f) : WorkbenchChrome.Surface;
@@ -43,24 +44,16 @@ namespace BladeLab.Editor
                 bool enabled = !Sword || ActionScore.Enabled(score, i);
                 bool editable = Sword && action < 4 && i > 0;
                 bool locked = lockedRows.Contains(i);
-                PaintTimelineShape(new Rect(rows.x + 7f, y + 10f, 6f, 6f),
-                    enabled ? tint : Color.Lerp(tint, WorkbenchChrome.Divider, .75f), 2f);
-                float controlWidth = compact ? 16f : 20f;
-                var lockField = new Rect(content.xMin - controlWidth - 5f, y + 4f, controlWidth, 18f);
-                var power = new Rect(lockField.x - controlWidth - 4f, y + 4f, controlWidth, 18f);
-                float nameStart = rows.x + (compact ? 16f : 19f);
+                float controlWidth = compact ? 15f : 19f;
+                var lockField = new Rect(content.xMin - controlWidth - 2, y + (rowHeight - 18) * .5f, controlWidth, 18f);
+                var power = new Rect(lockField.x - controlWidth - 1f, lockField.y, controlWidth, 18f);
+                DrawTrackOrdinal(i, rows.x, y, rowHeight, tint);
+                float nameStart = rows.x + (compact ? 32 : 38);
                 var name = Rect.MinMaxRect(nameStart, y, (editable ? power.xMin : lockField.xMin) - 3f, y + rowHeight);
-                using (new EditorGUI.DisabledScope(!enabled))
-                {
-                    if (GUI.Button(name, new GUIContent(Rows[i], "选定此轨道，↑／↓ 跳转轨道事件"), label))
-                    {
-                        targetedTimelineRow = timelineRow = i;
-                        selectedItems.Clear();
-                        hasSelected = false;
-                        rememberedTimelineMark = gameplaySelection = selectedObjectId = null;
-                        Repaint();
-                    }
-                }
+                var hit = Rect.MinMaxRect(rows.x + 15, y, name.xMax, y + rowHeight);
+                if (GUI.Button(hit, new GUIContent("", "选定此轨道，↑／↓ 跳转轨道事件"), GUIStyle.none))
+                    FocusTrack(i);
+                using (new EditorGUI.DisabledScope(!enabled)) GUI.Label(name, Rows[i], label);
                 if (editable)
                 {
                     using var disabled = new EditorGUI.DisabledScope(baseline);
@@ -76,6 +69,13 @@ namespace BladeLab.Editor
                     else lockedRows.Add(i);
                 }
             }
+        }
+
+        private void DrawTrackOrdinal(int track, float x, float y, float height, Color tint)
+        {
+            var rect = new Rect(x + 14, y + (height - 16) * .5f, 17, 16);
+            if (track == activeTrack) PaintTimelineShape(rect, Color.Lerp(WorkbenchChrome.Surface, tint, .28f), 3);
+            GUI.Label(rect, TrackNumber(track), WorkbenchChrome.ShortTitle);
         }
 
         private static int TimelineTickInterval(float seconds, float width)
@@ -141,7 +141,7 @@ namespace BladeLab.Editor
         private void DrawTimelinePhases(Rect canvas, float ruler, float rowHeight, float length, SlashSettings settings)
         {
             if (!Sword || rowPositions[0] < 0 || Event.current.type != EventType.Repaint) return;
-            float y = ruler + rowPositions[0] * rowHeight - verticalScroll.y + 5f;
+            float y = ruler + rowPositions[0] * rowHeight - verticalScroll.y + (rowHeight - 16) * .5f;
             if (y < ruler || y + 16f > canvas.height) return;
             float duration = BaseDuration();
             bool spin = action == (int)SwordMove.Spin;
@@ -176,25 +176,14 @@ namespace BladeLab.Editor
         private TimelineHit DrawTimelineEvents(Rect canvas, float ruler, float rowHeight, float length, ActionScore score)
         {
             float X(float time) => (time - viewStart) / length * canvas.width;
-            float Y(int row) => ruler + rowPositions[row] * rowHeight - verticalScroll.y + 5f;
+            float Y(int row) => ruler + rowPositions[row] * rowHeight - verticalScroll.y + (rowHeight - 16) * .5f;
             var pointer = Event.current.mousePosition;
-            timelineRangeEdges.Clear();
             timelineHitRegions.Clear();
             foreach (var start in marks)
             {
-                if (rowPositions[start.Row] < 0) continue;
-                bool editableRange = start.Id.EndsWith(".start", StringComparison.Ordinal);
-                var legacy = TimelineLegacyRangeEnd(start);
-                if (!editableRange && legacy == MarkEdit.None) continue;
-                string endId = editableRange ? start.Id.Substring(0, start.Id.Length - 6) + ".end" : null;
-                int endIndex = editableRange
-                    ? marks.FindIndex(mark => mark.Id == endId)
-                    : marks.FindIndex(mark => mark.Row == start.Row && mark.Edit == legacy);
-                if (endIndex < 0) continue;
-                var end = marks[endIndex];
-                if (end.Time < start.Time) continue;
-                timelineRangeEdges[start.Id] = new TimelineHit(start, end, TimelinePart.LeadingEdge);
-                timelineRangeEdges[end.Id] = new TimelineHit(end, start, TimelinePart.TrailingEdge);
+                if (rowPositions[start.Row] < 0 || !timelineRangeEdges.TryGetValue(start.Id, out var edge)
+                    || edge.Part != TimelinePart.LeadingEdge) continue;
+                var end = edge.OtherEnd;
                 float y = Y(start.Row);
                 if (y < ruler || y + 16f > canvas.height) continue;
                 float x = X(start.Time), right = Mathf.Max(x + 2f, X(end.Time));
@@ -244,22 +233,17 @@ namespace BladeLab.Editor
 
         private Rect DrawTimelineMarkLabel(Mark mark, Vector2 position, float canvasWidth, float length, bool emphasized)
         {
-            float textEnd = canvasWidth - 3f;
-            foreach (var next in marks)
-            {
-                if (next.Row != mark.Row || next.Id == mark.Id) continue;
-                float delta = next.Time - mark.Time;
-                if (Mathf.Abs(delta) < .0001f && !emphasized) return Rect.zero;
-                if (delta > 0f) textEnd = Mathf.Min(textEnd, position.x + delta * canvasWidth / length - 8f);
-            }
+            var spacing = markSpacing[mark.Id];
+            if (!spacing.first) return Rect.zero;
+            float textEnd = Mathf.Min(canvasWidth - 3f, position.x + (spacing.next - mark.Time) * canvasWidth / length - 8f);
             float left = position.x + 10f;
             float width = textEnd - left;
-            if (width < 40f) return Rect.zero;
+            if (width < (spacing.count > 1 ? 22f : 40f)) return Rect.zero;
             var style = emphasized ? EditorStyles.miniBoldLabel : WorkbenchChrome.Hint;
-            var label = new GUIContent(mark.Label);
+            var label = new GUIContent(spacing.count > 1 ? $"×{spacing.count}" : mark.Label);
             if (style.CalcSize(label).x > width)
             {
-                if (mark.Label == "近战命中检测") label.text = "命中检测";
+                if (label.text == "近战命中检测") label.text = "命中检测";
                 for (int characters = label.text.Length - 1; style.CalcSize(label).x > width && characters > 0; characters--)
                     label.text = label.text.Substring(0, characters) + "…";
             }

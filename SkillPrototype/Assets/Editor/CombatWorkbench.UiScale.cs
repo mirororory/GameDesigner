@@ -3,6 +3,7 @@ using System.Reflection;
 using UnityEditor;
 using UnityEditorInternal;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace BladeLab.Editor
 {
@@ -16,11 +17,11 @@ namespace BladeLab.Editor
                 new[] { typeof(Matrix4x4), typeof(Rect) }, null)?.CreateDelegate(typeof(Action<Matrix4x4, Rect>));
         private static readonly Action PopWorkspaceClip =
             (Action)GuiClipType?.GetMethod("Internal_PopParentClip", GuiClipFlags)?.CreateDelegate(typeof(Action));
-        private static readonly string[] UiScaleModes = { "自动", "手动" };
         private bool autoUiScale = true;
         private float uiScale = 1f, layoutScale = 1f;
         private Rect scaleWindow, scaleDesktopWindow, workspaceDisplay;
         private float scaleDensity;
+        internal float MenuScale => layoutScale;
         private float WorkspaceWidth => position.width / layoutScale;
         private float WorkspaceHeight => position.height / layoutScale - IssuesHeight;
 
@@ -142,42 +143,50 @@ namespace BladeLab.Editor
             SetUiScaleMode(false);
         }
 
-        private void AddUiScaleMenu(GenericMenu menu)
+        private void AddUiScaleMenu(WorkbenchMenu menu)
         {
-            menu.AddItem(new GUIContent("界面缩放/自动"), autoUiScale, () => SetUiScaleMode(true));
-            menu.AddItem(new GUIContent("界面缩放/手动"), !autoUiScale, () => SetUiScaleMode(false));
-            menu.AddItem(new GUIContent("界面缩放/70%"), !autoUiScale && Mathf.Approximately(uiScale, .7f), () => SetUiScale(.7f));
+            const string path = "界面缩放";
+            menu.Add(path + "/自动", autoUiScale, () => SetUiScaleMode(true), autoUiScale ? layoutScale.ToString("P0") : null);
+            menu.Add(path + "/手动", !autoUiScale, () => SetUiScaleMode(false));
+            menu.AddCustom(path, () =>
+            {
+                float factor = layoutScale;
+                var line = new VisualElement();
+                line.style.flexDirection = FlexDirection.Row;
+                line.style.alignItems = Align.Center;
+                line.style.height = 34 * factor;
+                var slider = new Slider(MinUiScale, MaxUiScale) { value = uiScale };
+                slider.style.flexGrow = 1;
+                var percent = new Label(uiScale.ToString("P0"));
+                percent.style.unityTextAlign = TextAnchor.MiddleRight;
+                percent.style.marginRight = 9 * factor;
+                percent.style.width = 43 * factor;
+                percent.style.fontSize = 11 * factor;
+                percent.style.color = WorkbenchChrome.MenuMuted;
+                var thumb = slider.Q("unity-dragger");
+                var track = slider.Q("unity-tracker");
+                if (thumb != null) thumb.style.backgroundColor = WorkbenchChrome.Accent;
+                if (track != null) track.style.backgroundColor = WorkbenchChrome.Divider;
+                line.Add(slider);
+                line.Add(percent);
+                slider.style.height = 20 * factor;
+                slider.style.marginTop = slider.style.marginBottom = 2 * factor;
+                slider.style.marginLeft = slider.style.marginRight = 12 * factor;
+                slider.SetEnabled(!autoUiScale);
+                slider.RegisterValueChangedCallback(e => percent.text = e.newValue.ToString("P0"));
+                slider.RegisterCallback<PointerCaptureOutEvent>(_ =>
+                {
+                    if (this && !autoUiScale && !Mathf.Approximately(slider.value, uiScale))
+                        SetUiScale(Mathf.Round(slider.value * 100) / 100f);
+                }, TrickleDown.TrickleDown);
+                return line;
+            });
+            menu.Add(path + "/恢复 100%", false, () => SetUiScale(1f));
+            menu.Add(path + "/预设/70%", false, () => SetUiScale(.7f));
             for (float amount = .75f; amount <= MaxUiScale; amount += .25f)
             {
-                float scale = amount;
-                menu.AddItem(new GUIContent($"界面缩放/{scale:P0}"), !autoUiScale && Mathf.Approximately(uiScale, scale), () => SetUiScale(scale));
-            }
-        }
-        private void DrawUiScale()
-        {
-            var label = new GUIContent($"{(autoUiScale ? "自动" : "手动")} {layoutScale:P0}", "界面缩放与双屏适配");
-            Rect button = WorkbenchChrome.DropDownRect(label);
-            if (WorkbenchChrome.DropDown(button, label))
-                PopupWindow.Show(button, new ScalePopup(this));
-        }
-
-        private sealed class ScalePopup : PopupWindowContent
-        {
-            private readonly CombatWorkbench host;
-            internal ScalePopup(CombatWorkbench host) { this.host = host; }
-            public override Vector2 GetWindowSize() => new Vector2(238, 105);
-            public override void OnGUI(Rect rect)
-            {
-                if (!host) return;
-                using var panel = new EditorGUILayout.VerticalScope(EditorStyles.inspectorDefaultMargins);
-                EditorGUILayout.LabelField("界面缩放", host.layoutScale.ToString("P0"), EditorStyles.boldLabel);
-                bool automatic = WorkbenchChrome.Segments(host.autoUiScale ? 0 : 1, UiScaleModes, WorkbenchChrome.Tab) == 0;
-                if (automatic != host.autoUiScale) host.SetUiScaleMode(automatic);
-                using var manual = new EditorGUI.DisabledScope(host.autoUiScale);
-                EditorGUI.BeginChangeCheck();
-                float scale = WorkbenchChrome.Slider(host.uiScale, MinUiScale, MaxUiScale);
-                if (EditorGUI.EndChangeCheck()) host.SetUiScale(scale);
-                if (GUILayout.Button("恢复 100%", WorkbenchChrome.Button)) host.SetUiScale(1f);
+                float value = amount;
+                menu.Add($"{path}/预设/{value:P0}", !autoUiScale && Mathf.Approximately(uiScale, value), () => SetUiScale(value));
             }
         }
     }

@@ -92,20 +92,13 @@ namespace BladeLab.Editor
             return Mathf.RoundToInt(snap.Position);
         }
 
-        private void FocusTimelineEffect(List<VisualAttachment> layers, int rows, float height, float ruler, float rowHeight)
-        {
-            if (Event.current.type != EventType.Repaint || timelineEffectFocus == null) return;
-            int row = layers?.FindIndex(layer => layer.Id == timelineEffectFocus) ?? -1;
-            if (row >= 0) verticalScroll.y = Mathf.Max(0, (rows + row + 1) * rowHeight + ruler - height + 1);
-            timelineEffectFocus = null;
-            Repaint();
-        }
-
         private void DrawTimelineEffectLanes(List<VisualAttachment> layers, Rect area, Rect content, int rows, float ruler, float rowHeight, float length)
         {
-            if (layers == null) return;
+            if (layers == null || layers.Count == 0) return;
+            int index = Rows.Length;
             foreach (var layer in layers)
             {
+                int track = index++;
                 float y = area.y + ruler + rows++ * rowHeight - verticalScroll.y;
                 if (y < area.y + ruler || y + rowHeight > content.yMax) continue;
                 bool selected = selectedObjectId == layer.Id;
@@ -117,16 +110,18 @@ namespace BladeLab.Editor
                 if (selected) WorkbenchChrome.Paint(new Rect(area.x, y + 3f, 2f, rowHeight - 6f), tint);
                 using (new EditorGUI.DisabledScope(baseline || lockedObjects.Contains(layer.Id)))
                 {
-                    if (DrawTimelineEyeButton(new Rect(area.x + 5, y + 4, 19, 18), layer.EffectEnabled,
+                    if (DrawTimelineEyeButton(new Rect(content.x - 23, y + (rowHeight - 18) * .5f, 19, 18), layer.EffectEnabled,
                         layer.EffectEnabled ? "停用特效层" : "启用特效层"))
                     {
                         EditVisuals("启停特效层");
                         layer.EffectEnabled = !layer.EffectEnabled;
                     }
                 }
-                if (GUI.Toggle(new Rect(area.x + 26, y + 3, content.x - area.x - 29, 20), selected,
-                    new GUIContent(layer.Name, layer.EffectTrigger == WorkbenchEffectTrigger.Contact ? "真实命中" : "固定帧"), WorkbenchChrome.Small))
-                    SelectActionObject(layer.Id);
+                DrawTrackOrdinal(track, area.x, y, rowHeight, tint);
+                if (GUI.Button(new Rect(area.x + 15, y, content.x - area.x - 39, rowHeight),
+                    new GUIContent("", layer.Name), GUIStyle.none))
+                    FocusTrack(track);
+                GUI.Label(new Rect(area.x + 34, y, content.x - area.x - 58, rowHeight), layer.Name, WorkbenchChrome.Hint);
                 DrawObjectTrack(layer, new Rect(content.x, y + 2, content.width, rowHeight - 4), length);
             }
         }
@@ -154,10 +149,11 @@ namespace BladeLab.Editor
         {
             EditVisuals("添加特效 · " + layer.Name);
             EnsureVisuals().Objects.Add(layer);
-            selectedObjectId = layer.Id;
+            SelectActionObject(layer.Id);
             if (layer.Windows.Count > 0)
             {
                 seconds = layer.Windows[0].First / 60f;
+                selectedSpan = layer.Windows[0];
                 timelineEffectFocus = layer.Id;
             }
             status = "已添加特效 · " + layer.Name;

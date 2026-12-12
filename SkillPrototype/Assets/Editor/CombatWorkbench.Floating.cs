@@ -185,18 +185,12 @@ namespace BladeLab.Editor
             return true;
         }
 
-        private void DrawFloatingToolsMenu()
-        {
-            var menu = new GenericMenu();
-            AddFloatingToolsMenu(menu, string.Empty);
-            menu.ShowAsContext();
-        }
-
-        private void AddFloatingToolsMenu(GenericMenu menu, string path)
+        private void AddFloatingToolsMenu(WorkbenchMenu menu, string path)
         {
             foreach (var entry in PanelTools)
             {
                 if (entry == FloatTool.Recovery && !floatRecoveryVisible) continue;
+                if (entry is FloatTool.Assets or FloatTool.Parameters or FloatTool.Graph or FloatTool.Issues) menu.AddSeparator(path);
                 bool visible = floatFrames.Exists(frame => frame.Tool == entry && !frame.Collapsed);
                 menu.AddItem(new GUIContent(path + FloatTitle(entry)), visible, () =>
                 {
@@ -218,8 +212,6 @@ namespace BladeLab.Editor
                     OpenFloatingTool(entry);
                 });
             }
-            menu.AddSeparator(path);
-            menu.AddItem(new GUIContent(path + "恢复默认布局"), false, RestoreFloatLayout);
         }
 
         private FloatTool PrimaryFloatingTool(int mode) => mode switch
@@ -717,9 +709,9 @@ namespace BladeLab.Editor
                 if (issuesOpen) SetIssuesVisible(false);
                 else OpenFloatingTool(FloatTool.Issues);
             }
-            GUILayout.Label(string.IsNullOrEmpty(status) ? (baseline ? "正在对照项目版本" : "正在编辑草稿") : status, WorkbenchChrome.Hint);
+            GUILayout.Label(string.IsNullOrEmpty(status) ? (baseline ? "正在对照项目版本" : "正在编辑草稿") : status, WorkbenchChrome.BarLabel);
             GUILayout.FlexibleSpace();
-            if (floatPage == 0) GUILayout.Label("60 帧/秒", WorkbenchChrome.Hint);
+            if (floatPage == 0) GUILayout.Label("60 帧/秒", WorkbenchChrome.BarLabel);
         }
     }
 }

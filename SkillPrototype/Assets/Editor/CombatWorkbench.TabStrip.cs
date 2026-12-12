@@ -31,7 +31,9 @@ namespace BladeLab.Editor
             internal Rect Cell(int index) => new Rect(Area.x + (index - Start) * Width, Area.y, Width, Area.height);
             internal int IndexAt(Vector2 point) => Area.Contains(point) && point.x < Area.x + Count * Width
                 ? Start + Mathf.FloorToInt((point.x - Area.x) / Width) : -1;
-            internal static Rect Close(Rect rect) => new Rect(rect.xMax - 20, rect.y + 5, 17, 18);
+            internal static Rect Close(Rect rect) => rect.width < 97f
+                ? new Rect(rect.xMax - 16, rect.center.y - 8, 15, 16)
+                : new Rect(rect.xMax - 21, rect.center.y - 8.5f, 17, 17);
         }
 
         private string PanelLabel(FloatTool tool) => tool switch
@@ -58,7 +60,7 @@ namespace BladeLab.Editor
             _ => "sliders"
         };
 
-        private static Rect HeaderButton(Rect rect, int i) => new Rect(rect.xMax - 8f - 23f * (i + 1), rect.y + 6f, 22f, 21f);
+        private static Rect HeaderButton(Rect rect, int i) => new Rect(rect.xMax - 8f - 23f * (i + 1), rect.y + 7f, 22f, 22f);
         private static void Rounded(Rect rect, Color color, float radius) =>
             GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, color, 0, radius);
 
@@ -84,16 +86,15 @@ namespace BladeLab.Editor
             var accent = WorkbenchChrome.Accent;
             var text = WorkbenchChrome.Text;
             var muted = Color.Lerp(text, WorkbenchChrome.Surface, .26f);
-            var selected = Color.Lerp(WorkbenchChrome.Surface, accent, .13f);
             bool over = HitFloatingTool(input.mousePosition) == frame.Tool && !floatDragging;
             bool full = maximizedGroup == group || focusWorkspace;
             if (input.type == EventType.Repaint)
             {
                 WorkbenchChrome.Paint(new Rect(bar.x + 2, bar.y + 2, bar.width - 4, bar.height - 2), WorkbenchChrome.Recess);
-                WorkbenchChrome.Paint(new Rect(bar.x + 2, bar.yMax - 1, bar.width - 4, 1), WorkbenchChrome.Divider);
+                WorkbenchChrome.PaintTabRail(new Rect(bar.x + 2, strip.Area.y, bar.width - 4, strip.Area.height));
                 for (int row = -1; row <= 1; row++)
                     for (int col = -1; col <= 1; col += 2)
-                        WorkbenchChrome.Paint(new Rect(grip.center.x + col * 2 - 1, bar.center.y + row * 4, 2, 2),
+                        WorkbenchChrome.Paint(new Rect(grip.center.x + col * 2 - 1, strip.Area.center.y + row * 4 - 1, 2, 2),
                             over && grip.Contains(input.mousePosition) ? accent : muted);
             }
             GUI.Label(grip, new GUIContent("", "拖动整组 · 双击最大化或还原"));
@@ -104,7 +105,7 @@ namespace BladeLab.Editor
                 Rect tab = strip.Cell(i);
                 bool active = tool == frame.Tool;
                 bool hover = over && tab.Contains(input.mousePosition);
-                bool close = hover || active && tab.width >= 97;
+                bool close = tab.width >= 97f ? hover || active : hover && TabStrip.Close(tab).Contains(input.mousePosition);
                 string title = PanelLabel(tool);
                 GUI.Label(tab, new GUIContent("", title + " · 拖出拆分，拖入标签栏合并"));
                 if (input.type != EventType.Repaint) continue;
@@ -117,45 +118,45 @@ namespace BladeLab.Editor
                 var fill = new Rect(tab.x + 1, tab.y, tab.width - 2, tab.height);
                 if (active)
                 {
-                    Rounded(fill, selected, 6);
-                    WorkbenchChrome.Paint(new Rect(fill.x, fill.yMax - 6, fill.width, 6), selected);
-                    WorkbenchChrome.Paint(new Rect(fill.x + 6, fill.y, fill.width - 12, 2), accent);
+                    WorkbenchChrome.PaintActiveTab(fill);
                 }
                 else if (hover)
                 {
-                    fill.height -= 3;
+                    fill.y += 2;
+                    fill.height -= 6;
                     Rounded(fill, WorkbenchChrome.Surface, 5);
                 }
                 else if (i > strip.Start && group.Visible[i - 1] != frame.Tool)
                     WorkbenchChrome.Paint(new Rect(tab.x, tab.y + 7f, 1, 13), WorkbenchChrome.Divider);
-                float left = tab.x + 7;
-                if (tab.width >= 90)
+                bool icon = tab.width >= 100f;
+                if (icon)
                 {
-                    WorkbenchSceneIcons.Draw(new Rect(left, tab.center.y - 8, 16, 16), PanelIcon(tool), active ? accent : muted);
-                    left += 21;
+                    WorkbenchSceneIcons.Draw(new Rect(tab.x + 8, tab.center.y - 8, 16, 16), PanelIcon(tool), active ? text : muted);
                 }
-                float width = tab.xMax - left - (close ? 22 : 5);
-                var label = new Rect(left, tab.y, width, tab.height);
-                if (tab.width < 72) title = tool switch
+                float inset = icon ? 25f : tab.width >= 97f ? 22f : close ? 16f : 3f;
+                var label = new Rect(tab.x + inset, tab.y, tab.width - inset * 2, tab.height);
+                if (label.width < 46f) title = tool switch
                 {
                     FloatTool.Assets => "资产", FloatTool.Resources => "资源", FloatTool.Library => "素材",
                     FloatTool.Scene => "场景", FloatTool.Sandbox => "测试", FloatTool.Dish => "菌皿",
                     _ => title
                 };
                 var content = new GUIContent(title);
-                var style = tab.width < 90 ? (active ? EditorStyles.miniBoldLabel : EditorStyles.miniLabel)
-                    : active ? EditorStyles.boldLabel : EditorStyles.label;
-                while (title.Length > 1 && style.CalcSize(content).x > width)
+                var style = label.width < 52f ? WorkbenchChrome.ShortTitle : WorkbenchChrome.TabTitle;
+                while (title.Length > 1 && style.CalcSize(content).x > label.width)
                 {
                     title = title.Substring(0, title.Length - 1);
                     content.text = title + "…";
                 }
+                Color previous = GUI.contentColor;
+                GUI.contentColor = active || hover ? previous : previous * new Color(1, 1, 1, .77f);
                 style.Draw(label, content, false, false, false, false);
+                GUI.contentColor = previous;
                 if (close)
                 {
                     var x = TabStrip.Close(tab);
                     if (hover && x.Contains(input.mousePosition)) Rounded(x, WorkbenchChrome.Divider, 7);
-                    GUI.Label(x, "×", EditorStyles.miniBoldLabel);
+                    GUI.Label(x, "×", WorkbenchChrome.TabTitle);
                 }
             }
             for (int i = 0; i < 3; i++)
@@ -182,7 +183,7 @@ namespace BladeLab.Editor
         private void ShowGroupMenu(FloatFrame frame, FloatTool tab)
         {
             var group = frame.Group;
-            var menu = new GenericMenu();
+            var menu = new WorkbenchMenu();
             foreach (var item in group.Visible)
                 menu.AddItem(new GUIContent(PanelLabel(item)), item == frame.Tool, () => SelectPanel(group, item));
             menu.AddSeparator("");

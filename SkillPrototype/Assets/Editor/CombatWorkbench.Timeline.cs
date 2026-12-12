@@ -122,7 +122,7 @@ namespace BladeLab.Editor
                     marks.Add(new Mark(5, land, "落地声", sound:CombatCue.SpinSlam));
                     marks.Add(new Mark(6, land, "环形冲击"));
                     for (float t = s.ChargeSeconds + s.SpinRevolutionSeconds; t < rise; t += s.SpinRevolutionSeconds)
-                        marks.Add(new Mark(5, t, "旋转声", sound:CombatCue.SpinTurn));
+                        marks.Add(new Mark(5, t, "旋转声", sound:CombatCue.SpinTurn, id:"spin.turn." + marks.Count));
                     return;
                 }
                 bool wave = move == SwordMove.Wave;
@@ -179,8 +179,8 @@ namespace BladeLab.Editor
                     marks.Add(new Mark(shot ? 2 : m.Label.Contains("换弹") || m.Label.Contains("完成") ? 0 : 1, m.Time, m.Label));
                     if (shot)
                     {
-                        marks.Add(new Mark(5, m.Time, "枪声", sound:CombatAudioTimeline.ShotCue(kind)));
-                        marks.Add(new Mark(6, m.Time, "枪口火光"));
+                        marks.Add(new Mark(5, m.Time, "枪声", sound:CombatAudioTimeline.ShotCue(kind), id:"sound." + m.Label));
+                        marks.Add(new Mark(6, m.Time, "枪口火光", id:"flash." + m.Label));
                     }
                     if (m.Label == "开始换弹")
                     {

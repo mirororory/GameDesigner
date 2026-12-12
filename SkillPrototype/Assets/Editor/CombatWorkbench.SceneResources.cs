@@ -26,19 +26,10 @@ namespace BladeLab.Editor
                     if (GUILayout.Button(PanelLabel(view), WorkbenchChrome.Secondary)) SelectSceneTab(TabForView(view));
                 return;
             }
-            GUILayout.Label("关联视图  ·  " + PanelLabel(ViewForTab(drawSceneTab)), EditorStyles.miniLabel);
             int context = EnemyScene ? 3 : (int)drawSceneTab;
             if (!resourceTrees.TryGetValue(context, out var tree))
                 resourceTrees[context] = tree = new ResourceTree(this);
-            using (new EditorGUILayout.HorizontalScope(WorkbenchChrome.Bar))
-            {
-                tree.searchString = WorkbenchChrome.Search(tree.searchString, "查找场景对象", "scene-tree-search", GUILayout.ExpandWidth(true));
-                if (drawSceneTab == SceneTab.Sandbox)
-                {
-                    using var disabled = new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode);
-                    if (GUILayout.Button("添加…", WorkbenchChrome.Secondary)) SandboxAddMenu();
-                }
-            }
+            tree.DrawToolbar(GUILayoutUtility.GetRect(1f, WorkbenchChrome.BarHeight, GUILayout.ExpandWidth(true)));
             var rect = GUILayoutUtility.GetRect(1f, 1f, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
             tree.Draw(rect);
             if (drawSceneTab == SceneTab.Sandbox && floatingBodySize.y >= 185f)
@@ -49,6 +40,8 @@ namespace BladeLab.Editor
         {
             private const int CellStart = 100, ElementStart = 100000, JointStart = 200000, LayerStart = 300000;
             private readonly CombatWorkbench owner;
+            private readonly SearchField search = new SearchField();
+            private bool pointerOverTree;
             private int? lastContents;
             private int lastSelection = -1;
             private float framedHeight;
@@ -56,19 +49,63 @@ namespace BladeLab.Editor
             internal ResourceTree(CombatWorkbench owner) : base(new TreeViewState())
             {
                 this.owner = owner;
-                rowHeight = 23f;
+                rowHeight = 20f;
+                baseIndent = 3f;
+                search.downOrUpArrowKeyPressed += SetFocusAndEnsureSelectedItem;
             }
 
             protected override bool CanMultiSelect(TreeViewItem item) => false;
 
+            internal void DrawToolbar(Rect bar)
+            {
+                WorkbenchChrome.Paint(bar, WorkbenchChrome.BarColor);
+                WorkbenchChrome.Paint(new Rect(bar.x, bar.yMax - 1f, bar.width, 1f), WorkbenchChrome.Divider);
+                float x = bar.x + 4f;
+                var view = ViewForTab(owner.drawSceneTab);
+                if (view == FloatTool.Sandbox)
+                {
+                    using var disabled = new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode);
+                    var button = new Rect(x, bar.y + 1f, 33f, WorkbenchChrome.ControlHeight);
+                    if (GUI.Button(button, new GUIContent("", "添加测试对象"), WorkbenchChrome.Button)) owner.SandboxAddMenu();
+                    WorkbenchSceneIcons.Draw(new Rect(x + 1f, bar.y + 3f, 18f, 18f), "plus", WorkbenchChrome.Text);
+                    WorkbenchChrome.PaintCaret(button);
+                    x = button.xMax + 4f;
+                }
+                string title = owner.PanelLabel(view);
+                float available = bar.xMax - x - 5f;
+                float searchWidth = Mathf.Min(available - 4f, Mathf.Clamp(available * .60f, 92f, 320f));
+                var field = new Rect(bar.xMax - searchWidth - 5f, bar.center.y - 8f, searchWidth, 16f);
+                var caption = new Rect(x, bar.y, field.x - x - 4f, bar.height - 1f);
+                if (caption.width > 82f)
+                {
+                    WorkbenchSceneIcons.Draw(new Rect(x, bar.y + 4f, 16f, 16f), PanelIcon(view), WorkbenchChrome.Accent);
+                    caption.xMin += 21f;
+                }
+                GUI.Label(caption, new GUIContent(title, "关联视图 · " + title), WorkbenchChrome.Hint);
+                searchString = search.OnToolbarGUI(field, searchString);
+                WorkbenchSceneIcons.Draw(new Rect(field.x + 2, field.center.y - 6, 12, 12), "search", WorkbenchChrome.Hint.normal.textColor);
+                if (!hasSearch && !search.HasFocus() && field.width > 100f)
+                    GUI.Label(new Rect(field.x + 16f, field.y, field.width - 20f, field.height), "搜索对象", WorkbenchChrome.Hint);
+            }
+
+            protected override void BeforeRowsGUI()
+            {
+                base.BeforeRowsGUI();
+                // TreeView paints its own background before entering the scroll view.
+                WorkbenchChrome.Paint(new Rect(state.scrollPos, treeViewRect.size), WorkbenchChrome.Recess);
+            }
+
             protected override void RowGUI(RowGUIArgs args)
             {
+                var row = args.rowRect;
                 if (args.selected)
                 {
-                    var row = args.rowRect;
-                    WorkbenchChrome.Paint(row, Color.Lerp(WorkbenchChrome.Recess, WorkbenchChrome.Accent, .23f));
-                    WorkbenchChrome.Paint(new Rect(row.x, row.y, 2f, row.height), WorkbenchChrome.Accent);
+                    bool focused = args.focused && owner.floatFocus == FloatTool.Resources;
+                    WorkbenchChrome.Paint(row, Color.Lerp(WorkbenchChrome.Recess, WorkbenchChrome.Accent, focused ? .33f : .19f));
+                    if (focused) WorkbenchChrome.Paint(new Rect(row.x, row.y, 2f, row.height), WorkbenchChrome.Accent);
                 }
+                else if (pointerOverTree && row.Contains(Event.current.mousePosition))
+                    WorkbenchChrome.Paint(row, Color.Lerp(WorkbenchChrome.Recess, WorkbenchChrome.Accent, .09f));
                 base.RowGUI(args);
             }
 
@@ -93,9 +130,18 @@ namespace BladeLab.Editor
                         framedHeight = 0;
                     }
                 }
-                WorkbenchChrome.Paint(rect, WorkbenchChrome.Recess);
+                var input = Event.current;
+                if (input.type is EventType.MouseMove or EventType.Ignore or EventType.MouseLeaveWindow)
+                {
+                    bool hover = input.type == EventType.MouseMove && rect.Contains(input.mousePosition);
+                    if (pointerOverTree || hover) owner.Repaint();
+                    pointerOverTree = hover;
+                }
                 HandleResourceDrop(rect);
                 OnGUI(rect);
+                if (GetRows().Count == 0 && rect.height >= rowHeight)
+                    GUI.Label(new Rect(rect.x + 9f, rect.y + 5f, rect.width - 18f, rowHeight),
+                        hasSearch ? "没有匹配的对象" : "当前视图没有对象", WorkbenchChrome.Hint);
                 // Layout supplies a placeholder rect. Frame only once the scroll view has its actual height.
                 if (Event.current.type == EventType.Repaint && rect.height > 0f && framedHeight != rect.height)
                 {

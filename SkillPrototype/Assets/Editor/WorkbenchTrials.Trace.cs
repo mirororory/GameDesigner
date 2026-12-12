@@ -18,7 +18,7 @@ namespace BladeLab.Editor
             if(next!=status) SelectDocument("SeedStatus",next);
             if(!next)return;
             int target=SessionState.GetInt(Session+"SeedTarget",-1);
-            int pick=EditorGUILayout.IntPopup("状态目标",target,new[]{"玩家","木桩","敌人 1","敌人 2","敌人 3"},new[]{-3,-1,0,1,2});
+            int pick=WorkbenchChrome.IntPopup("状态目标",target,new[]{"玩家","木桩","敌人 1","敌人 2","敌人 3"},new[]{-3,-1,0,1,2});
             SessionState.SetInt(Session+"SeedTarget",pick);
             int stacks=Mathf.Clamp(EditorGUILayout.IntField("初始层数",SessionState.GetInt(Session+"SeedStacks",1), WorkbenchChrome.Number),0,next.MaxStacks);
             SessionState.SetInt(Session+"SeedStacks",stacks);

@@ -104,6 +104,8 @@ namespace BladeLab.Editor
 
         private void OnGUI()
         {
+            using var menuScope = new WorkbenchMenu.Scope(this);
+            using var fields = WorkbenchChrome.PaintEditorFields();
             if (standaloneVerification)
             {
                 WorkbenchChrome.Paint(new Rect(Vector2.zero, position.size), WorkbenchChrome.Surface);
@@ -205,10 +207,10 @@ namespace BladeLab.Editor
 
         private void ShowBrowserCommands()
         {
-            var menu = new GenericMenu();
+            var menu = new WorkbenchMenu();
             menu.AddItem(new GUIContent("连接外部库…"), false, AddLibrary);
             menu.AddItem(new GUIContent("整理资产…"), false, ShowOrganize);
-            menu.ShowAsContext();
+            menu.DropDown(GUILayoutUtility.GetLastRect());
         }
 
         private void ApplyFilters() { browseScroll = Vector2.zero; Invalidate(); }

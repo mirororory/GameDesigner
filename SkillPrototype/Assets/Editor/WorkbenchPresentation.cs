@@ -116,7 +116,7 @@ namespace BladeLab.Editor
                     phases.vector3Value = values;
                 }
             }
-            int selection = EditorGUILayout.Popup("音效事件", cueIndex, CueNames);
+            int selection = WorkbenchChrome.Popup("音效事件", cueIndex, CueNames);
             if (selection != cueIndex)
             {
                 cueIndex = selection;
@@ -144,7 +144,7 @@ namespace BladeLab.Editor
             if (variants.Length != 0)
             {
                 selectedVariant = Mathf.Clamp(selectedVariant, 0, variants.Length - 1);
-                selectedVariant = EditorGUILayout.Popup("试听主片段", selectedVariant, variants.Select(clip => clip.name).ToArray());
+                selectedVariant = WorkbenchChrome.Popup("试听主片段", selectedVariant, variants.Select(clip => clip.name).ToArray());
             }
             using (new EditorGUILayout.HorizontalScope())
             {
@@ -215,7 +215,7 @@ namespace BladeLab.Editor
             EditorGUILayout.Space(5f);
             EditorGUILayout.LabelField("感知与接近", EditorStyles.miniBoldLabel);
             Field(tuning, "DetectionRange", "发现距离（米）");
-            Field(tuning, "AttackRange", "停止接近 / 攻击触发（米）");
+            Field(tuning, "AttackRange", "攻击触发距离（米）");
             Field(tuning, "InitialWait", "入场等待（秒）");
             EditorGUILayout.Space(5f);
             EditorGUILayout.LabelField("跳跃", EditorStyles.miniBoldLabel);
@@ -225,7 +225,7 @@ namespace BladeLab.Editor
             EditorGUILayout.Space(5f);
             EditorGUILayout.LabelField("攻击", EditorStyles.miniBoldLabel);
             Field(tuning, "Telegraph", "攻击预警（秒）");
-            Field(tuning, "Recovery", "攻击后恢复 / 冷却（秒）");
+            Field(tuning, "Recovery", "攻击后冷却（秒）");
             Field(tuning, "Reach", hopper ? "冲撞最长距离（米）" : "吐球最大射程（米）");
             Field(tuning, "Speed", hopper ? "冲撞速度（米/秒）" : "黏液弹速度（米/秒）");
             if (!hopper) Field(tuning, "ProjectileRadius", "黏液弹半径（米）");
@@ -269,7 +269,7 @@ namespace BladeLab.Editor
         private static SerializedProperty Field(SerializedProperty parent, string name, string label, bool children = false)
         {
             SerializedProperty property = parent.FindPropertyRelative(name);
-            EditorGUILayout.PropertyField(property, new GUIContent(label), children);
+            WorkbenchChrome.PropertyField(property, new GUIContent(label), children);
             return property;
         }
 

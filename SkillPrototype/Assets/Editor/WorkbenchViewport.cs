@@ -372,7 +372,7 @@ namespace BladeLab.Editor
                 if (nearest != poseControl && centerDistance > 9) nearbyJoint = nearest;
                 if (e.type == EventType.ContextClick && inside && !orbitPointerMoved)
                 {
-                    var menu = new GenericMenu();
+                    var menu = new WorkbenchMenu();
                     for (int i = 0; i < names.Length; i++)
                     {
                         if (Vector2.Distance(Project(view, fighter.ControlPosition(i)), e.mousePosition) > 24) continue;

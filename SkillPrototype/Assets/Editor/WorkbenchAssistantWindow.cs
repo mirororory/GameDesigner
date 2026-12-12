@@ -54,6 +54,8 @@ namespace BladeLab.Editor
         }
         private void OnGUI()
         {
+            using var menuScope = new WorkbenchMenu.Scope(this);
+            using var fields = WorkbenchChrome.PaintEditorFields();
             WorkbenchChrome.Paint(new Rect(0, 0, position.width, position.height), WorkbenchChrome.Surface);
             DrawPanel();
         }

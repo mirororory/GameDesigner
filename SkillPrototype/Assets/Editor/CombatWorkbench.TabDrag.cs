@@ -105,7 +105,11 @@ namespace BladeLab.Editor
                 for (int i = 0; i < 3; i++)
                 {
                     if (!HeaderButton(header, i).Contains(pointer)) continue;
-                    if (i == 0) ShowGroupMenu(frame, frame.Tool);
+                    if (i == 0)
+                    {
+                        WorkbenchMenu.AnchorNextMenu(HeaderButton(header, i));
+                        ShowGroupMenu(frame, frame.Tool);
+                    }
                     else if (i == 1) ToggleGroupSize(frame);
                     else
                     {
@@ -154,6 +158,7 @@ namespace BladeLab.Editor
 
         private void OnLostFocus()
         {
+            WorkbenchMenu.Dismiss(this);
             if (floatDragging) CancelPanelDrag();
         }
 

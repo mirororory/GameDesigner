@@ -21,6 +21,7 @@ namespace BladeLab.Editor
         private sealed class SequenceWorkspace
         {
             public int[] Hidden, Locked, Muted;
+            public int Folded, FirstRow;
             public float Start, Length, Height, Time, LoopFrom, LoopUntil;
             public bool Loop, JointInspection;
             public string Object, Mark;
@@ -32,6 +33,7 @@ namespace BladeLab.Editor
         {
             SessionState.SetString(SequenceWorkspaceKey, JsonUtility.ToJson(new SequenceWorkspace
             {
+                Folded = foldedTracks, FirstRow = Mathf.RoundToInt(verticalScroll.y / TrackHeight),
                 Hidden = hiddenRows.ToArray(), Locked = lockedRows.ToArray(), Muted = mutedRows.ToArray(),
                 Start = viewStart, Length = viewLength, Height = timelineHeight, Time = seconds,
                 LoopFrom = loopFrom, LoopUntil = loopUntil, Loop = loopSelection, JointInspection = jointInspection,
@@ -41,6 +43,12 @@ namespace BladeLab.Editor
         private void LoadSequenceWorkspace(bool restoreCursor = false)
         {
             targetedTimelineRow = null;
+            timelineRow = 1;
+            selectedSpan = null;
+            hurtLaneFocused = false;
+            pendingTrackReveal = -1;
+            verticalScroll = Vector2.zero;
+            foldedTracks = 0;
             string json = SessionState.GetString(SequenceWorkspaceKey, "");
             hiddenRows.Clear(); lockedRows.Clear(); mutedRows.Clear();
             loopFrom = loopUntil = 0f;
@@ -49,6 +57,8 @@ namespace BladeLab.Editor
             inspectionHits = Array.Empty<WorkbenchTrialRecord>();
             if (json.Length == 0) { viewStart = 0; viewLength = 0; return; }
             var state = JsonUtility.FromJson<SequenceWorkspace>(json);
+            foldedTracks = state.Folded;
+            verticalScroll.y = state.FirstRow * TrackHeight;
             hiddenRows.UnionWith(state.Hidden ?? Array.Empty<int>());
             lockedRows.UnionWith(state.Locked ?? Array.Empty<int>());
             mutedRows.UnionWith(state.Muted ?? Array.Empty<int>());
@@ -97,29 +107,46 @@ namespace BladeLab.Editor
             if (viewLength <= 0f) FitTimeline();
             DrawTimelineToolbar();
             float length = Mathf.Max(.04f, viewLength);
-            float left = Mathf.Clamp(ActionColumnWidth * .36f, 112f, 128f);
-            const float rowHeight = TimelineRowHeight, ruler = TimelineRulerHeight;
+            BuildTimelineIndex();
+            UpdateEntryCursor();
+            float left = Mathf.Clamp(ActionColumnWidth * .38f, 109f, 150f);
+            float rowHeight = TrackHeight;
+            const float ruler = TimelineRulerHeight;
             if (JointInspectionActive) DrawJointInspectionTracks(length, left);
             DrawGameplayLane(length, left);
             DrawHurtboxLane(length, left);
-            float extras = (Sword && !baseline ? 22f : 0f) + (JointInspectionActive ? 43f : 0f);
-            if (Sword && !drawingGraphTimeline && (CurrentHurtboxWindows.Length > 0 || collisionExpanded && PlayerCollisionPreview.Enabled))
-                extras += 22f;
-            float room = floatingBodySize.y - TimelineToolbarHeight - extras - 31f;
-            float canvasHeight = floatingBodySize.y > 0f ? Mathf.Max(92f, room) : drawingGraphTimeline ? GraphTimelineHeight : timelineHeight;
+            float extras = (Sword && !baseline ? 20f : 0f) + (JointInspectionActive ? 43f : 0f);
+            if (trackOrder.Contains(HurtLane)) extras += 20f;
+            float room = floatingBodySize.y - TimelineToolbarHeight - extras - 28f;
+            float fixedHeight = ruler + TimelineScrollHeight + (trackOrder.Contains(ObjectLane) ? 19 : 0);
+            float canvasHeight = floatingBodySize.y > 0f ? Mathf.Max(fixedHeight + rowHeight, room)
+                : drawingGraphTimeline ? GraphTimelineHeight : timelineHeight;
             Rect area = GUILayoutUtility.GetRect(100, canvasHeight, GUILayout.ExpandWidth(true));
             if (Event.current.type == EventType.Repaint) timelineRect = new Rect(GUIUtility.GUIToScreenPoint(area.position) - guiOrigin, area.size);
-            Rect content = new Rect(area.x + left, area.y, Mathf.Max(1f, area.width - left - 8f), area.height - TimelineScrollHeight);
+            Rect content = new Rect(area.x + left, area.y, Mathf.Max(1f, area.width - left - 10f), area.height - TimelineScrollHeight);
             HandleDrop(content, VisualSocket.Body, Mathf.Max(0, viewStart + (Event.current.mousePosition.x - content.x) / content.width * length), true);
             if (SelectedObject is VisualAttachment selectedAttachment && selectedAttachment.Target != VisualTarget.Effect)
             {
                 WorkbenchChrome.Paint(new Rect(area.x, area.y, area.width, 19f), WorkbenchChrome.Surface);
-                GUI.Label(new Rect(area.x + 10f, area.y, left - 15f, 19f), "对象可见性", WorkbenchChrome.Hint);
+                GUI.Label(new Rect(area.x + 10f, area.y, left - 15f, 19f), TrackNumber(ObjectLane) + "  对象可见性", WorkbenchChrome.Hint);
                 DrawObjectTrack(selectedAttachment, new Rect(content.x, area.y, content.width, 19f), length);
                 area.yMin += 19f;
                 content.yMin += 19f;
             }
-            Rect scrollbar = new Rect(content.x, area.yMax - 14f, content.width, 14f);
+            if (timelineEffectFocus != null)
+            {
+                int layer = effectTracks.FindIndex(o => o.Id == timelineEffectFocus);
+                if (layer >= 0)
+                {
+                    pendingTrackReveal = Rows.Length + layer;
+                    ExpandTrack(pendingTrackReveal);
+                    RevealTimelineTime(seconds);
+                }
+                timelineEffectFocus = null;
+            }
+            // GUILayout returns a placeholder on Layout. Never let it reset the scroll position.
+            LayoutTracks(canvasHeight - fixedHeight);
+            Rect scrollbar = new Rect(content.x, content.yMax, content.width, TimelineScrollHeight);
             float X(float t) => content.x + (t - viewStart) / length * content.width;
             float Time(float x) => viewStart + (x - content.x) / content.width * length;
             var settings = Sword ? Shown.Get((SwordMove)action) : default;
@@ -134,9 +161,6 @@ namespace BladeLab.Editor
                     new Vector2(X(settings.Windup), area.y + ruler + rowHeight * .5f - verticalScroll.y)) - guiOrigin;
                 timelinePixelsPerSecondForCheck = content.width / length * layoutScale;
             }
-            int rowCount = 0;
-            for (int i = 0; i < Rows.Length; i++)
-                rowPositions[i] = hiddenRows.Contains(i) ? -1 : rowCount++;
             if (rowPositions[2] >= 0 && !drawingGraphTimeline)
             {
                 float y = area.y + ruler + rowPositions[2] * rowHeight - verticalScroll.y;
@@ -144,12 +168,11 @@ namespace BladeLab.Editor
                     content.xMax, Mathf.Min(content.yMax, y + rowHeight));
                 if (track.height > 0f) DropAttackShape(track, length);
             }
-            var effectLayers = Visuals?.Objects.FindAll(o => o.Target == VisualTarget.Effect);
-            int totalRows = rowCount + (effectLayers?.Count ?? 0);
-            FocusTimelineEffect(effectLayers, rowCount, content.height, ruler, rowHeight);
             Event e = Event.current;
             WorkbenchChrome.Paint(area, WorkbenchChrome.Recess);
+            DrawTrackScrollbar(content, ruler);
             DrawTimelineTrackNames(area, content, ruler, rowHeight, settings.Score);
+            DrawTrackGroups(area, content, ruler, rowHeight);
             if (e.type == EventType.ScrollWheel && area.Contains(e.mousePosition))
             {
                 if (e.control || e.command)
@@ -164,10 +187,12 @@ namespace BladeLab.Editor
                     float wheel = Mathf.Abs(e.delta.x) > Mathf.Abs(e.delta.y) ? e.delta.x : e.delta.y;
                     viewStart = Mathf.Clamp(viewStart + wheel * length * .06f, -.1f, Mathf.Max(0f, Duration() - length * .1f));
                 }
-                else verticalScroll.y = Mathf.Clamp(verticalScroll.y + e.delta.y * 13, 0, Mathf.Max(0, totalRows * rowHeight + ruler - content.height));
+                else if (e.delta.y != 0f)
+                    SetFirstTrack(Mathf.RoundToInt(verticalScroll.y / rowHeight) + Math.Sign(e.delta.y) * Mathf.Max(1, Mathf.RoundToInt(Mathf.Abs(e.delta.y) / 3f)));
                 e.Use(); Repaint();
             }
             float playX = X(ViewportSeconds) - content.x;
+            content.height = ruler + visibleTrackCount * rowHeight;
             TimelineHit hit;
             GUI.BeginClip(content);
             try
@@ -177,11 +202,17 @@ namespace BladeLab.Editor
                 hit = DrawTimelineEvents(content, ruler, rowHeight, length, settings.Score);
             }
             finally { GUI.EndClip(); }
-            DrawTimelineEffectLanes(effectLayers, area, content, rowCount, ruler, rowHeight, length);
+            if (!GroupFolded(3))
+                DrawTimelineEffectLanes(effectTracks, area, content, groupPositions[3], ruler, rowHeight, length);
             DrawTimelinePlayhead(content, ruler, playX);
             if (timelineGesture == TimelineGesture.Marquee && timelineGestureMoved && e.type == EventType.Repaint)
                 GUI.Box(selectionBox, GUIContent.none, "SelectionRect");
             HandleTimelinePointer(control, content, ruler, rowHeight, length, hit);
+            var overview = new Rect(area.x + 6, scrollbar.y, left - 10, scrollbar.height);
+            int firstFrame = Mathf.RoundToInt(viewStart * 60f);
+            int lastFrame = Mathf.RoundToInt((viewStart + length) * 60f);
+            if (GUI.Button(overview, new GUIContent($"总览   {firstFrame}–{lastFrame}f", "当前可见帧范围 · 点击显示完整动作"), WorkbenchChrome.Hint))
+                FitTimeline();
             DrawTimeNavigator(scrollbar, length);
             DrawSequenceCommands();
             SequenceKeys();
@@ -216,41 +247,124 @@ namespace BladeLab.Editor
 
         private void DrawSequenceCommands()
         {
-            using (new EditorGUILayout.HorizontalScope(WorkbenchChrome.Bar))
+            var bar = GUILayoutUtility.GetRect(1f, 27f, GUILayout.ExpandWidth(true));
+            WorkbenchChrome.Paint(bar, WorkbenchChrome.BarColor);
+            WorkbenchChrome.Paint(new Rect(bar.x, bar.y, bar.width, 1), WorkbenchChrome.Divider);
+            float x = bar.x + 3;
+            Rect Next(float width)
             {
-                if (GUILayout.Button(new GUIContent("添加", "右键添加 · 中键平移 · Ctrl 滚轮缩放"), WorkbenchChrome.Secondary,
-                    GUILayout.Width(42))) ShowSequenceMenu(seconds);
-                if (GUILayout.Button("轨道显示", WorkbenchChrome.Button, GUILayout.Width(65)))
-                {
-                    var menu = new GenericMenu();
-                    for (int i = 0; i < Rows.Length; i++)
-                    {
-                        int row = i; menu.AddItem(new GUIContent(Rows[i]), !hiddenRows.Contains(row), () =>
-                        { if (!hiddenRows.Remove(row)) hiddenRows.Add(row); Repaint(); });
-                    }
-                    menu.ShowAsContext();
-                }
-                if (timelineGesture == TimelineGesture.Edit && timelineUndoOpen)
-                {
-                    int frame = ActionVisuals.Frame(timelinePressedHit.Mark.Time + timelineAppliedDelta);
-                    int change = frame - ActionVisuals.Frame(timelinePressedHit.Mark.Time);
-                    GUILayout.Label($"{timelinePressedHit.Mark.Label}   {frame} 帧（{change:+0;-0;0}）", EditorStyles.miniBoldLabel);
-                }
-                else if (hasSelected)
-                    GUILayout.Label(new GUIContent(selectedMark.Label, selectedMark.Label), WorkbenchChrome.Hint, GUILayout.MinWidth(0f));
-                else if (ActionColumnWidth > 430f)
-                    GUILayout.Label("拖标尺定位 · 拖空白框选 · 拖片段边缘修剪", WorkbenchChrome.Hint);
-                GUILayout.FlexibleSpace();
-                if (hasSelected && selectedMark.Sound.HasValue && GUILayout.Button("单听", WorkbenchChrome.Button, GUILayout.Width(42)))
-                { StopPlayback(); WorkbenchPresentation.Audition(ShownPresentation, selectedMark.Sound.Value); }
+                var rect = new Rect(x, bar.y + 3, width, WorkbenchChrome.ControlHeight);
+                x += width + 2;
+                return rect;
             }
-            if (Sword && selectedItems.Count == 1 && !floatFrames.Exists(frame => frame.Tool == FloatTool.Parameters && !frame.Collapsed))
-                DrawSelectedItem(selectedItems.First());
+
+            EnsureTimelineActions();
+            bool wide = bar.width >= 600, shortBar = bar.width < 400;
+            int index = resourceAction ? Actions.Length + Array.IndexOf(timelineVariants, resourceAction) : action;
+            string name = resourceAction ? resourceAction.name : Labels[action];
+            string ordinal = resourceAction && index < Actions.Length ? "–" : (index + 1).ToString("00");
+            string count = ordinal + "/" + (Actions.Length + timelineVariants.Length);
+            var actionText = new GUIContent(wide ? $"动作 {count}   {name}" : shortBar ? count : "动作 " + count, $"切换动作 · {name} · {count}");
+            if (wide)
+            {
+                using var prev = new EditorGUI.DisabledScope(index == 0);
+                if (GUI.Button(Next(21), new GUIContent("‹", "上一个动作"), WorkbenchChrome.Button))
+                {
+                    GoToTimelineAction(index - 1);
+                    GUIUtility.ExitGUI();
+                }
+            }
+            if (WorkbenchChrome.DropDown(Next(wide ? 156 : shortBar ? 62 : 92), actionText)) ShowTimelineActions();
+            if (wide)
+            {
+                using var next = new EditorGUI.DisabledScope(index + 1 >= Actions.Length + timelineVariants.Length);
+                if (TimelineNavigationButton(Next(21), "›", "下一个动作", ref nextActionProbe))
+                {
+                    GoToTimelineAction(index + 1);
+                    GUIUtility.ExitGUI();
+                }
+                WorkbenchChrome.Paint(new Rect(x + 4, bar.y + 7, 1, 14), WorkbenchChrome.Divider);
+                x += 10;
+            }
+
+            int total = trackEntries.Count;
+            int current = entryIndex + 1;
+            string number = current == 0 ? $"共 {total} 项" : $"{current} / {total}";
+            string track = TrackName(activeTrack);
+            string info = EntryDescription();
+            if (timelineGesture == TimelineGesture.Edit && timelineUndoOpen)
+            {
+                int frame = ActionVisuals.Frame(timelinePressedHit.Mark.Time + timelineAppliedDelta);
+                int change = frame - ActionVisuals.Frame(timelinePressedHit.Mark.Time);
+                info = $"{timelinePressedHit.Mark.Label}   {frame} 帧（{change:+0;-0;0}）";
+            }
+            float pickerWidth = shortBar ? Mathf.Clamp(bar.width - 155, 49, 116) : 134;
+            string caption = track;
+            float available = pickerWidth - 31 - WorkbenchChrome.TabTitle.CalcSize(new GUIContent(number)).x;
+            if (WorkbenchChrome.TabTitle.CalcSize(new GUIContent(caption)).x > available)
+            {
+                int n = Mathf.Min(8, caption.Length - 1);
+                while (n > 0 && WorkbenchChrome.TabTitle.CalcSize(new GUIContent(caption.Substring(0, n) + "…")).x > available) n--;
+                caption = n > 0 ? caption.Substring(0, n) + "…" : "";
+            }
+            if (caption.Length < 2) caption = "";
+            using (new EditorGUI.DisabledScope(total == 0 || current == 1))
+                if (TimelineNavigationButton(Next(21), "‹", "上一个", ref previousEntryProbe)) StepEntry(-1);
+            using (new EditorGUI.DisabledScope(total == 0))
+                if (WorkbenchChrome.DropDown(Next(pickerWidth),
+                    new GUIContent(caption.Length > 0 ? $"{caption}  {number}" : number, $"{track} · {info} · 直接定位"))) ShowEntryList();
+            using (new EditorGUI.DisabledScope(total == 0 || current == total))
+                if (TimelineNavigationButton(Next(21), "›", "下一个", ref nextEntryProbe)) StepEntry(1);
+
+            bool audition = hasSelected && selectedMark.Sound.HasValue;
+            float buttons = (shortBar ? 0 : 50) + (wide ? 122 : 0) + (audition && !shortBar ? 46 : 0) + 32;
+            float space = bar.xMax - x - buttons;
+            if (space > 42f && (entryIndex >= 0 || selectedItems.Count > 1))
+            {
+                int selectedCount = 0;
+                if (selectedItems.Count > 1)
+                    foreach (var item in timelineEntries)
+                        if (selectedItems.Contains(item.Id) || item.EndId != null && selectedItems.Contains(item.EndId)) selectedCount++;
+                var label = selectedCount > 1 ? $"选中 {selectedCount} 项   {info}" : info;
+                var detail = new GUIContent(label, label);
+                if (WorkbenchChrome.Hint.CalcSize(detail).x > space - 8)
+                    detail.text = selectedCount > 1 ? $"已选 {selectedCount}" : EntryDescription(compact: true);
+                if (WorkbenchChrome.Hint.CalcSize(detail).x <= space - 8)
+                    GUI.Label(new Rect(x + 4, bar.y, space - 8, bar.height), detail, WorkbenchChrome.Hint);
+            }
+            x = Mathf.Max(x, bar.xMax - buttons);
+            if (!shortBar)
+            {
+                if (audition && GUI.Button(Next(44), "单听", WorkbenchChrome.Button))
+                { StopPlayback(); WorkbenchPresentation.Audition(ShownPresentation, selectedMark.Sound.Value); }
+                if (wide)
+                {
+                    if (GUI.Button(Next(60), "轨道", WorkbenchChrome.Button)) ShowTrackMenu();
+                    if (WorkbenchChrome.DropDown(Next(58), new GUIContent(DensityNames[trackDensity], "切换轨道密度")))
+                    {
+                        var menu = new WorkbenchMenu();
+                        for (int i = 0; i < DensityNames.Length; i++)
+                        {
+                            int density = i;
+                            menu.AddItem(new GUIContent(DensityNames[i]), i == trackDensity, () => SetTrackDensity(density));
+                        }
+                        menu.ShowAsContext();
+                    }
+                }
+                if (GUI.Button(Next(48), new GUIContent("参数", "在独立面板中编辑选中内容"), WorkbenchChrome.Button)) OpenTimelineSelection();
+            }
+            if (GUI.Button(Next(26), new GUIContent("＋", "添加、编辑与聚焦"), WorkbenchChrome.Secondary)) ShowSequenceMenu(seconds);
+        }
+
+        private bool TimelineNavigationButton(Rect rect, string text, string tooltip, ref Vector2 probe)
+        {
+            RecordTimelineControl(rect, ref probe);
+            return GUI.Button(rect, new GUIContent(text, tooltip), WorkbenchChrome.Button);
         }
 
         private void ShowSequenceMenu(float time)
         {
-            var menu = new GenericMenu();
+            var menu = new WorkbenchMenu();
             if (Sword && action < 4 && !baseline)
             {
                 menu.AddItem(new GUIContent("添加/姿势关键帧"), false, () => AddPose(time));
@@ -259,17 +373,16 @@ namespace BladeLab.Editor
                 menu.AddItem(new GUIContent("添加/刀光区间"), false, () => AddTrail(time));
                 if (selectedItems.Count > 0)
                 {
-                    menu.AddItem(new GUIContent("复制"), false, CopySequence);
+                    menu.Add("复制", false, CopySequence, "Ctrl + C");
                     menu.AddItem(new GUIContent("复制到下一帧"), false, () => { CopySequence(); PasteSequence(time + 1f / 60); });
                     menu.AddItem(new GUIContent("启用或停用选择"), false, ToggleSelected);
-                    menu.AddItem(new GUIContent("删除选择"), false, DeleteSelected);
                     if (selectedItems.Count > 1)
                     {
                         menu.AddItem(new GUIContent("拉伸选择/半长"), false, () => StretchSelected(.5f));
                         menu.AddItem(new GUIContent("拉伸选择/双长"), false, () => StretchSelected(2f));
                     }
                 }
-                if (!string.IsNullOrEmpty(clipboard)) menu.AddItem(new GUIContent("粘贴"), false, () => PasteSequence(time));
+                if (!string.IsNullOrEmpty(clipboard)) menu.Add("粘贴", false, () => PasteSequence(time), "Ctrl + V");
             }
             if (!baseline && selectedItems.Count > 1)
                 menu.AddItem(new GUIContent("将选择编为一组"), false, () =>
@@ -283,6 +396,11 @@ namespace BladeLab.Editor
             int row = timelineRow;
             if (row == 5) menu.AddItem(new GUIContent("试听静音此轨"), mutedRows.Contains(row), () => { if (!mutedRows.Remove(row)) mutedRows.Add(row); RestartTimelineAudio(); });
             menu.AddItem(new GUIContent("聚焦全部"), false, FitTimeline);
+            if (Sword && action < 4 && !baseline && selectedItems.Count > 0)
+            {
+                menu.AddSeparator("");
+                menu.Add("删除选择", false, DeleteSelected, "Del");
+            }
             menu.ShowAsContext();
         }
         private void StretchSelected(float scale)
@@ -306,7 +424,7 @@ namespace BladeLab.Editor
                 key = new ActionPoseKey { Time = time, Pose = score.SamplePose(time) };
                 score.Poses = score.Poses.Append(key).ToArray();
             }
-            selectedItems.Clear(); selectedItems.Add(key.Id);
+            SelectNewEntry(1, key.Id);
         }
         private void SeedPoseEndpoints(ActionScore score)
         {
@@ -316,11 +434,13 @@ namespace BladeLab.Editor
         {
             Undo.RecordObject(draft, "添加音效事件"); var s = draft.Data.Get((SwordMove)action); var score = EditableScore();
             score.Sounds = score.Sounds.Append(new ActionSound { Cue = CombatAudioTimeline.BladeCue((SwordMove)action), Time = time - s.VisualContact }).ToArray();
+            SelectNewEntry(5, score.Sounds[score.Sounds.Length - 1].Id);
         }
         private void AddTrail(float time)
         {
             Undo.RecordObject(draft, "添加刀光区间"); var score = EditableScore();
             score.Trails = score.Trails.Append(new ActionEffectWindow { Start = time, End = time + .1f }).ToArray();
+            SelectNewEntry(6, score.Trails[score.Trails.Length - 1].Id + ".start");
         }
         private void AddHit(float time)
         {
@@ -336,6 +456,13 @@ namespace BladeLab.Editor
                 collisionShape = added.AttackShapes[0].Id;
             }
             score.Hits = hits.Append(added).ToArray();
+            SelectNewEntry(2, added.Id + ".start");
+        }
+        private void SelectNewEntry(int track, string id)
+        {
+            FocusTrack(track);
+            selectedItems.Add(id);
+            rememberedTimelineMark = id;
         }
         private void DeleteSelected()
         {
@@ -515,7 +642,7 @@ namespace BladeLab.Editor
                         EditorGUILayout.PropertyField(item.FindPropertyRelative("FollowContact"), new GUIContent("跟随命中时刻"));
                         EditorGUILayout.PropertyField(item.FindPropertyRelative("Time"), new GUIContent("时间 / 偏移 (s)"));
                     }
-                    if (list == "Poses") EditorGUILayout.PropertyField(item.FindPropertyRelative("Interpolation"), new GUIContent("过渡"));
+                    if (list == "Poses") WorkbenchChrome.PropertyField(item.FindPropertyRelative("Interpolation"), new GUIContent("过渡"));
                     if (list == "Poses")
                     {
                         EditorGUILayout.PropertyField(item.FindPropertyRelative("Time"), new GUIContent("时刻 (s)"));

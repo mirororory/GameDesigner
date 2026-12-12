@@ -106,10 +106,11 @@ namespace BladeLab.Editor
             var windows = CurrentHurtboxWindows;
             if (windows.Length == 0 && (!collisionExpanded || !PlayerCollisionPreview.Enabled)) return;
             Rect line = GUILayoutUtility.GetRect(80f, 20f, GUILayout.ExpandWidth(true));
-            var track = new Rect(line.x + left, line.y, Mathf.Max(1f, line.width - left - 8f), line.height);
+            var track = new Rect(line.x + left, line.y, Mathf.Max(1f, line.width - left - 10f), line.height);
             WorkbenchChrome.Paint(line, WorkbenchChrome.BarColor);
-            GUI.Label(new Rect(line.x + 7f, line.y, left - 12f, line.height),
-                new GUIContent("免受击窗口", "区间内关闭指定的玩家受击部位"), EditorStyles.miniBoldLabel);
+            if (GUI.Button(new Rect(line.x + 7f, line.y, left - 12f, line.height),
+                new GUIContent(TrackNumber(HurtLane) + "  免受击窗口", "区间内关闭指定的玩家受击部位"), WorkbenchChrome.Hint))
+                FocusTrack(HurtLane);
             WorkbenchChrome.Paint(track, WorkbenchChrome.Recess);
             var evt = Event.current;
             if (!baseline && track.Contains(evt.mousePosition) &&
@@ -136,6 +137,7 @@ namespace BladeLab.Editor
                     DrawTimelineRange(rect, TrackColors[3], window.Enabled, window.Id == selectedHurtWindow,
                         width >= 56f ? $"{start}–{end} 帧" : "", $"关闭受击 [{start}, {end}) 帧", false, false);
                     if (!GUI.Button(rect, GUIContent.none, GUIStyle.none)) continue;
+                    FocusTrack(HurtLane);
                     selectedHurtWindow = window.Id;
                     collisionExpanded = collisionHurt = jointInspection = true;
                     StopPlayback();

@@ -60,7 +60,6 @@ namespace BladeLab.Editor
                 return !placement.Closed && (graphBesideAction || placement.OpenAcrossModes);
             }
         }
-        private bool CompactShell => FloatShellContentWidth < 730f;
         internal bool IsLevelPanelVisible => page == LevelPage;
         internal WorkbenchGraph ActiveGraph => GraphEditor.Asset;
 
@@ -85,6 +84,9 @@ namespace BladeLab.Editor
             {
                 selectedMark = marks[index];
                 hasSelected = true;
+                timelineRow = selectedMark.Row;
+                RevealTimelineRow(timelineRow);
+                RevealTimelineTime(selectedMark.Time);
             }
             rememberedTimelineMark = null;
         }
@@ -354,8 +356,12 @@ namespace BladeLab.Editor
         {
             pendingViewportObject = null;
             if (selectedObjectId == id) return;
+            hurtLaneFocused = false;
+            targetedTimelineRow = null;
+            selectedSpan = null;
             RecordNavigation();
             selectedObjectId = id;
+            if (SelectedObject?.Target == VisualTarget.Effect) timelineEffectFocus = id;
             collisionExpanded = false;
             selectedItems.Clear();
             hasSelected = false;
@@ -399,53 +405,81 @@ namespace BladeLab.Editor
             if (inspectorChanged && playing) StopPlayback();
         }
 
+        private static readonly string[] MenuTitles = { "项目", "创作", "试验", "工具", "视图" };
+        private string SaveTitle => sceneTab == SceneTab.Sandbox ? "保存测试区" :
+            sceneTab == SceneTab.Dish ? "保存培养皿" : "保存到项目";
+        private bool CanSavePage => sceneTab == SceneTab.Sandbox ||
+            !EditorApplication.isPlayingOrWillChangePlaymode && (sceneTab != SceneTab.Dish || petriLayout);
+
+        private void SavePage()
+        {
+            if (!CanSavePage) return;
+            if (sceneTab == SceneTab.Sandbox) SaveSandbox();
+            else if (sceneTab == SceneTab.Dish) AssetDatabase.SaveAssetIfDirty(petriLayout);
+            else ReviewSave();
+        }
+
         private void DrawShellToolbar()
         {
-            using (new EditorGUILayout.HorizontalScope())
+            float width = FloatShellContentWidth;
+            bool compact = width < 328f;
+            bool history = width >= 368f || compact && width >= 211f;
+            bool save = width >= 155f;
+            int count = compact ? 1 : MenuTitles.Length;
+            var tabs = new Rect[count];
+            float x = 0;
+            Rect Next(float w)
             {
-                float width = FloatShellContentWidth;
-                if (width < 250f)
-                {
-                    if (GUILayout.Button(new GUIContent("工作台菜单", "页面、面板、保存和缩放"), WorkbenchChrome.Secondary))
-                        DrawShellMenu();
-                    HandleShellDrop(GUILayoutUtility.GetLastRect(), ShellPage);
-                    return;
-                }
-                if (width >= 360f)
-                {
-                    using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode || back.Count == 0))
-                        if (GUILayout.Button(new GUIContent("‹", "返回上个编辑位置"), WorkbenchChrome.Button, GUILayout.Width(19f)))
-                            Navigate(back, forward);
-                    using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode || forward.Count == 0))
-                        if (GUILayout.Button(new GUIContent("›", "前往下个编辑位置"), WorkbenchChrome.Button, GUILayout.Width(19f)))
-                            Navigate(forward, back);
-                }
-                if (CompactShell)
-                {
-                    int next = WorkbenchChrome.Popup(ShellPage, ShellPages, GUILayout.MinWidth(70));
-                    if (next != ShellPage) OpenFloatingPage(next);
-                    HandleShellDrop(GUILayoutUtility.GetLastRect(), ShellPage);
-                }
-                else
-                    for (int i = 0; i < ShellPages.Length; i++)
-                    {
-                        Rect tab = GUILayoutUtility.GetRect(new GUIContent(ShellPages[i]), WorkbenchChrome.Tab);
-                        if (GUI.Toggle(tab, ShellPage == i, ShellPages[i], WorkbenchChrome.Tab) != (ShellPage == i))
-                            OpenFloatingPage(i);
-                        HandleShellDrop(tab, i);
-                    }
-                if (ShellPage == 0 && width >= 560f &&
-                    GUILayout.Button(new GUIContent(Labels[action], "选择动作"), WorkbenchChrome.Button, GUILayout.MaxWidth(90f)))
-                    OpenFloatingTool(FloatTool.Actions);
-                GUILayout.FlexibleSpace();
-                if (width >= 760f && (ShellPage == LevelPage || ShellPage == GraphPage))
-                    DrawLevelContext();
-                if (width >= 470f && GUILayout.Button("资产管理", WorkbenchChrome.Secondary))
-                    WorkbenchAssetManagerWindow.Open();
-                if (GUILayout.Button("面板", WorkbenchChrome.Secondary)) DrawFloatingToolsMenu();
-                DrawShellCommands();
+                var rect = new Rect(x, 0, w, WorkbenchChrome.ControlHeight);
+                x += w;
+                return rect;
             }
+            void Divider()
+            {
+                WorkbenchChrome.Paint(new Rect(x + 5, 4, 1, 14), WorkbenchChrome.Divider);
+                x += 11;
+            }
+            if (history)
+            {
+                using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode || back.Count == 0))
+                    if (GUI.Button(Next(21), new GUIContent("‹", "返回上个编辑位置"), WorkbenchChrome.Button)) Navigate(back, forward);
+                using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode || forward.Count == 0))
+                    if (GUI.Button(Next(21), new GUIContent("›", "前往下个编辑位置"), WorkbenchChrome.Button)) Navigate(forward, back);
+                Divider();
+            }
+            float saveWidth = save ? 65 : 0;
+            float cell = (width - x - saveWidth - (save ? 11 : 0)) / count;
+            int open = -1;
+            bool drag = false;
+            for (int i = 0; i < count; i++)
+            {
+                var rect = Next(cell);
+                tabs[i] = WorkbenchMenu.Anchor(rect);
+                var label = compact ? "菜单" : MenuTitles[i];
+                if (GUI.Button(rect, new GUIContent(label, "当前页面 · " + ShellPages[ShellPage]),
+                    WorkbenchMenu.Selected(this, i) ? WorkbenchChrome.Secondary : WorkbenchChrome.Button)) open = i;
+                if ((compact || i == 1) && Event.current.type == EventType.DragUpdated && rect.Contains(Event.current.mousePosition))
+                {
+                    open = i;
+                    drag = true;
+                    DragAndDrop.visualMode = DragAndDropVisualMode.Link;
+                    Event.current.Use();
+                }
+            }
+            if (save)
+            {
+                Divider();
+                bool dirty = sceneTab == SceneTab.Current && HasWorkspaceDraft;
+                using var disabled = new EditorGUI.DisabledScope(!CanSavePage);
+                if (GUI.Button(Next(saveWidth), new GUIContent(dirty ? "保存 *" : "保存", SaveTitle + (dirty ? " · 未保存" : "")),
+                    WorkbenchChrome.Primary)) SavePage();
+            }
+            if (open < 0) return;
+            WorkbenchMenu Build(int index) => BuildShellMenu(drag ? 1 : compact ? -1 : index, !history, drag);
+            Build(open).Show(this, tabs[open], layoutScale, tabs, open, Build, drag);
         }
+
+        private void ToggleWorkbenchMaximized() => maximized = !maximized;
 
         private string LevelContextTitle()
         {
@@ -457,96 +491,83 @@ namespace BladeLab.Editor
             return WorkbenchTrials.SelectedLevel.name + (string.IsNullOrEmpty(element) ? "" : " › " + element);
         }
 
-        private void DrawLevelContext()
+        private WorkbenchMenu BuildShellMenu(int index, bool includeHistory, bool dragging = false)
         {
-            string title = LevelContextTitle();
-            if (string.IsNullOrEmpty(title)) return;
-            if (GUILayout.Button(new GUIContent(title, "返回此关卡与出生点 · " + title), WorkbenchChrome.Button, GUILayout.MaxWidth(90)))
-                OpenFloatingPage(LevelPage);
-        }
-
-        private void DrawShellCommands()
-        {
-            float width = FloatShellContentWidth;
-            if (width >= 420f) DrawUiScale();
-            if (GUILayout.Button("更多", WorkbenchChrome.Button)) DrawShellMenu();
-            bool compactSave = width < 380f;
-            if (sceneTab == SceneTab.Sandbox)
+            var menu = new WorkbenchMenu();
+            void Page(int destination)
             {
-                if (GUILayout.Button(new GUIContent(compactSave ? "保存" : "保存测试区", "将实验对象保存到本机的项目设置"), WorkbenchChrome.Primary))
-                    SaveSandbox();
-                return;
+                var entry = menu.Add(ShellPages[destination], ShellPage == destination, () => OpenFloatingPage(destination));
+                if (!dragging) return;
+                var assets = DragAndDrop.objectReferences;
+                var asset = assets.Length == 1 && WorkbenchAssetCatalog.IsUsable(assets[0]) ? assets[0] : null;
+                if (AcceptShellDrop(asset, destination)) entry.Drop = () => ApplyShellDrop(asset, destination);
             }
-            if (sceneTab == SceneTab.Dish)
+            switch (index)
             {
-                using (new EditorGUI.DisabledScope(!petriLayout || EditorApplication.isPlayingOrWillChangePlaymode))
-                    if (GUILayout.Button(new GUIContent(compactSave ? "保存" : "保存培养皿", "保存培养皿"), WorkbenchChrome.Primary))
-                        AssetDatabase.SaveAssetIfDirty(petriLayout);
-                return;
-            }
-            bool dirty = HasWorkspaceDraft;
-            string saveLabel = compactSave ? "保存" : "保存到项目";
-            if (dirty && width < 780f) saveLabel += " *";
-            if (dirty && width >= 780f)
-                GUILayout.Label("未保存", EditorStyles.miniLabel);
-            using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
-                if (GUILayout.Button(new GUIContent(saveLabel, dirty ? "审核未保存的草稿并保存到项目" : "保存到项目"), WorkbenchChrome.Primary))
-                    ReviewSave();
-        }
-
-        private void DrawShellMenu()
-        {
-            var menu = new GenericMenu();
-            if (FloatShellContentWidth < 360f)
-            {
-                if (FloatShellContentWidth < 250f)
-                {
-                    for (int i = 0; i < ShellPages.Length; i++)
+                case -1:
+                    for (int i = 0; i < MenuTitles.Length; i++)
                     {
-                        int destination = i;
-                        menu.AddItem(new GUIContent("页面/" + ShellPages[destination]), ShellPage == destination, () => OpenFloatingPage(destination));
+                        var branch = menu.Add(MenuTitles[i], false, null);
+                        branch.Children.AddRange(BuildShellMenu(i, includeHistory).Items);
                     }
-                    AddFloatingToolsMenu(menu, "面板/");
-                    bool petri = sceneTab == SceneTab.Dish;
-                    var save = new GUIContent(petri ? "保存培养皿" : sceneTab == SceneTab.Sandbox ? "保存测试区" : "保存到项目");
-                    if (EditorApplication.isPlayingOrWillChangePlaymode || petri && !petriLayout) menu.AddDisabledItem(save);
-                    else menu.AddItem(save, false, () => { if (petri) AssetDatabase.SaveAssetIfDirty(petriLayout); else if (sceneTab == SceneTab.Sandbox) SaveSandbox(); else ReviewSave(); });
-                }
-                AddHistoryCommand(menu, "编辑历史/返回上个编辑位置", back, forward);
-                AddHistoryCommand(menu, "编辑历史/前往下个编辑位置", forward, back);
-                menu.AddSeparator("");
+                    break;
+                case 0:
+                    menu.Add(SaveTitle, false, CanSavePage ? SavePage : null);
+                    if (includeHistory)
+                    {
+                        AddHistoryCommand(menu, "返回上个编辑位置", back, forward);
+                        AddHistoryCommand(menu, "前往下个编辑位置", forward, back);
+                    }
+                    menu.AddSeparator("");
+                    AddDraftCommands(menu);
+                    break;
+                case 1:
+                    Page(0);
+                    Page(1);
+                    Page(GraphPage);
+                    Page(LevelPage);
+                    if (dragging) break;
+                    menu.AddSeparator("");
+                    menu.Add("选择动作", false, () => { SwitchPage(0); OpenFloatingTool(FloatTool.Actions); }, Labels[action]);
+                    menu.Add("角色与挂点", false, () => { SwitchPage(0); OpenFloatingTool(FloatTool.Objects); });
+                    menu.Add("装备与动作集", false, OpenEquipmentSettings);
+                    string title = LevelContextTitle();
+                    if ((page == LevelPage || page == GraphPage) && !string.IsNullOrEmpty(title))
+                        menu.Add("返回此关卡与出生点", false, () => OpenFloatingPage(LevelPage), tooltip: title);
+                    break;
+                case 2:
+                    Page(2);
+                    Page(SandboxPage);
+                    Page(PetriPage);
+                    menu.AddSeparator("");
+                    bool edit = !EditorApplication.isPlayingOrWillChangePlaymode;
+                    menu.Add("使用草稿试玩已选关卡", false, WorkbenchTrials.SelectedLevel && edit ? StartLevelTrial : null);
+                    menu.Add("示例/三敌训练室 · 编辑远程哨兵", false, OpenSentryExample);
+                    menu.Add("示例/三敌训练室 · 录制哨兵 5.5 米基准", false, edit ? StartSentryBaseline : null);
+                    menu.Add("示例/三敌训练室 · 录制哨兵碰撞基准", false, edit ? StartSentryCollisionTake : null);
+                    break;
+                case 3:
+                    menu.Add("资产管理", false, WorkbenchAssetManagerWindow.Open);
+                    menu.Add("资产预览", AssetPreviewVisible, () => SetAssetPreviewVisible(!AssetPreviewVisible));
+                    Page(AssistantPage);
+                    menu.AddSeparator("");
+                    menu.Add("导入本机手感", false, ImportLocal);
+                    menu.Add("重读动作与表现", false, Reload);
+                    break;
+                case 4:
+                    AddFloatingToolsMenu(menu, "浮动面板/");
+                    AddUiScaleMenu(menu);
+                    menu.AddSeparator("");
+                    menu.Add("专注模式", focusWorkspace, () => { focusWorkspace = !focusWorkspace; Repaint(); });
+                    menu.Add(maximized ? "还原工作台窗口" : "全屏工作台窗口", false, ToggleWorkbenchMaximized);
+                    menu.AddSeparator("");
+                    menu.Add("恢复默认布局", false, RestoreFloatLayout);
+                    break;
             }
-            menu.AddItem(new GUIContent("资产管理"), false, WorkbenchAssetManagerWindow.Open);
-            menu.AddItem(new GUIContent("资产预览"), AssetPreviewVisible, () => SetAssetPreviewVisible(!AssetPreviewVisible));
-            menu.AddItem(new GUIContent("示例/三敌训练室 · 编辑远程哨兵"), false, OpenSentryExample);
-            var baseline = new GUIContent("示例/三敌训练室 · 录制哨兵 5.5 米基准");
-            if (EditorApplication.isPlayingOrWillChangePlaymode) menu.AddDisabledItem(baseline);
-            else menu.AddItem(baseline, false, StartSentryBaseline);
-            var collisionBaseline = new GUIContent("示例/三敌训练室 · 录制哨兵碰撞基准");
-            if (EditorApplication.isPlayingOrWillChangePlaymode) menu.AddDisabledItem(collisionBaseline);
-            else menu.AddItem(collisionBaseline, false, StartSentryCollisionTake);
-            menu.AddItem(new GUIContent("关卡与环境"), false, () => OpenFloatingPage(LevelPage));
-            if (page == LevelPage || page == GraphPage)
-            {
-                string levelTitle = LevelContextTitle();
-                if (!string.IsNullOrEmpty(levelTitle))
-                    menu.AddItem(new GUIContent("返回此关卡与出生点/" + levelTitle), false, () => OpenFloatingPage(LevelPage));
-            }
-            menu.AddItem(new GUIContent("试验场"), false, () => OpenFloatingPage(2));
-            if (WorkbenchTrials.SelectedLevel && !EditorApplication.isPlayingOrWillChangePlaymode)
-                menu.AddItem(new GUIContent("使用草稿试玩已选关卡"), false, StartLevelTrial);
-            menu.AddItem(new GUIContent("导入本机手感"), false, ImportLocal);
-            menu.AddItem(new GUIContent("重读动作与表现"), false, Reload);
-            AddDraftCommands(menu);
-            menu.AddItem(new GUIContent("角色与挂点"), false, () => { SwitchPage(0); OpenFloatingTool(FloatTool.Objects); });
-            menu.AddItem(new GUIContent("装备与动作集"), false, OpenEquipmentSettings);
-            AddUiScaleMenu(menu);
-            menu.AddItem(new GUIContent("恢复布局"), false, RestoreFloatLayout);
-            menu.AddItem(new GUIContent("专注模式"), focusWorkspace, () => { focusWorkspace = !focusWorkspace; Repaint(); });
-            menu.ShowAsContext();
+            return menu;
         }
 
-        private void AddHistoryCommand(GenericMenu menu, string name, List<NavigationPoint> source, List<NavigationPoint> destination)
+        private void AddHistoryCommand(WorkbenchMenu menu, string name, List<NavigationPoint> source, List<NavigationPoint> destination)
         {
             var label = new GUIContent(name);
             if (EditorApplication.isPlayingOrWillChangePlaymode || source.Count == 0) menu.AddDisabledItem(label);
@@ -579,7 +600,7 @@ namespace BladeLab.Editor
                 SwitchPage(2);
         }
 
-        private void AddDraftCommands(GenericMenu menu)
+        private void AddDraftCommands(WorkbenchMenu menu)
         {
             ScriptableObject source = page == GraphPage ? (ScriptableObject)graphSource :
                 page == LevelPage ? WorkbenchTrials.SelectedLevel : page == 0 ? (ScriptableObject)resourceAction :
@@ -598,7 +619,8 @@ namespace BladeLab.Editor
             var sources = WorkbenchDocumentStore.DirtySources();
             if (sources.Length == 0) menu.AddDisabledItem(new GUIContent("重新打开草稿"));
             foreach (var dirty in sources)
-                if (dirty) menu.AddItem(new GUIContent("重新打开草稿/" + AssetDatabase.GetAssetPath(dirty)), false, () => OpenReference(dirty));
+                if (dirty) menu.Add("重新打开草稿/" + dirty.name.Replace('/', '／'), false, () => OpenReference(dirty), tooltip: AssetDatabase.GetAssetPath(dirty));
+            menu.AddSeparator("");
             menu.AddItem(new GUIContent("关闭工作台并保留草稿"), false, Close);
         }
 
@@ -719,59 +741,37 @@ namespace BladeLab.Editor
             };
         }
 
-        private void HandleShellDrop(Rect tab, int destination)
+        private static bool AcceptShellDrop(UnityEngine.Object asset, int destination) =>
+            destination == GraphPage && (asset is WorkbenchGraph || asset is SkillDefinition) ||
+            destination == LevelPage && (asset is LevelLayout || asset is EnemyArchetype) ||
+            destination == 0 && (asset is SlashDefinition || asset is WeaponActionSet) || destination == 1 && asset is WeaponActionSet;
+
+        private void ApplyShellDrop(UnityEngine.Object asset, int destination)
         {
-            var e = Event.current;
-            if (destination != GraphPage && destination != LevelPage && destination != 0 && destination != 1) return;
-            if ((e.type != EventType.DragUpdated && e.type != EventType.DragPerform) || !tab.Contains(e.mousePosition)) return;
-            var assets = DragAndDrop.objectReferences;
-            var asset = assets.Length == 1 && WorkbenchAssetCatalog.IsUsable(assets[0]) ? assets[0] : null;
-            bool accepted = destination == GraphPage && (asset is WorkbenchGraph || asset is SkillDefinition) ||
-                destination == LevelPage && (asset is LevelLayout || asset is EnemyArchetype) ||
-                destination == 0 && (asset is SlashDefinition || asset is WeaponActionSet) || destination == 1 && asset is WeaponActionSet;
-            if (!accepted)
+            if (asset is WorkbenchGraph graph) ShowGraph(graph);
+            else if (asset is SkillDefinition skill) ShowSkill(skill);
+            else if (asset is LevelLayout layout)
             {
-                DragAndDrop.visualMode = DragAndDropVisualMode.Rejected;
-                status = WorkbenchAssetManagerWindow.IsExternalDrop() ? "请先在资产管理器中手动入库。" :
-                    destination == GraphPage ? "状态图标签接受图或技能。" :
-                    destination == LevelPage ? "关卡标签接受关卡布局或敌人原型。" :
-                    destination == 1 ? "配置标签接受武器动作集。" : "动作标签接受动作定义或武器动作集。";
-                e.Use();
+                SwitchPage(LevelPage);
+                GetLevelPanel().OpenLayout(layout);
+            }
+            else if (asset is EnemyArchetype enemy) OpenEnemyPalette(enemy);
+            else if (asset is WeaponActionSet equipment)
+            {
+                AddBuiltInAsset(equipment, VisualSocket.RightHand, seconds, false);
+                if (presentation.SwordEquipment == equipment)
+                {
+                    if (destination == 1) config = 7;
+                    else compactPage = 0;
+                    SwitchPage(destination);
+                }
+            }
+            else if (asset is SlashDefinition definition && ResolvePoseDraft())
+            {
+                SelectResourceAction(definition);
+                compactPage = 0;
                 Repaint();
-                return;
             }
-            DragAndDrop.visualMode = DragAndDropVisualMode.Link;
-            status = "放置以打开或应用 " + asset.name;
-            Repaint();
-            if (e.type == EventType.DragPerform)
-            {
-                DragAndDrop.AcceptDrag();
-                if (asset is WorkbenchGraph graph) ShowGraph(graph);
-                else if (asset is SkillDefinition skill) ShowSkill(skill);
-                else if (asset is LevelLayout layout)
-                {
-                    SwitchPage(LevelPage);
-                    GetLevelPanel().OpenLayout(layout);
-                }
-                else if (asset is EnemyArchetype enemy) OpenEnemyPalette(enemy);
-                else if (asset is WeaponActionSet equipment)
-                {
-                    AddBuiltInAsset(equipment, VisualSocket.RightHand, seconds, false);
-                    if (presentation.SwordEquipment == equipment)
-                    {
-                        if (destination == 1) config = 7;
-                        else compactPage = 0;
-                        SwitchPage(destination);
-                    }
-                }
-                else if (asset is SlashDefinition definition && ResolvePoseDraft())
-                {
-                    SelectResourceAction(definition);
-                    compactPage = 0;
-                    Repaint();
-                }
-            }
-            e.Use();
         }
 
         private void ShowSkill(SkillDefinition skill)

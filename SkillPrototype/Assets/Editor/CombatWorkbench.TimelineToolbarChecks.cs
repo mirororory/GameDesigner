@@ -17,7 +17,15 @@ namespace BladeLab.Editor
             {
                 if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert) errors.Add(message);
             }
-            void Draw() { w.PaintForCheck(); w.PaintForCheck(); }
+            void Draw()
+            {
+                w.PaintForCheck();
+                w.PaintForCheck();
+                foreach (var point in new[] { w.timelinePreviousControl, w.timelineNextControl, w.timelineFrameControl,
+                    w.timelineZoomInControl, w.timelineFitControl, w.timelineSnapControl, w.timelineOptionsControl })
+                    Check(point == Vector2.zero || Mathf.Abs(point.y - w.timelinePlayControl.y) < .6f,
+                        $"Timeline controls share the play button center line at {w.layoutScale:P0}");
+            }
             void Click(Vector2 point)
             {
                 Check(point != Vector2.zero && w.HitFloatingTool(point / w.layoutScale) == FloatTool.Timeline,

@@ -186,6 +186,7 @@ namespace BladeLab.Editor
 
         private void OnDisable()
         {
+            WorkbenchMenu.Dismiss(this);
             DisposeHostedPanels();
             DisposeSandbox();
             if (assetManager) DestroyImmediate(assetManager);
@@ -268,7 +269,9 @@ namespace BladeLab.Editor
             if (graphRepaint) graphEditor?.BeginCanvasFrame();
             try
             {
+                using var menuScope = new WorkbenchMenu.Scope(this, layoutScale);
                 using var scale = ScaleWorkspace();
+                using var fields = WorkbenchChrome.PaintEditorFields();
                 DrawFloatingWorkspace();
             }
             finally
@@ -667,7 +670,7 @@ namespace BladeLab.Editor
             var editor = PracticeGame.ReadLocalTuning(WorkbenchDraft.Seed, authored);
             var player = WorkbenchLocalImport.ReadPlayer(authored);
             if (editor == null && player == null) { status = "编辑器与 Windows 试玩版均无已保存的手感"; return; }
-            var menu = new GenericMenu();
+            var menu = new WorkbenchMenu();
             void Add(string source, PracticeSettingsData candidate)
             {
                 if (candidate == null) return;

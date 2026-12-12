@@ -61,10 +61,8 @@ namespace BladeLab.Editor
             if (picked && gameplaySelection != item.Id)
             {
                 RecordNavigation();
-                gameplaySelection = item.Id;
-                targetedTimelineRow = null;
-                selectedItems.Clear();
-                hasSelected = false;
+                SelectGameplayWindow(item);
+                RevealTimelineTime(seconds);
             }
             EditorGUILayout.LabelField(EventOwner(item)==draft ? "来源：动作时间轴" : "来源：技能规则",EditorStyles.miniLabel);
             EditorGUILayout.SelectableLabel(item.Id, EditorStyles.miniLabel, GUILayout.Height(16));
@@ -124,6 +122,8 @@ namespace BladeLab.Editor
 
         private void SelectGameplayWindow(ActionGameplayEvent window)
         {
+            hurtLaneFocused = false;
+            targetedTimelineRow = null;
             selectedObjectId = null;
             selectedItems.Clear();
             hasSelected = false;
@@ -138,18 +138,19 @@ namespace BladeLab.Editor
                 Duration = window ? .1f : 0f, EventId = window ? "派生窗口" : "玩法事件" };
             var score = EditableScore();
             score.GameplayEvents = (score.GameplayEvents ?? Array.Empty<ActionGameplayEvent>()).Append(item).ToArray();
-            gameplaySelection = item.Id;
+            SelectGameplayWindow(item);
         }
         private void DrawGameplayLane(float length, float left)
         {
             if (!Sword || baseline) return;
             Rect line = GUILayoutUtility.GetRect(80,20,GUILayout.ExpandWidth(true));
             WorkbenchChrome.Paint(line, WorkbenchChrome.BarColor);
-            GUI.Label(new Rect(line.x + 7f, line.y, left - 36f, line.height), "玩法事件", EditorStyles.miniBoldLabel);
+            if (GUI.Button(new Rect(line.x + 7f, line.y, left - 34f, line.height), "01  玩法事件", WorkbenchChrome.Hint))
+                FocusTrack(GameplayLane);
             if (GUI.Button(new Rect(line.x + left - 26f, line.y, 22f, line.height),
                 new GUIContent("＋", "在当前帧添加玩法事件"), WorkbenchChrome.Small))
             { gameplayFold = true; AddGameplayItem(false); }
-            var track = new Rect(line.x+left,line.y,Mathf.Max(1,line.width-left-8),line.height);
+            var track = new Rect(line.x+left,line.y,Mathf.Max(1,line.width-left-10),line.height);
             if (Event.current.type == EventType.Repaint) gameplayTrackForCheck = track;
             WorkbenchChrome.Paint(track, WorkbenchChrome.Recess);
             Event input = Event.current;

@@ -112,6 +112,7 @@ namespace BladeLab.Editor
 
         private void OnGUI()
         {
+            using var menuScope = new WorkbenchMenu.Scope(this);
             var transaction = EnemyVariantTransaction.instance;
             if (transaction.Active != null)
             {
@@ -147,7 +148,7 @@ namespace BladeLab.Editor
                     row.Type.Name, EditorStyles.boldLabel);
                 if (row.Source) EditorGUILayout.SelectableLabel(AssetDatabase.GetAssetPath(row.Source), GUILayout.Height(17));
                 else EditorGUILayout.LabelField(row.Broken ? "引用已断开" : "当前为空");
-                row.Policy = (Policy)EditorGUILayout.Popup((int)row.Policy, new[] { "沿用", "复制后编辑", "替换" });
+                row.Policy = (Policy)WorkbenchChrome.Popup((int)row.Policy, new[] { "沿用", "复制后编辑", "替换" });
                 if (row.Policy == Policy.Replace)
                     row.Replacement = EditorGUILayout.ObjectField("替换资产", row.Replacement, row.Type, false);
                 if (row.Policy == Policy.Copy && row.Source)

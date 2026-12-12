@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace BladeLab.Editor
 {
-    internal static class WorkbenchChrome
+    internal static partial class WorkbenchChrome
     {
         internal const float ControlHeight = 22f;
         internal const float BarHeight = 25f;
@@ -36,6 +36,11 @@ namespace BladeLab.Editor
         internal static Color Divider => Colors.Border;
         internal static Color Accent => Colors.Accent;
         internal static Color Text => Colors.Text;
+        internal static Color MenuSurface => EditorGUIUtility.isProSkin ? (Color)new Color32(37, 47, 59, 255) : Color.white;
+        internal static Color MenuHover => Colors.Hover;
+        internal static Color MenuSelected => Colors.Selected;
+        internal static Color MenuMuted => Colors.Muted;
+        internal static Color MenuDanger => Colors.DangerText;
         internal static GUIStyle Bar => Current.Bar;
         internal static GUIStyle Button => Current.Button;
         internal static GUIStyle Primary => Current.Primary;
@@ -49,6 +54,10 @@ namespace BladeLab.Editor
         internal static GUIStyle Card => Current.Card;
         internal static GUIStyle Panel => Current.Panel;
         internal static GUIStyle Hint => Current.Hint;
+        internal static GUIStyle BarLabel => Current.BarLabel;
+        internal static GUIStyle TabTitle => Current.TabTitle;
+        internal static GUIStyle ShortTitle => Current.ShortTitle;
+        internal static GUIStyle FrameNumber => Current.FrameNumber;
         internal static GUIStyle Danger => Current.Danger;
         internal static GUIStyle Field => Current.Field;
         internal static GUIStyle Number => Current.Number;
@@ -58,6 +67,20 @@ namespace BladeLab.Editor
         internal static void Paint(Rect rect, Color color)
         {
             if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(rect, color);
+        }
+
+        private const int TabRadius = 8;
+
+        // Use the same GUIStyle rasterization and vertical bounds for both layers.
+        // DrawRect can round the bottom edge differently at fractional display scales.
+        internal static void PaintTabRail(Rect rect) =>
+            Current.TabRail.Draw(rect, GUIContent.none, false, false, false, false);
+
+        internal static void PaintActiveTab(Rect rect)
+        {
+            rect.xMin -= TabRadius;
+            rect.xMax += TabRadius;
+            Current.ActiveTab.Draw(rect, GUIContent.none, false, false, false, false);
         }
 
         internal static void PaintFloatingSurface(Rect rect, bool focused)
@@ -71,7 +94,7 @@ namespace BladeLab.Editor
 
         internal static void Separate()
         {
-            var rect = GUILayoutUtility.GetRect(5f, ControlHeight, GUILayout.Width(5f));
+            var rect = GUILayoutUtility.GetRect(GUIContent.none, BarLabel, GUILayout.Width(5f));
             Paint(new Rect(rect.center.x, rect.y + 5f, 1f, rect.height - 10f), Divider);
         }
 
@@ -90,18 +113,14 @@ namespace BladeLab.Editor
             var style = Current.Popup;
             string label = selected >= 0 && selected < labels.Length ? labels[selected] : string.Empty;
             var rect = GUILayoutUtility.GetRect(new GUIContent(label), style, options);
-            int next = EditorGUI.Popup(rect, selected, labels, style);
-            PaintCaret(rect);
-            return next;
+            return WorkbenchMenu.Pick(rect, selected, labels, Current.Popup);
         }
 
         internal static int Popup(string label, int selected, string[] labels, params GUILayoutOption[] options)
         {
             var rect = EditorGUILayout.GetControlRect(true, ControlHeight, Current.Popup, options);
             rect = EditorGUI.PrefixLabel(rect, new GUIContent(label));
-            int next = EditorGUI.Popup(rect, selected, labels, Current.Popup);
-            PaintCaret(rect);
-            return next;
+            return WorkbenchMenu.Pick(rect, selected, labels, Current.Popup);
         }
 
         internal static string Search(string value, string hint, string controlName, params GUILayoutOption[] options)
@@ -121,13 +140,14 @@ namespace BladeLab.Editor
         {
             bool open = GUI.Button(rect, content, Current.Popup);
             PaintCaret(rect);
+            if (open) WorkbenchMenu.AnchorNextMenu(rect);
             return open;
         }
 
         internal static Rect DropDownRect(GUIContent content, params GUILayoutOption[] options)
             => GUILayoutUtility.GetRect(content, Current.Popup, options);
 
-        private static void PaintCaret(Rect rect)
+        internal static void PaintCaret(Rect rect)
         {
             var color = Colors.Muted;
             if (!GUI.enabled) color.a *= .5f;
@@ -158,6 +178,7 @@ namespace BladeLab.Editor
             internal readonly GUIStyle Bar, Button, Primary, Secondary, Toggle, Tab, Row, Danger, Field, Popup;
             internal readonly GUIStyle Standard, Small, Compact, Card, Panel, Hint, Number, TextArea, Slider, Thumb;
             internal readonly GUIStyle FloatSurface, FloatFocus, FloatShadow;
+            internal readonly GUIStyle TabTitle, ShortTitle, BarLabel, FrameNumber, ActiveTab, TabRail;
             private GUIStyle foldout;
 
             internal Styles(Palette p)
@@ -166,7 +187,7 @@ namespace BladeLab.Editor
                 var active = Patch(p.Selected, p.SelectedBorder);
                 var focus = Patch(p.Hover, p.Accent);
                 var selectedFocus = Patch(p.Selected, p.Accent);
-                var selectedTab = Patch(p.Selected, p.SelectedBorder, p.Accent);
+                var selectedTab = Patch(p.Hover, p.Hover, radius: 5f);
                 var ghost = Control(null, p.Text);
                 State(ghost.hover, hover, p.Text);
                 State(ghost.active, active, p.Text);
@@ -183,7 +204,8 @@ namespace BladeLab.Editor
                 Tab.name = "BladeLabTab";
                 State(Tab.onNormal, selectedTab, p.Text);
                 State(Tab.onHover, selectedTab, p.Text);
-                State(Tab.onFocused, selectedFocus, p.Text);
+                State(Tab.onFocused, selectedTab, p.Text);
+                State(Tab.onActive, selectedTab, p.Text);
                 Row = new GUIStyle(ghost) { alignment = TextAnchor.MiddleLeft, stretchWidth = true, clipping = TextClipping.Clip };
                 Danger = WithSurface(ghost, Patch(p.Danger, p.DangerText), p.DangerText);
                 State(Danger.hover, Patch(Color.Lerp(p.Danger, p.DangerText, .14f), p.DangerText), p.DangerText);
@@ -207,6 +229,21 @@ namespace BladeLab.Editor
                 State(FloatShadow.normal, Patch(shadow, shadow, radius: 6f), p.Text);
                 Hint = new GUIStyle { alignment = TextAnchor.MiddleLeft, clipping = TextClipping.Clip, fontSize = 11 };
                 Hint.normal.textColor = p.Muted;
+                BarLabel = new GUIStyle(Hint) { fixedHeight = ControlHeight, margin = new RectOffset(1, 1, 1, 1) };
+                TabTitle = new GUIStyle(Hint) { alignment = TextAnchor.MiddleCenter, fontSize = 12 };
+                TabTitle.normal.textColor = p.Text;
+                ShortTitle = new GUIStyle(TabTitle) { fontSize = 11 };
+                ActiveTab = new GUIStyle
+                {
+                    border = new RectOffset(2 * TabRadius, 2 * TabRadius, TabRadius, TabRadius + 1)
+                };
+                var tabFill = Color.Lerp(p.Bar, p.Text, .075f);
+                ActiveTab.normal.background = TabSilhouette(tabFill, 1);
+                ActiveTab.normal.scaledBackgrounds = new[] { TabSilhouette(tabFill, 2) };
+                var rail = ControlTexture(2, new[] { tabFill, tabFill, p.Well, p.Well });
+                rail.filterMode = FilterMode.Point;
+                TabRail = new GUIStyle { border = new RectOffset(0, 0, 0, 1) };
+                TabRail.normal.background = rail;
                 Slider = new GUIStyle { fixedHeight = 14f, stretchWidth = true, border = Insets(), margin = new RectOffset(3, 3, 4, 4) };
                 State(Slider.normal, Patch(p.Well, p.Border, radius: 2f, verticalInset: 4f), p.Text);
                 Thumb = new GUIStyle { fixedWidth = 13f, fixedHeight = 14f, border = Insets() };
@@ -230,6 +267,7 @@ namespace BladeLab.Editor
                 State(Field.hover, Patch(p.Well, p.SelectedBorder), p.Text);
                 State(Field.focused, Patch(p.Well, p.Accent), p.Text);
                 Number = new GUIStyle(Field) { fixedHeight = 18f, padding = new RectOffset(5, 5, 1, 1) };
+                FrameNumber = new GUIStyle(Field) { alignment = TextAnchor.MiddleCenter, margin = BarLabel.margin, padding = new RectOffset(3, 3, 0, 0) };
                 TextArea = new GUIStyle(Field) { fixedHeight = 0f, alignment = TextAnchor.UpperLeft, wordWrap = true };
                 Popup = WithSurface(ghost, Patch(p.Well, p.Border), p.Text);
                 Popup.alignment = TextAnchor.MiddleLeft;
@@ -273,7 +311,30 @@ namespace BladeLab.Editor
             state.textColor = text;
         }
 
-        private static Texture2D Patch(Color fill, Color border, Color underline = default, float radius = 4f, float verticalInset = 0f)
+        // Mirror the two sides in one nine-sliced mask. The lower arc is tangent
+        // to the one-point rule, which remains visible through transparent pixels.
+        private static Texture2D TabSilhouette(Color fill, int scale)
+        {
+            int radius = TabRadius * scale;
+            int size = (4 * TabRadius + 1) * scale;
+            var pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float side = Mathf.Min(x, size - 1 - x) + .5f;
+                float top = size - y - .5f, bottom = y + .5f - scale;
+                float inside = side - radius;
+                if (top < radius && side < 2 * radius)
+                    inside = radius - new Vector2(side - 2 * radius, top - radius).magnitude;
+                else if (bottom < radius)
+                    inside = new Vector2(side, bottom - radius).magnitude - radius;
+                fill.a = Mathf.Clamp01(inside + .5f);
+                pixels[y * size + x] = fill;
+            }
+            return ControlTexture(size, pixels);
+        }
+
+        private static Texture2D Patch(Color fill, Color border, float radius = 4f, float verticalInset = 0f)
         {
             int size = (2 * Inset + 1) * PixelsPerPoint;
             var pixels = new Color[size * size];
@@ -286,10 +347,14 @@ namespace BladeLab.Editor
                     Mathf.Abs(y + .5f - half) - half + r + verticalInset * PixelsPerPoint);
                 float distance = Vector2.Max(edge, Vector2.zero).magnitude + Mathf.Min(Mathf.Max(edge.x, edge.y), 0f) - r;
                 var color = Color.Lerp(border, fill, Mathf.Clamp01(-distance - PixelsPerPoint + .5f));
-                if (underline.a > 0f && y == 1 && x >= 4 && x < size - 4) color = underline;
                 color.a *= Mathf.Clamp01(.5f - distance);
                 pixels[y * size + x] = color;
             }
+            return ControlTexture(size, pixels);
+        }
+
+        private static Texture2D ControlTexture(int size, Color[] pixels)
+        {
             var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
             {
                 hideFlags = HideFlags.HideAndDontSave,

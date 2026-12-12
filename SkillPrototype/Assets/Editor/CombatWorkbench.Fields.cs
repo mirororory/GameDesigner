@@ -17,7 +17,7 @@ namespace BladeLab.Editor
             for (int i = 0; i < pairs.Length; i += 2)
             {
                 var property = so.FindProperty("Data." + prefix + pairs[i]);
-                EditorGUILayout.PropertyField(property, new GUIContent(pairs[i + 1]), false);
+                WorkbenchChrome.PropertyField(property, new GUIContent(pairs[i + 1]), false);
             }
             EditorGUIUtility.labelWidth = old;
             if (so.ApplyModifiedProperties())

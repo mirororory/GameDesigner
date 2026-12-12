@@ -6,7 +6,7 @@ namespace BladeLab.Editor
 {
     public sealed partial class CombatWorkbench
     {
-        private const float NavBarMaxWidth = 790f, NavBarHeight = 34f, RecoveryBarHeight = 63f;
+        private const float NavBarMaxWidth = 420f, NavBarHeight = 34f, RecoveryBarHeight = 63f;
         private const float BarGrabWidth = 22f, BarEndPadding = 6f;
         private Rect floatShellRect, floatRecoveryRect;
         private FloatTool floatBarDragTool;

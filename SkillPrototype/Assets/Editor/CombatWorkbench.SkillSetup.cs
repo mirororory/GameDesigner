@@ -22,7 +22,7 @@ namespace BladeLab.Editor
             foreach (string key in new[]{"DisplayName","EntryMove","EntryAction","Passive","RefundOnInterrupt","EntryAction","FlowTrigger","FlowEventId","BaseDamageScale","EntryEvents","StaminaCost","Cooldown","RequiredTag","BlockedTag","Flow","Rules"})
             {
                 var prop = data.FindProperty(key);
-                if (prop != null) EditorGUILayout.PropertyField(prop,true);
+                if (prop != null) WorkbenchChrome.PropertyField(prop,true);
             }
             if (data.ApplyModifiedProperties()) WorkbenchDocumentStore.Notify();
             if (skill.Flow && GUILayout.Button("定位此技能的流程图", WorkbenchChrome.Standard)) FocusGraphNode(skill.Flow,skill.Flow.EntryNode);

@@ -18,7 +18,7 @@ namespace BladeLab.Editor
             EditorGUI.BeginChangeCheck();
             shape.Label = EditorGUILayout.DelayedTextField("名称", shape.Label ?? "");
             shape.Disabled = !EditorGUILayout.Toggle("启用", !shape.Disabled);
-            shape.Kind = (CombatShapeKind)EditorGUILayout.Popup("形状", (int)shape.Kind, Kinds);
+            shape.Kind = (CombatShapeKind)WorkbenchChrome.Popup("形状", (int)shape.Kind, Kinds);
             if (anchors != null)
             {
                 string current = shape.Anchor ?? "";
@@ -31,7 +31,7 @@ namespace BladeLab.Editor
                 }
                 string[] labels = anchors.Select(anchor => string.IsNullOrEmpty(anchor) ? "默认挂点" : anchor).ToArray();
                 if (missing) labels[index] += "（当前骨架中缺失）";
-                shape.Anchor = anchors[EditorGUILayout.Popup("绑定", index, labels)];
+                shape.Anchor = anchors[WorkbenchChrome.Popup("绑定", index, labels)];
             }
             shape.Center = EditorGUILayout.Vector3Field("局部偏移 / 米", shape.Center);
             if (shape.Kind != CombatShapeKind.Sphere)
@@ -68,7 +68,7 @@ namespace BladeLab.Editor
             if (items.Length == 0) return false;
             string previousId = selectedId;
             int index = Mathf.Max(0, Array.FindIndex(items, item => item.Id == previousId));
-            index = EditorGUILayout.Popup(index, items.Select((shape, i) => string.IsNullOrWhiteSpace(shape.Label)
+            index = WorkbenchChrome.Popup(index, items.Select((shape, i) => string.IsNullOrWhiteSpace(shape.Label)
                 ? $"形状 {i + 1}" : shape.Label).ToArray());
             var selected = items[index];
             selectedId = selected.Id;

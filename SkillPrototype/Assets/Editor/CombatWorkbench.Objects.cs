@@ -78,7 +78,7 @@ namespace BladeLab.Editor
                 if (SelectedObject != null && GUILayout.Button("选择角色骨骼", WorkbenchChrome.Standard)) { SelectActionJoint(editControl); pickAttachmentPivot = false; }
                 if (GUILayout.Button("添加内置对象显隐轨…", WorkbenchChrome.Small))
                 {
-                    var menu = new GenericMenu();
+                    var menu = new WorkbenchMenu();
                     void Add(VisualTarget target, string label)
                     {
                         menu.AddItem(new GUIContent(label), false, () =>
@@ -263,11 +263,12 @@ namespace BladeLab.Editor
                 var bar = Rect.MinMaxRect(Mathf.Max(row.x,left),row.y + 2,Mathf.Min(row.xMax,Mathf.Max(left+2,right)),row.yMax-2);
                 bool startVisible = left >= row.x, endVisible = right <= row.xMax;
                 DrawTimelineRange(bar, TrackColors[6], !effect || obj.EffectEnabled,
-                    draggingSpan == span, obj.Name, $"首次可见帧 {span.First} · 首次不可见帧 {span.End}",
+                    draggingSpan == span || selectedObjectId == obj.Id && selectedSpan == span, obj.Name, $"首次可见帧 {span.First} · 首次不可见帧 {span.End}",
                     startVisible, endVisible);
                 if (editable) AddTrackRangeCursors(bar, startVisible, endVisible);
                 if (!bar.Contains(e.mousePosition) || e.type != EventType.MouseDown || e.button != 0 || !editable) continue;
                 SelectActionObject(obj.Id);
+                selectedSpan = span;
                 StopPlayback();
                 draggingSpan = span;
                 spanDragAttachment = obj;

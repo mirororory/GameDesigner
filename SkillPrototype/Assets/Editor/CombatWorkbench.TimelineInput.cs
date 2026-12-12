@@ -141,7 +141,12 @@ namespace BladeLab.Editor
                 bool onRuler = cursor.y < canvas.y + ruler;
                 int row = Mathf.FloorToInt((cursor.y - canvas.y - ruler + verticalScroll.y) / rowHeight);
                 int logical = row >= 0 ? Array.IndexOf(rowPositions, row) : -1;
-                if (logical >= 0) timelineRow = logical;
+                if (!onRuler && logical >= 0) timelineRow = logical;
+                if (logical >= 0 && !onRuler && input.button == 0)
+                {
+                    hurtLaneFocused = false;
+                    gameplaySelection = null;
+                }
                 if (input.button == 1)
                 {
                     if (hit.Exists && !selectedItems.Contains(hit.Mark.Id))

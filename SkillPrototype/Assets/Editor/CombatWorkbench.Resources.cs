@@ -26,7 +26,7 @@ namespace BladeLab.Editor
             if (resourceAction) GUILayout.Label(resourceAction.name, EditorStyles.wordWrappedMiniLabel);
             if (GUILayout.Button("新建 / 复制动作", WorkbenchChrome.Secondary, GUILayout.ExpandWidth(true)))
             {
-                var menu = new GenericMenu();
+                var menu = new WorkbenchMenu();
                 for (int i = 0; i <= 4; i++)
                 {
                     int template = i;
@@ -241,7 +241,7 @@ namespace BladeLab.Editor
             var working = WorkbenchDocumentStore.Edit(next);
             using var editor = new SerializedObject(working);
             foreach (string key in new[] { "Model", "LocalPosition", "LocalEuler", "LocalScale", "UseSupportHand", "SupportHand", "ArrowPrefab", "ArrowSlots", "ArrowHalfWidth", "Actions" })
-                EditorGUILayout.PropertyField(editor.FindProperty(key), new GUIContent(key switch
+                WorkbenchChrome.PropertyField(editor.FindProperty(key), new GUIContent(key switch
                 {
                     "Model" => "武器模型",
                     "LocalPosition" => "握点偏移 (m)",

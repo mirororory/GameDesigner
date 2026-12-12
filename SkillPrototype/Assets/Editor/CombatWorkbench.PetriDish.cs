@@ -122,7 +122,7 @@ namespace BladeLab.Editor
                 GUILayout.Label("元素 " + (petriElementIndex + 1), EditorStyles.boldLabel);
                 using var settings = new SerializedObject(petriLayout);
                 var element = settings.FindProperty("Elements").GetArrayElementAtIndex(petriElementIndex);
-                EditorGUILayout.PropertyField(element.FindPropertyRelative("Kind"), new GUIContent("类型"));
+                WorkbenchChrome.PropertyField(element.FindPropertyRelative("Kind"), new GUIContent("类型"));
                 EditorGUILayout.PropertyField(element.FindPropertyRelative("Position"), new GUIContent("位置"));
                 settings.ApplyModifiedProperties();
                 if (GUILayout.Button("返回菌体参数", WorkbenchChrome.Standard)) petriElementIndex = -1;
@@ -142,7 +142,7 @@ namespace BladeLab.Editor
             if (petriIndex > 0)
             {
                 seed.Kind = (PetriKind)WorkbenchChrome.Popup("原型", (int)seed.Kind, PetriKindNames);
-                seed.DropOverride = (PetriPart)EditorGUILayout.EnumPopup("掉落覆盖", seed.DropOverride);
+                seed.DropOverride = (PetriPart)WorkbenchChrome.EnumPopup("掉落覆盖", seed.DropOverride);
             }
             if (EditorGUI.EndChangeCheck()) SetCell(seed, "修改菌体");
             using (new EditorGUILayout.HorizontalScope())
@@ -167,18 +167,23 @@ namespace BladeLab.Editor
             foreach (var field in PetriFields)
             {
                 GUILayout.Label(field[1], EditorStyles.miniLabel);
-                EditorGUILayout.PropertyField(settings.FindProperty(field[0]), GUIContent.none);
+                WorkbenchChrome.PropertyField(settings.FindProperty(field[0]), GUIContent.none);
             }
             if (petriIndex > 0 && seed.Kind != PetriKind.Classic)
             {
                 EditorGUILayout.Space();
                 GUILayout.Label(PetriDishLayout.KindName(seed.Kind) + " · 共用原型", EditorStyles.boldLabel);
                 var species = settings.FindProperty(seed.Kind.ToString());
-                EditorGUILayout.PropertyField(species.FindPropertyRelative("Behavior"), new GUIContent("行为"));
+                var behavior = species.FindPropertyRelative("Behavior");
+                // Flee and Hunt are independent flags, including their combined value.
+                const int mask = (int)(PetriBehavior.Flee | PetriBehavior.Hunt);
+                int selectedBehavior = WorkbenchChrome.Popup("行为", behavior.intValue & mask, PetriBehaviors);
+                if (selectedBehavior != (behavior.intValue & mask))
+                    behavior.intValue = (behavior.intValue & ~mask) | selectedBehavior;
                 EditorGUILayout.PropertyField(species.FindPropertyRelative("Speed"), new GUIContent("游速倍率"));
                 EditorGUILayout.PropertyField(species.FindPropertyRelative("FleeRange"), new GUIContent("逃离感知距离"));
                 EditorGUILayout.PropertyField(species.FindPropertyRelative("HuntRange"), new GUIContent("追逐感知距离"));
-                EditorGUILayout.PropertyField(species.FindPropertyRelative("Drop"), new GUIContent("吞噬掉落部件"));
+                WorkbenchChrome.PropertyField(species.FindPropertyRelative("Drop"), new GUIContent("吞噬掉落部件"));
             }
             EditorGUILayout.Space();
             EditorGUILayout.PropertyField(settings.FindProperty("Elements"), new GUIContent("元素与出生位置"), true);
@@ -186,7 +191,7 @@ namespace BladeLab.Editor
             foreach (var field in PetriPartFields)
             {
                 GUILayout.Label(field[1], EditorStyles.miniLabel);
-                EditorGUILayout.PropertyField(settings.FindProperty(field[0]), GUIContent.none);
+                WorkbenchChrome.PropertyField(settings.FindProperty(field[0]), GUIContent.none);
             }
             settings.ApplyModifiedProperties();
             EditorGUILayout.HelpBox(placingCell ? "点击皿内空位添加菌体。" :
@@ -194,6 +199,7 @@ namespace BladeLab.Editor
         }
 
         private static readonly string[] PetriKindNames = { "经典菌", "双叶 · 良性", "褶膜 · 良性", "棱刺 · 恶性", "梭刃 · 恶性" };
+        private static readonly string[] PetriBehaviors = { "漂游", "逃离", "追猎", "逃离与追猎" };
         private static readonly string[][] PetriPartFields = {
             new[] { "CiliaTurn", "纤毛 · 转速倍率" }, new[] { "FlagellumAcceleration", "推进鞭 · 加速倍率" },
             new[] { "FlagellumSpeed", "推进鞭 · 最高速度倍率" }, new[] { "FilterReach", "滤口 · 拾取半径加成" },

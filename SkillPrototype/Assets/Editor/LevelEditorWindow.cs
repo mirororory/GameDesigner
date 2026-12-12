@@ -98,6 +98,7 @@ namespace BladeLab.Editor
 
         private void OnGUI()
         {
+            using var menuScope = new WorkbenchMenu.Scope(this);
             WorkbenchChrome.Paint(new Rect(0, 0, position.width, position.height), WorkbenchChrome.Surface);
             DrawPanel();
         }
@@ -262,7 +263,7 @@ namespace BladeLab.Editor
             {
                 paletteEnemy = (EnemyArchetype)EditorGUILayout.ObjectField("放置敌人原型", paletteEnemy, typeof(EnemyArchetype), false);
                 if (!paletteEnemy)
-                    paletteEnemyKind = (SlimeKind)EditorGUILayout.EnumPopup("默认敌人", paletteEnemyKind);
+                    paletteEnemyKind = (SlimeKind)WorkbenchChrome.EnumPopup("默认敌人", paletteEnemyKind);
             }
             using (new EditorGUILayout.HorizontalScope())
             {
