@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ac84b48f945c40f78f94aea713acf6fd, type: 3}
+  m_Name: "\u65CB\u8F6C\u706B\u4F1E\u8BD5\u62DB"
+  m_EditorClassIdentifier: 
+  Id: 7ecd295a47504b5e9fe8d86260f65d64
+  DisplayName: "\u65CB\u8F6C\u706B\u4F1E"
+  EntryMove: 0
+  EntryAction: {fileID: 0}
+  Passive: 0
+  Spell: {fileID: 11400000, guid: 1abf4c3937a6f2c44a11878a3bfe9ae9, type: 2}
+  StaminaCost: 0
+  Cooldown: 0
+  RefundOnInterrupt: 0
+  BaseDamageScale: 1
+  RequiredTag: 
+  BlockedTag: 
+  Rules: []
+  EntryEvents: []
+  Flow: {fileID: 0}
+  FlowTrigger: 0
+  FlowEventId: 

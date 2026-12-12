@@ -11,6 +11,8 @@ namespace BladeLab.Editor
         private void DrawScene(SceneView view)
         {
             if ((owner && !owner.IsLevelPanelVisible) || !layout || EditorApplication.isPlayingOrWillChangePlaymode || !preview) return;
+            PreviewCourse((staged ?? layout.Data).Course);
+            if (solo && layout.Data.Course?.Enabled == true && staged == null) return;
             if (placing && staged == null) HandlePlacement();
             if (staged != null)
             {

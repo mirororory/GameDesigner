@@ -688,31 +688,31 @@ namespace BladeLab
             game.ResetTrial();
 
             float tap = MovementSettings.JumpChargeTapSeconds;
-            game.PressJump(Vector3.zero);
+            game.BeginChargedJump(Vector3.zero);
             game.Simulate(tap, Vector3.zero);
             bool stayedGrounded = game.JumpHoldActive && !game.IsAirborne;
-            game.ReleaseJump(Vector3.zero);
+            game.ReleaseChargedJump(Vector3.zero);
             check(stayedGrounded && game.IsAirborne && !game.JumpHoldActive && game.CanDoubleJump
                 && NearJump(ApexFromRise(game, motion), motion.JumpApex),
                 "Releasing at the short-press boundary starts one normal hop from the ground");
 
             game.ResetTrial();
-            game.PressJump(Vector3.zero);
+            game.BeginChargedJump(Vector3.zero);
             game.Simulate((tap + motion.JumpChargeSeconds) * .50f, Vector3.zero);
             bool sampledHalf = game.JumpHoldActive && !game.IsAirborne && NearJump(game.JumpCharge01, .50f);
-            game.ReleaseJump(Vector3.zero);
+            game.ReleaseChargedJump(Vector3.zero);
             float halfApex = Mathf.Lerp(motion.JumpApex, motion.ChargedJumpApex, .50f);
             game.Simulate(Mathf.Sqrt(2f * halfApex / motion.RiseGravity), Vector3.zero);
             check(sampledHalf && game.IsAirborne && NearJump(game.JumpHeight, halfApex) && NearJump(game.VerticalVelocity, 0f),
                 "Half charge interpolates from the tap boundary to the tuned maximum jump apex");
 
             game.ResetTrial();
-            game.PressJump(Vector3.zero);
+            game.BeginChargedJump(Vector3.zero);
             game.Simulate(motion.JumpChargeSeconds - .008f, Vector3.zero);
             bool justBelowFull = game.JumpCharge01 < 1f;
             game.Simulate(.11f, Vector3.zero);
             bool cappedOnGround = game.JumpHoldActive && game.JumpCharge01 == 1f && !game.IsAirborne;
-            game.ReleaseJump(Vector3.zero);
+            game.ReleaseChargedJump(Vector3.zero);
             check(justBelowFull && cappedOnGround && NearJump(ApexFromRise(game, motion), motion.ChargedJumpApex),
                 "Jump charge honors its tuned duration, holds at capacity, and launches to the tuned apex on release");
 
@@ -769,18 +769,18 @@ namespace BladeLab
         private static void VerifyJumpChargeCleanup(PracticeGame game, Action<bool, string> check)
         {
             game.ResetTrial();
-            game.PressJump(Vector3.zero);
+            game.BeginChargedJump(Vector3.zero);
             game.Simulate(.28f, Vector3.zero);
             game.Interrupt();
-            game.ReleaseJump(Vector3.zero);
+            game.ReleaseChargedJump(Vector3.zero);
             game.Simulate(.55f, Vector3.zero);
             check(!game.IsAirborne && !game.JumpHoldActive && game.JumpCharge01 == 0f,
                 "Interruption discards the held ground jump and a stale release cannot fire it");
 
-            game.PressJump(Vector3.zero);
+            game.BeginChargedJump(Vector3.zero);
             game.Simulate(.32f, Vector3.zero);
             game.ResetTrial();
-            game.ReleaseJump(Vector3.zero);
+            game.ReleaseChargedJump(Vector3.zero);
             check(!game.IsAirborne && !game.JumpHoldActive && !game.CanDoubleJump && game.JumpCharge01 == 0f,
                 "Reset clears jump charge and airborne eligibility before processing any old release");
         }
@@ -878,10 +878,10 @@ namespace BladeLab
             RunJumpSequence(PracticeGame game, int slices)
         {
             game.ResetTrial();
-            game.PressJump(Vector3.zero);
+            game.BeginChargedJump(Vector3.zero);
             JumpSlices(game, .49f, slices);
             float charge = game.JumpCharge01;
-            game.ReleaseJump(Vector3.zero);
+            game.ReleaseChargedJump(Vector3.zero);
             JumpSlices(game, .29f, slices);
             float height = game.JumpHeight;
             game.PressJump(Vector3.zero);

@@ -107,6 +107,7 @@ namespace BladeLab.Editor
         }
         internal static bool ValidateAll(out string error)
         {
+            if(!MagicDocuments.ValidateDrafts(out error))return false;
             foreach (var doc in documents.Values.Where(d => d.Dirty))
             {
                 if (!doc.source || doc.baseline != Disk(doc)) { error = "项目版本已改变，请先比较或重新载入：" + doc.draft.name; return false; }
@@ -148,6 +149,7 @@ namespace BladeLab.Editor
         {
             error = null;
             if (!IsDirty(source)) return true;
+            if(source is MagicAsset or SkillStatusDefinition && !MagicDocuments.ValidateDrafts(out error))return false;
             var doc = documents[AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(source))];
             if (doc.baseline != Disk(doc)) { error = "项目版本已改变，请先比较或重新载入：" + doc.draft.name; return false; }
             if (doc.draft is LevelLayout level)

@@ -8,6 +8,9 @@ namespace BladeLab
     {
         public WeaponActionSet SwordEquipment;
         public GameObject Character;
+        public CharacterBodyProfile BodyProfile;
+        public bool OverrideBody;
+        public PostureSettings Rest = new PostureSettings();
         public System.Collections.Generic.List<ActionVisuals> VisualActions = new System.Collections.Generic.List<ActionVisuals>();
         public ActionVisuals FindVisuals(string key)
         {

@@ -18,6 +18,8 @@ namespace BladeLab
             InitializeWorld(actor.transform, target.transform, camera, actor, target, false, false);
         }
 
+        internal void ShowPostureSample() => Pose(0,0);
+
         internal void ResetWorkbenchTake(PracticeSettingsData settings, Vector3 target)
         {
             moveSettings = settings;

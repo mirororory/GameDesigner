@@ -115,7 +115,7 @@ namespace BladeLab.Editor
             string exe = Path.GetFullPath(Path.Combine(Application.dataPath, "../../Playable/BladeLab.exe"));
             Directory.CreateDirectory(Path.GetDirectoryName(exe));
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
-                scenes = new[] { ScenePath }, locationPathName = exe,
+                scenes = PublishedLevels.BuildScenes(ScenePath), locationPathName = exe,
                 target = BuildTarget.StandaloneWindows64, options = BuildOptions.None
             });
             if (report.summary.result != BuildResult.Succeeded)

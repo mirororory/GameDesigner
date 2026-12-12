@@ -7,9 +7,9 @@ namespace BladeLab.Editor
     public sealed partial class CombatWorkbench : EditorWindow
     {
         internal static readonly string[] Actions = { "Horizontal", "Vertical", "Thrust", "Wave", "Spin", "Roll",
-            "Pistol", "MachineGun", "Walk", "Run", "Jump", "DoubleJump", "ChargeJump", "Dash" };
+            "Pistol", "MachineGun", "Walk", "Run", "Jump", "DoubleJump", "ChargeJump", "Dash", "Life" };
         private static readonly string[] Labels = { "横斩", "竖劈", "快刺", "剑气", "旋风斩", "翻滚", "手枪", "机枪",
-            "行走", "疾跑", "跳跃", "二段跳", "蓄力跳", "瞬移" };
+            "行走", "疾跑", "跳跃", "二段跳", "蓄力跳", "瞬移", "生活动作" };
         private static readonly string[] Configs = { "角色移动", "武器与发射物", "命中反馈", "声音事件", "特效与挂点", "敌人行为", "输入映射", "装备与动作集" };
         [SerializeField] private int page, action, config;
         [SerializeField] private Vector2 target = new Vector2(0f, 1.8f);
@@ -79,6 +79,11 @@ namespace BladeLab.Editor
         {
             var asset = EditorUtility.InstanceIDToObject(instanceId);
             if (asset && WorkbenchAssetCatalog.IsTransient(AssetDatabase.GetAssetPath(asset))) return true;
+            if (asset is MagicAsset || asset is SkillStatusDefinition)
+            {
+                GetWorkbench().OpenMagic((ScriptableObject)asset);
+                return true;
+            }
             if (asset is PetriDishLayout dish)
             {
                 var dishWindow = GetWorkbench();
@@ -127,6 +132,7 @@ namespace BladeLab.Editor
             wantsMouseEnterLeaveWindow = true;
             LoadUiScale();
             WorkbenchDocumentStore.Changed += Repaint;
+            WorkbenchDocumentStore.Changed += DisposeMagicPreview;
             Undo.undoRedoPerformed += Repaint;
             EditorApplication.update += Tick;
             EditorApplication.update += TickIssues;
@@ -192,6 +198,8 @@ namespace BladeLab.Editor
             if (assetManager) DestroyImmediate(assetManager);
             enemyPreview.Dispose();
             WorkbenchDocumentStore.Changed -= Repaint;
+            WorkbenchDocumentStore.Changed -= DisposeMagicPreview;
+            DisposeMagicPreview();
             DisposeEffectPreview();
             if (assetPreview) DestroyImmediate(assetPreview);
             Undo.undoRedoPerformed -= Repaint;
@@ -303,6 +311,10 @@ namespace BladeLab.Editor
             viewport.SceneToolsClip = tools.Bounds;
             viewport.SetPresentation(PreviewPresentation());
             viewport.VisualKey = VisualKey;
+            ConfigureLifeView();
+            viewport.Contact=ActiveContact;
+            viewport.ContactOwner=presentation;
+            viewport.Surfaces=Visuals?.Contacts?.Count>0 ? ContactSurfaces() : null;
             viewport.HiddenObject = hiddenObject;
             viewport.SoloEffect = soloEffect != null && Visuals?.Objects.Exists(layer => layer.Id == soloEffect) == true ? soloEffect : null;
             viewport.ExitSolo = () => { soloEffect = null; Repaint(); };
@@ -525,16 +537,22 @@ namespace BladeLab.Editor
 
         private void StartTrial()
         {
+            if (lifeAction) {StartCourseTrial(8);return;}
             if (!ResolvePoseDraft()) return;
             BeginWorkbenchTrial(0);
             WorkbenchTrials.Start(Id, JsonUtility.ToJson(Shown), ActionTrialPresentation(), target, charge, Options);
         }
 
-        internal void StartLevelTrial()
+        internal void StartLevelTrial() => StartCourseTrial(0);
+
+        internal void StartCourseTrial(int entry)
         {
             if (!ResolvePoseDraft()) return;
-            if (!WorkbenchTrials.StartLevel(WorkbenchTrials.SelectedLevel, Id, JsonUtility.ToJson(draft.Data),
-                presentation, target, charge, Options, begin: BeginLevelTrial))
+            var layout=WorkbenchTrials.SelectedLevel;
+            if (entry==8 && (!layout || layout.Data?.Course?.Enabled!=true))
+                layout=AssetDatabase.LoadAssetAtPath<LevelLayout>(PublishedLevels.DefaultPath);
+            if (!WorkbenchTrials.StartLevel(layout, Id, JsonUtility.ToJson(draft.Data),
+                presentation, target, charge, Options, begin: BeginLevelTrial, courseEntry: entry))
                 SwitchPage(2);
         }
 

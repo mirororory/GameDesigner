@@ -34,6 +34,7 @@ namespace BladeLab
         [Range(MinJumpChargeSeconds, MaxJumpChargeSeconds)] public float JumpChargeSeconds;
         [Range(MinChargedJumpApex, MaxChargedJumpApex)] public float ChargedJumpApex;
         public RollSettings Roll;
+        public CharacterTuning Character;
 
         public float RiseSeconds => Mathf.Sqrt(2f * JumpApex / RiseGravity);
         public float FallSeconds => Mathf.Sqrt(2f * JumpApex / FallGravity);
@@ -83,6 +84,7 @@ namespace BladeLab
             DoubleJumpWindow = .50f,
             JumpChargeSeconds = .80f,
             ChargedJumpApex = 1.90f,
+            Character = CharacterTuning.Default,
             Roll = RollSettings.Default
         };
 
@@ -111,6 +113,7 @@ namespace BladeLab
                 DoubleJumpWindow = NewJumpField(DoubleJumpWindow, MinDoubleJumpWindow, MaxDoubleJumpWindow, defaults.DoubleJumpWindow),
                 JumpChargeSeconds = NewJumpField(JumpChargeSeconds, MinJumpChargeSeconds, MaxJumpChargeSeconds, defaults.JumpChargeSeconds),
                 ChargedJumpApex = NewJumpField(ChargedJumpApex, MinChargedJumpApex, MaxChargedJumpApex, defaults.ChargedJumpApex),
+                Character = Character.Validated(),
                 Roll = Roll.Clamped()
             };
         }

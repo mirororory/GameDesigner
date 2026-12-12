@@ -15,13 +15,13 @@ namespace BladeLab
         public RollSettings CurrentRoll => IsRolling ? activeRoll : MotionSettings.Roll;
         public bool RollInvulnerable => IsRolling && activeRoll.ProtectsAt(rollElapsed);
         public int RollAvoidedHits { get; private set; }
-        private bool CanStartRoll => fighter != null && !IsAirborne && PlayerHealth > 0 && !IsStunned
+        private bool CanStartRoll => !Rest.Active && Stance == PlayerStance.Standing && fighter != null && !IsAirborne && PlayerHealth > 0 && !IsStunned
             && !IsRolling && !IsSpinActive && ActionState != FighterAction.Windup;
         internal bool CanTestRoll => CanStartRoll && Stamina >= MotionSettings.Roll.StaminaCost;
 
         public bool TryRoll(Vector3 movement)
         {
-            if (IsPosePreview || !CanStartRoll)
+            if (Vaulting || IsPosePreview || !CanStartRoll)
                 return false;
             RollSettings settings = MotionSettings.Roll;
             if (Stamina < settings.StaminaCost)
@@ -30,6 +30,7 @@ namespace BladeLab
                 return false;
             }
 
+            CancelSpell();
             if (IsCasting) EndCast("翻滚取消后摇", interrupted: true);
             if (IsCharging) ClearCharge();
             ClearBufferedInput();

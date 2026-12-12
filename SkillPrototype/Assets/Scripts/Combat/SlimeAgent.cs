@@ -32,6 +32,10 @@ namespace BladeLab
         private const float LungeMaxFootHeight = 0.48f;
 
         private readonly SlimeArt art;
+        private readonly DummyArt scarecrow;
+        private double trackTime;
+        public RangeTarget Target => authoredSpawn?.Target ?? default;
+        public bool IsRangeTarget => Target.Life > 0;
         private readonly Transform root;
         private readonly System.Func<CombatPresentation> presentation;
         private readonly LevelElement? authoredSpawn;
@@ -52,10 +56,10 @@ namespace BladeLab
         public int Id { get; }
         public SlimeKind Kind { get; }
         public EnemyArchetype Archetype { get; }
-        public string DisplayName => Archetype ? Archetype.Label : Kind == SlimeKind.Hopper ? "冲撞怪" : "吐球怪";
+        public string DisplayName => IsRangeTarget ? authoredSpawn.Value.Label : Archetype ? Archetype.Label : Kind == SlimeKind.Hopper ? "冲撞怪" : "吐球怪";
         public SlimePhase Phase { get; private set; }
         public int Health { get; private set; }
-        public int MaxHealth => Mathf.Max(1, Tuning.Health);
+        public int MaxHealth => IsRangeTarget ? Target.Life : Mathf.Max(1, Tuning.Health);
         public bool Alive => InWorkbenchGroup && Health > 0;
         internal bool InWorkbenchGroup { get; private set; } = true;
         public CombatBody CollisionBody => authoredSpawn.HasValue ? authoredSpawn.Value.ConfiguredActorCollision
@@ -65,7 +69,7 @@ namespace BladeLab
         public float DetectionRange => Tuning.DetectionRange;
         public float AttackTriggerRange => Tuning.AttackRange;
         internal Transform VisualRoot => root;
-        internal Transform CollisionAnchor(string key) => art.CollisionAnchor(key);
+        internal Transform CollisionAnchor(string key) => IsRangeTarget ? root : art.CollisionAnchor(key);
         public Vector3 Position => root.position;
         public Vector3 HealthAnchor => root.position + Vector3.up * (2.05f * (Archetype ? Archetype.VisualScale : 1f) + HopHeight);
         public float HopHeight { get; private set; }
@@ -82,6 +86,14 @@ namespace BladeLab
             attack = Archetype ? Archetype.EffectiveAttack?.Settings : null;
             this.presentation = presentation;
             this.authoredSpawn = authoredSpawn;
+            if (IsRangeTarget)
+            {
+                scarecrow = new GameObject(DisplayName).AddComponent<DummyArt>();
+                root = scarecrow.transform;
+                root.SetParent(parent, false);
+                scarecrow.Build(true);
+                return;
+            }
             art = new GameObject(DisplayName).AddComponent<SlimeArt>();
             root = art.transform;
             root.SetParent(parent, false);
@@ -90,7 +102,18 @@ namespace BladeLab
 
         internal void Reset(Vector3 playerPosition)
         {
+            castingDemo=false;
             SpawnGeneration++;
+            if (IsRangeTarget)
+            {
+                Health = MaxHealth;
+                trackTime = 0;
+                root.position = authoredSpawn.Value.Position;
+                root.gameObject.SetActive(InWorkbenchGroup);
+                Enter(SlimePhase.Idle, float.MaxValue);
+                scarecrow.ResetPose();
+                return;
+            }
             bool hopper = Kind == SlimeKind.Hopper;
             Vector3 offset = hopper ? new Vector3(-2.80f, 0f, 2.55f) : new Vector3(2.75f, 0f, 4.98f);
             if (playerPosition.z > (hopper ? 4.0f : 1.5f))
@@ -126,6 +149,17 @@ namespace BladeLab
             if (!Alive || damage <= 0)
                 return false;
 
+            if (IsRangeTarget)
+            {
+                Health = Mathf.Max(0, Health - Target.DamageAfterDefense(damage));
+                scarecrow.Strike(Vector3.back * .12f);
+                if (Health == 0)
+                {
+                    Enter(SlimePhase.Dead, Target.Respawn);
+                    root.gameObject.SetActive(false);
+                }
+                return true;
+            }
             knockback = SlimeMotion.Ground(knockback);
             float incomingDistance = knockback.magnitude;
             if (feedback != null) knockback = feedback.AdjustPush(knockback);
@@ -159,6 +193,17 @@ namespace BladeLab
             return true;
         }
 
+        bool castingDemo;
+        internal void PlaceWorkbenchCaster(Vector3 anchor,Vector3 player)
+        {
+            castingDemo=true;
+            root.position=anchor;
+            HopHeight=0;
+            Face(player-anchor);
+            Enter(SlimePhase.Idle,float.MaxValue);
+            Present(0);
+        }
+
         internal void BeginWorkbenchRush(Vector3 player, Vector3 forward)
         {
             // Start just inside contact so the real swept collision is sampled on the next slice.
@@ -176,12 +221,35 @@ namespace BladeLab
         internal void SetWorkbenchIncluded(bool included)
         {
             InWorkbenchGroup = included;
-            root.gameObject.SetActive(included);
+            root.gameObject.SetActive(included && (!IsRangeTarget || Health > 0));
         }
 
         internal void Tick(float dt, Vector3 playerStart, Vector3 playerEnd,
             List<SlimeImpact> impacts, List<SlimeShot> launches, PracticeGame game = null)
         {
+            if(castingDemo && Alive && Phase==SlimePhase.Idle)
+            {
+                Face(playerEnd-root.position);
+                Present(dt);
+                return;
+            }
+            if (IsRangeTarget)
+            {
+                if (!Alive)
+                {
+                    phaseElapsed += dt;
+                    if (phaseElapsed >= phaseDuration) Reset(playerEnd);
+                    return;
+                }
+                trackTime += dt;
+                if (Target.Travel > 0)
+                {
+                    float offset = Mathf.PingPong((float)(trackTime * Target.Speed) + Target.Travel, 2 * Target.Travel) - Target.Travel;
+                    root.position = authoredSpawn.Value.Position + Vector3.right * offset;
+                }
+                scarecrow.Tick(dt);
+                return;
+            }
             if (dt > 0f) ReactToBehaviorSignals(playerStart, launches);
             for (float advanced = 0f; advanced < dt;)
             {

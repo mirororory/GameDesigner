@@ -99,8 +99,13 @@ namespace BladeLab.Editor
             viewLength = Mathf.Max(.1f, Duration());
         }
 
-        private void DrawTimeline()
+        private void DrawTimeline(SpellDefinition spell=null)
         {
+            if(spell)
+            {
+                DrawSpellTracks(spell);
+                return;
+            }
             int control = GUIUtility.GetControlID(0xC5847, FocusType.Passive);
             BuildMarks();
             RestoreTimelineMark();
@@ -115,9 +120,10 @@ namespace BladeLab.Editor
             if (JointInspectionActive) DrawJointInspectionTracks(length, left);
             DrawGameplayLane(length, left);
             DrawHurtboxLane(length, left);
+            float contactHeight=DrawContactLanes(length,left);
             float extras = (Sword && !baseline ? 20f : 0f) + (JointInspectionActive ? 43f : 0f);
             if (trackOrder.Contains(HurtLane)) extras += 20f;
-            float room = floatingBodySize.y - TimelineToolbarHeight - extras - 28f;
+            float room = floatingBodySize.y - TimelineToolbarHeight - extras - contactHeight - 28f;
             float fixedHeight = ruler + TimelineScrollHeight + (trackOrder.Contains(ObjectLane) ? 19 : 0);
             float canvasHeight = floatingBodySize.y > 0f ? Mathf.Max(fixedHeight + rowHeight, room)
                 : drawingGraphTimeline ? GraphTimelineHeight : timelineHeight;
@@ -365,6 +371,13 @@ namespace BladeLab.Editor
         private void ShowSequenceMenu(float time)
         {
             var menu = new WorkbenchMenu();
+            if(magicSpell)
+            {
+                var spell=WorkbenchDocumentStore.Edit(magicSpell);
+                menu.Add("法术/编辑 "+spell.Label,false,()=>OpenMagic(magicSpell));
+                if(HasSpellMedia(spell.Score.Layers))
+                    menu.Add("法术/插入音效和特效片段",false,()=>CopySpellMedia(spell,false,time));
+            }
             if (Sword && action < 4 && !baseline)
             {
                 menu.AddItem(new GUIContent("添加/姿势关键帧"), false, () => AddPose(time));

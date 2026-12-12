@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7860e55992fc4754a0a41dd85a54c54c, type: 3}
+  m_Name: "\u6807\u51C6\u6CD5\u6756\u914D\u88C5"
+  m_EditorClassIdentifier: 
+  Title: "\u6807\u51C6\u6CD5\u6756\u914D\u88C5"
+  Description: 
+  Icon: {fileID: 0}
+  Tags: []
+  Staff: {fileID: 11400000, guid: 17de83aa5b4e5aa4d899a293a932caca, type: 2}
+  Slots:
+  - Gem: {fileID: 11400000, guid: 413dbff6f0f26fb49ae12aa876c73005, type: 2}
+    Charge: 0
+  - Gem: {fileID: 11400000, guid: 084ba9d9bd8c8904e9d0d4b3e3cd5e27, type: 2}
+    Charge: 0
+  - Gem: {fileID: 11400000, guid: 51c1d614b37133d4d908197f6c8b53bb, type: 2}
+    Charge: 0
+  Condition: 1

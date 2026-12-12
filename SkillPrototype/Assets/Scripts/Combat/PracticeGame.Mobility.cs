@@ -42,7 +42,7 @@ namespace BladeLab
 
         public bool TryDashTo(Vector3 destination)
         {
-            if (fighter == null || PlayerHealth == 0 || Paused || IsPosePreview || ActionState != FighterAction.Free)
+            if (Rest.Active || Vaulting || Stance != PlayerStance.Standing || fighter == null || PlayerHealth == 0 || Paused || IsPosePreview || ActionState != FighterAction.Free)
                 return false;
             if (Stamina < DashCost)
             {

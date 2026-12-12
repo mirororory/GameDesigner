@@ -12,6 +12,8 @@ namespace BladeLab.Editor
         [Serializable] private sealed class TrialDocument { public string Guid, Json; }
         [Serializable] private sealed class GraphLoadout
         {
+            public MagicDocuments Magic;
+            public string MagicDefense;
             public TrialDocument Skill, Flow, EntryAction, Behavior, Logic, Animation, Level, Equipment, SeedStatus;
             public TrialDocument[] EnemyGraphs, Archetypes, EnemyWeapons, EnemyActions;
             public string[] EnemyPresentationGuids;
@@ -49,8 +51,20 @@ namespace BladeLab.Editor
                 .Concat(weaponDrafts.SelectMany(weapon => new Object[] { weapon.Model, weapon.ArrowPrefab }));
             var presentation = ScriptableObject.CreateInstance<CombatPresentation>();
             if (!string.IsNullOrEmpty(request.PresentationJson)) EditorJsonUtility.FromJsonOverwrite(request.PresentationJson, presentation);
+            var magic = new List<ScriptableObject>();
+            if(effectiveSkill && effectiveSkill.Spell)
+            {
+                magic.Add(skill);
+                magic.Add(Selected<MagicFactionDefinition>("MagicDefense"));
+                magic.Add(AssetDatabase.LoadAssetAtPath<SkillStatusDefinition>(AssetDatabase.GUIDToAssetPath(request.StatusGuid??"")));
+            }
+            foreach(var enemy in enemyDrafts)if(enemy.MagicSkill)magic.Add(enemy.MagicSkill);
+            if(level)foreach(var e in WorkbenchDocumentStore.Edit(level).Data.Elements)
+                if(e.Kind==LevelElementKind.Trigger && e.MagicSkill)magic.Add(e.MagicSkill);
             var loadout = new GraphLoadout
             {
+                Magic = magic.Count>0 ? MagicDocuments.Capture(magic.ToArray()) : null,
+                MagicDefense = AssetDatabase.GetAssetPath(Selected<MagicFactionDefinition>("MagicDefense")),
                 Skill = Capture(skill),
                 Flow = Capture(effectiveSkill ? effectiveSkill.Flow : null),
                 EntryAction = Capture(effectiveSkill ? effectiveSkill.EntryAction : null),
@@ -90,6 +104,8 @@ namespace BladeLab.Editor
             if (json.Length == 0 || request == null) return;
             var loadout = JsonUtility.FromJson<GraphLoadout>(json);
             var skill = Restore<SkillDefinition>(loadout.Skill);
+            var copies=loadout.Magic?.Restore(trialCopies);
+            game.TrialSpellCopies=copies;
             game.TrialSeedStatus = Restore<SkillStatusDefinition>(loadout.SeedStatus);
             foreach(string id in WorkbenchAssetCatalog.FindActive("t:WorkbenchGraph"))
             {
@@ -101,6 +117,18 @@ namespace BladeLab.Editor
                 skill.Flow = Restore<WorkbenchGraph>(loadout.Flow);
                 var entryAction = Restore<SlashDefinition>(loadout.EntryAction);
                 if (entryAction) skill.EntryAction = entryAction;
+                if(skill.Spell && loadout.Magic?.Items?.Count>0)
+                {
+                    var root=AssetDatabase.LoadAssetAtPath<SkillDefinition>(AssetDatabase.GUIDToAssetPath(loadout.Skill.Guid));
+                    if(root && copies.TryGetValue(root,out var frozen))skill.Spell=((SkillDefinition)frozen).Spell;
+                    if(!string.IsNullOrEmpty(loadout.MagicDefense))
+                    {
+                        var defense=AssetDatabase.LoadAssetAtPath<MagicFactionDefinition>(loadout.MagicDefense);
+                        if(defense && copies.TryGetValue(defense,out var copy))game.DummyFaction=(MagicFactionDefinition)copy;
+                    }
+                    var seed=AssetDatabase.LoadAssetAtPath<SkillStatusDefinition>(AssetDatabase.GUIDToAssetPath(request.StatusGuid??""));
+                    if(seed && copies.TryGetValue(seed,out var initial))game.TrialSeedStatus=(SkillStatusDefinition)initial;
+                }
                 game.SetSkill(skill);
                 if (request.Scenario==WorkbenchScenario.Selected) request.Action=skill.EntryMove.ToString();
             }
@@ -120,6 +148,8 @@ namespace BladeLab.Editor
                 var source = AssetDatabase.LoadAssetAtPath<EnemyArchetype>(AssetDatabase.GUIDToAssetPath(doc.Guid));
                 if (!source) continue;
                 var frozen = Restore<EnemyArchetype>(doc);
+                if(frozen.MagicSkill && copies!=null && copies.TryGetValue(frozen.MagicSkill,out var spell))
+                    frozen.MagicSkill=(SkillDefinition)spell;
                 if (frozen.WeaponSet && enemyWeapons.TryGetValue(EnemyAssetGuid(frozen.WeaponSet), out var weapon))
                     frozen.WeaponSet = weapon;
                 SlashDefinition attack = frozen.EffectiveAttack;

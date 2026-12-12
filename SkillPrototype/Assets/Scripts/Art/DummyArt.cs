@@ -25,7 +25,7 @@ namespace BladeLab
         private bool showChips = true;
         private Vector3 strikeDirection = Vector3.forward;
 
-        public void Build()
+        public void Build(bool scarecrow = false)
         {
             if (parts != null)
                 return;
@@ -76,6 +76,21 @@ namespace BladeLab
             AddTargetDisk("Bullseye inner ring", -0.291f, 0.27f, 0.021f, ring);
             AddTargetDisk("Bullseye center", -0.305f, 0.15f, 0.019f, red);
 
+            if (scarecrow)
+            {
+                var straw = parts.Surface("麦秆", new Color32(232,174,76,255));
+                parts.Cylinder(dummyBody,"草帽檐",Vector3.up*1.435f,new Vector3(.74f,.056f,.74f),straw);
+                parts.Cylinder(dummyBody,"草帽",Vector3.up*1.52f,new Vector3(.39f,.16f,.39f),straw);
+                parts.Cylinder(dummyBody,"帽带",Vector3.up*1.48f,new Vector3(.40f,.06f,.40f),red);
+                for(int i=-3;i<=3;i++)
+                {
+                    parts.Block(dummyBody,"草束",new Vector3(.073f*i,.44f,0),new Vector3(.08f,.34f,.31f),straw)
+                        .transform.localRotation=Quaternion.Euler(0,0,i*5);
+                    foreach(int side in new[]{-1,1})
+                        parts.Block(dummyBody,"袖口",new Vector3(.7f*side,.81f+i*.03f,0),new Vector3(.18f,.032f,.1f),straw)
+                            .transform.localRotation=Quaternion.Euler(0,0,i*side*6);
+                }
+            }
             flashTargets = dummyBody.GetComponentsInChildren<Renderer>();
             originalColors = new Color[flashTargets.Length];
             for (int i = 0; i < flashTargets.Length; i++)

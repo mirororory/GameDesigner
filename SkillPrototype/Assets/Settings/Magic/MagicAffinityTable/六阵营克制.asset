@@ -1,0 +1,66 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9733a299c714431cb4d9aa2a83566206, type: 3}
+  m_Name: "\u516D\u9635\u8425\u514B\u5236"
+  m_EditorClassIdentifier: 
+  Title: "\u516D\u9635\u8425\u514B\u5236"
+  Description: 
+  Icon: {fileID: 0}
+  Tags: []
+  Entries:
+  - Source: {fileID: 11400000, guid: a3097ef01875b56429e9cdfeefa85cdc, type: 2}
+    Target: {fileID: 11400000, guid: 59cb19e0fbb87434c90c7c360c761f71, type: 2}
+    Damage: 1.5
+    Duration: 1
+    Immunity: []
+    Effect: {fileID: 0}
+  - Source: {fileID: 11400000, guid: a3097ef01875b56429e9cdfeefa85cdc, type: 2}
+    Target: {fileID: 11400000, guid: 6bcf7f3c1bde2564aa150f7998ca1b60, type: 2}
+    Damage: 1.3
+    Duration: 1
+    Immunity: []
+    Effect: {fileID: 0}
+  - Source: {fileID: 11400000, guid: 59cb19e0fbb87434c90c7c360c761f71, type: 2}
+    Target: {fileID: 11400000, guid: a3097ef01875b56429e9cdfeefa85cdc, type: 2}
+    Damage: 0.7
+    Duration: 1
+    Immunity: []
+    Effect: {fileID: 0}
+  - Source: {fileID: 11400000, guid: 8b44c03caaa532c4c82e523b1d12b534, type: 2}
+    Target: {fileID: 11400000, guid: 59cb19e0fbb87434c90c7c360c761f71, type: 2}
+    Damage: 1.3
+    Duration: 1
+    Immunity: []
+    Effect: {fileID: 0}
+  - Source: {fileID: 11400000, guid: 6bcf7f3c1bde2564aa150f7998ca1b60, type: 2}
+    Target: {fileID: 11400000, guid: 8b44c03caaa532c4c82e523b1d12b534, type: 2}
+    Damage: 1.3
+    Duration: 1
+    Immunity: []
+    Effect: {fileID: 0}
+  - Source: {fileID: 11400000, guid: 971589f6b5ebe134e816165a6f9ab4de, type: 2}
+    Target: {fileID: 11400000, guid: 0d349c26eda536641a1c535d14df351a, type: 2}
+    Damage: 1.5
+    Duration: 1
+    Immunity: []
+    Effect: {fileID: 0}
+  - Source: {fileID: 11400000, guid: 0d349c26eda536641a1c535d14df351a, type: 2}
+    Target: {fileID: 11400000, guid: 971589f6b5ebe134e816165a6f9ab4de, type: 2}
+    Damage: 1.5
+    Duration: 1
+    Immunity: []
+    Effect: {fileID: 0}
+  Reactions:
+  - {fileID: 11400000, guid: dd69d222ffc937543a45f53e024f3bca, type: 2}
+  - {fileID: 11400000, guid: a2fc8276f96c6054fbdc226f88aeca26, type: 2}
+  - {fileID: 11400000, guid: bd83b10587c7a4946a04497330e4951c, type: 2}
+  - {fileID: 11400000, guid: 85732160530a68e4a862ef53673764b4, type: 2}

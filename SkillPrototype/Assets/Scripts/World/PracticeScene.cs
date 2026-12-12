@@ -15,6 +15,9 @@ namespace BladeLab
         private float liveSizeBeforePreview;
         private PracticeLevel level;
         private LevelSoundscape soundscape;
+        internal OcclusionController Visibility { get; private set; }
+        private PracticeEnvironment environment;
+        private float followSize;
         public PracticeGame Game { get; private set; }
 
         private static void SelectPracticeArena()
@@ -69,7 +72,9 @@ namespace BladeLab
             Game = gameObject.AddComponent<PracticeGame>();
             level = GetComponent<PracticeLevel>();
             Game.Initialize(fighter.transform, dummy.transform, practiceCamera, fighter, dummy, slash, level: level);
-            Game.SetEnvironment(FindArenaEnvironment());
+            environment = FindArenaEnvironment();
+            Game.SetEnvironment(environment);
+            followSize = designCameraSize;
             gameObject.AddComponent<PracticeHud>().Initialize(Game);
             soundscape = new LevelSoundscape(gameObject, level);
         }
@@ -86,12 +91,24 @@ namespace BladeLab
             return null;
         }
 
+        private void OnDisable()
+        {
+            Visibility?.Dispose();
+            Visibility = null;
+        }
+
         private void LateUpdate()
         {
             soundscape.Advance(Time.unscaledDeltaTime);
             float aspect = practiceCamera.aspect;
+            if (Game.UpdateExplorationView(practiceCamera,Time.unscaledDeltaTime))
+            {
+                Visibility?.Suspend();
+                return;
+            }
             if (Game.IsPosePreview)
             {
+                Visibility?.Suspend();
                 if (liveSizeBeforePreview == 0f) liveSizeBeforePreview = practiceCamera.orthographicSize;
                 Transform gunSubject = Game.PreviewFighterTransform;
                 Vector3 focus = gunSubject != null
@@ -107,6 +124,16 @@ namespace BladeLab
             {
                 practiceCamera.orthographicSize = liveSizeBeforePreview;
                 liveSizeBeforePreview = 0f;
+            }
+            // First LateUpdate runs after the course has created its floor signs.
+            if (level && Visibility == null)
+                Visibility = new OcclusionController(practiceCamera, fighter, environment, level);
+            if (level && level.Course != null)
+            {
+                FollowCourse(aspect);
+                Visibility.Update(Game, Time.unscaledDeltaTime);
+                practiceCamera.transform.position += Game.CameraShake;
+                return;
             }
             // Centre the wider encounter in the clear part of the frame; keep the authored viewing angle.
             Vector3 follow = level ? fighter.transform.position - level.Spawn.Position : Vector3.zero;
@@ -124,8 +151,20 @@ namespace BladeLab
             else needed = Mathf.Max(needed, FrameSize(dummy.transform.position, aspect));
             // Keep the same angle/position. Allow a long dash to enter frame immediately.
             float fall = 1f - Mathf.Exp(-5f * Time.unscaledDeltaTime);
-            practiceCamera.orthographicSize = Mathf.Max(needed, Mathf.Lerp(practiceCamera.orthographicSize, needed, fall));
+            followSize = Mathf.Max(needed, Mathf.Lerp(followSize, needed, fall));
+            practiceCamera.orthographicSize = followSize;
+            Visibility?.Update(Game, Time.unscaledDeltaTime);
             practiceCamera.transform.position += Game.CameraShake;
+        }
+
+        private void FollowCourse(float aspect)
+        {
+            Vector3 feet = fighter.transform.position;
+            bool range = Game.CurrentZone == 5;
+            Vector3 offset = range ? new Vector3(-1.6f, .6f, 5.2f) : new Vector3(-1.25f,.55f,.65f);
+            float size = range ? 7.7f : 5.6f;
+            practiceCamera.orthographicSize = size * Mathf.Max(1, 1.55f/aspect);
+            practiceCamera.transform.position = feet + offset - practiceCamera.transform.forward*32;
         }
 
         private float FrameSize(Vector3 feet, float aspect, float rightLimit = .40f)

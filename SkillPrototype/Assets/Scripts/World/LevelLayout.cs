@@ -18,13 +18,18 @@ namespace BladeLab
     {
         public string Id, Label;
         public LevelWorkLayer WorkLayer;
+        public InteractionSurface Interaction;
         public LevelEncounterTemplate TemplateSource;
         public string TemplateInstanceId, TemplateElementId;
         public LevelElementKind Kind;
+        public OcclusionTarget Visibility;
         public Vector3 Position, Rotation, Size;
         public Color Color;
         public string EncounterId;
+        public SkillDefinition MagicSkill;
+        public float MagicHold;
         public SlimeKind EnemyKind;
+        public RangeTarget Target;
         public EnemyArchetype Enemy;
         public bool OverrideRetreatRange;
         [Min(0f)] public float RetreatRange;
@@ -73,6 +78,7 @@ namespace BladeLab
         public Vector3 SunRotation;
         public float SunIntensity, FogDensity, AmbientVolume;
         public bool Fog;
+        public VisibilitySettings Visibility;
 
         public static LevelAtmosphere Default => new LevelAtmosphere
         {
@@ -89,11 +95,13 @@ namespace BladeLab
     public sealed class LevelLayoutData
     {
         public LevelElement[] Elements = Array.Empty<LevelElement>();
+        public TrainingCourse Course;
         public string[] LayerNames = Array.Empty<string>();
         public LevelAtmosphere Atmosphere = LevelAtmosphere.Default;
 
         public LevelLayoutData Copy() => new LevelLayoutData
         {
+            Course = Course?.Copy(),
             Elements = Elements == null ? null : Array.ConvertAll(Elements, element =>
             {
                 element.ActorCollision = element.ActorCollision.Copy();

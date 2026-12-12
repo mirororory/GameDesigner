@@ -7,6 +7,10 @@ namespace BladeLab
     public sealed partial class EnemyArchetype : ScriptableObject
     {
         public string DisplayName;
+        public MagicFactionDefinition MagicFaction;
+        [InspectorName("自动施放法术")] public SkillDefinition MagicSkill;
+        [Min(0),InspectorName("引导时间")] public float MagicHold=1.5f;
+        [Min(.05f),InspectorName("施放间隔")] public float MagicInterval=4;
         public SlimeKind Kind;
         public SlimeTuning Tuning = SlimeTuning.Default(SlimeKind.Hopper);
         [ColorUsage(false)] public Color BodyColor = new Color(.52f, .34f, .25f);
@@ -39,6 +43,7 @@ namespace BladeLab
             else if (OverrideRetreatRange && !ValidRetreatRange(RetreatRange)) error = "后跳距离必须为有限的非负米数。";
             else if (!Collision.Validate(out error)) return false;
             else if (!string.IsNullOrEmpty(ProjectileCollision.Id) && !ProjectileCollision.Validate(out error)) return false;
+            else if (MagicSkill && !MagicSkill.Spell) error="请为敌人选择绑定法术的技能。";
             else if (Behavior && Behavior.Kind != WorkbenchGraphKind.BehaviorTree) error = "决策需要行为树。";
             else if (Logic && Logic.Kind != WorkbenchGraphKind.LogicStateMachine) error = "阶段需要逻辑状态机。";
             else if (Behavior && !Behavior.Validate(out error) || Logic && !Logic.Validate(out error)) return false;

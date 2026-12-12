@@ -52,7 +52,9 @@ namespace BladeLab.Editor
             new InputRow(WorkbenchInput.Fire, "开火", "<Mouse>/leftButton", "rightTrigger"),
             new InputRow(WorkbenchInput.Aim, "瞄准", "<Mouse>/rightButton", "leftTrigger"),
             new InputRow(WorkbenchInput.Reload, "换弹", "r", "dpad/down"),
-            new InputRow(WorkbenchInput.Jump, "跳跃 / 蓄力跳 / 二段跳", "space", "buttonSouth", timeline: "Jump"),
+            new InputRow(WorkbenchInput.Jump, "跳跃 / 二段跳", "space", "buttonSouth", timeline: "Jump"),
+            new InputRow(WorkbenchInput.ChargeJump, "独立蓄力跳", "t", "", timeline: "ChargeJump"),
+            new InputRow(WorkbenchInput.ViewMode, "探索 / 战斗", "y", ""),
             new InputRow(WorkbenchInput.Sprint, "奔跑", "leftShift", "leftStickPress", timeline: "Run"),
             new InputRow(WorkbenchInput.Roll, "翻滚", "leftCtrl", "buttonEast", timeline: "Roll"),
             new InputRow(WorkbenchInput.Dash, "瞬移", "g", "leftShoulder", timeline: "Dash"),
@@ -62,6 +64,11 @@ namespace BladeLab.Editor
             new InputRow(WorkbenchInput.Slimes, "切换练习目标", "m", ""),
             new InputRow(WorkbenchInput.Guide, "打开键位指南", "f1", "select"),
             new InputRow(WorkbenchInput.Preset, "切换键鼠预设", "f2", null),
+            new InputRow(WorkbenchInput.Crouch, "蹲下 / 起身", "b", "rightStickPress"),
+            new InputRow(WorkbenchInput.Prone, "趴下 / 起身", "n", ""),
+            new InputRow(WorkbenchInput.Infuse, "按住注能", "j", ""),
+            new InputRow(WorkbenchInput.SwapStaff, "切换法杖", "k", ""),
+            new InputRow(WorkbenchInput.RepairStaff, "试验修复", "l", ""),
             new InputRow(WorkbenchInput.Interrupt, "触发受击打断", "h", "")
         };
 
@@ -101,6 +108,8 @@ namespace BladeLab.Editor
                     string[] choices = BindingChoices(profile, row.Action, authoredDefault);
                     var labels = new string[choices.Length];
                     labels[0] = string.IsNullOrEmpty(authoredDefault) ? "默认（未绑定）" : "默认（" + NameOfBinding(authoredDefault) + "）";
+                    if (profile == WorkbenchInputProfile.Gamepad && row.Action == WorkbenchInput.ChargeJump)
+                        labels[0] = "默认（选择 + 跳跃）";
                     for (int i = 1; i < choices.Length; i++) labels[i] = NameOfBinding(choices[i]);
                     int index = Mathf.Max(0, Array.IndexOf(choices, current));
                     int chosen = WorkbenchChrome.Popup(index, labels);

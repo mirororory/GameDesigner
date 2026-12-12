@@ -186,10 +186,24 @@ namespace BladeLab
 
                 Ready();
                 Pad(new GamepadState().WithButton(GamepadButton.South));
+                check(game.IsAirborne, "Gamepad south button takes off immediately");
                 Pad(default);
-                check(game.IsAirborne, "Gamepad south button performs a short jump on release");
                 Pad(new GamepadState().WithButton(GamepadButton.South));
                 check(!game.CanDoubleJump, "The same gamepad button executes the second jump");
+                Ready();
+                Keys(Key.Space);
+                check(game.IsAirborne && !game.JumpHoldActive, "Space jumps on press");
+                Ready();
+                Keys(Key.T);
+                check(game.JumpHoldActive && !game.IsAirborne, "T charges independently");
+                Keys();
+                check(game.IsAirborne,"T release launches");
+                Ready();
+                Pad(new GamepadState().WithButton(GamepadButton.Select));
+                Pad(new GamepadState().WithButton(GamepadButton.Select).WithButton(GamepadButton.South),.2f);
+                check(!game.ControlsOpen && game.JumpHoldActive, "Select plus south charges without opening guide");
+                Pad(default);
+                check(!game.ControlsOpen && game.IsAirborne, "Chord releases once");
                 Ready();
                 Pad(new GamepadState { leftStick = Vector2.left }.WithButton(GamepadButton.East));
                 check(game.IsRolling, "Gamepad east button rolls in the movement direction");
@@ -197,6 +211,7 @@ namespace BladeLab
                 Pad(new GamepadState { rightStick = Vector2.right }.WithButton(GamepadButton.LeftShoulder));
                 check(game.LastDashDistance > .1f, "Gamepad left shoulder blinks in the aimed direction");
                 Pad(new GamepadState().WithButton(GamepadButton.Select));
+                Pad(default);
                 check(game.ControlsOpen, "Gamepad view button opens its control guide");
                 Pad(new GamepadState().WithButton(GamepadButton.North));
                 check(game.ControlsOpen && game.MonstersEnabled && !game.IsCasting,

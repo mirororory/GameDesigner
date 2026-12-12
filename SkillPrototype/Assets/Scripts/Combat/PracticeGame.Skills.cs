@@ -34,7 +34,7 @@ namespace BladeLab
         private sealed class SkillBuff
         {
             internal int Stacks;
-            internal float Expires;
+            internal float Expires, NextPulse;
             internal SkillStatusDefinition Status;
             internal SkillDefinition Source;
             internal SkillCast Cast;
@@ -45,6 +45,8 @@ namespace BladeLab
         {
             internal readonly Dictionary<string, SkillDataValue> Data = new Dictionary<string, SkillDataValue>();
             internal SkillDefinition Definition;
+            internal SpellStats SpellSnapshot;
+            internal SpellActor MagicOwner;
             internal Vector3 Aim;
             internal string Node, WaitSignal;
             internal float ReadyAt;
@@ -58,6 +60,7 @@ namespace BladeLab
             internal int DispatchDepth;
             internal int Caster = CasterSkillTarget;
             internal string ActiveRuleId;
+            internal Dictionary<(MagicRule,int), (int count,float ready)> MagicUses;
             internal SkillDamageReceipt? CauseReceipt;
         }
 
@@ -101,17 +104,19 @@ namespace BladeLab
             for (int i = 0; i < equippedSkills.Length; i++)
                 if (equippedSkills[i] == skill) equippedSkills[i] = null;
             equippedSkills[(int)skill.EntryMove] = skill;
+            if(fighterArt && skill.EntryMove==SelectedMove && (skill.Spell || SpellCast!=null))RefreshSpell();
         }
 
         public void ClearSkills()
         {
+            ClearMagic();
             Array.Clear(equippedSkills, 0, equippedSkills.Length);
             passiveSkills.Clear();
             ResetSkillState();
         }
 
         public bool StartSkill(SkillDefinition skill, Vector3 direction)
-            => StartSkillCore(skill, direction);
+            => skill && skill.Spell ? skill==spellSkill && BeginSpell(fighter.position+direction) : StartSkillCore(skill, direction);
 
         private SkillDefinition EquippedSkill(SwordMove move) => ValidSkillMove(move) ? equippedSkills[(int)move] : null;
         private static bool ValidSkillMove(SwordMove move) => move >= SwordMove.Horizontal && move <= SwordMove.Spin;
@@ -392,6 +397,7 @@ namespace BladeLab
             SwordMove move = cast?.Move ?? run?.Definition.EntryMove ?? ActiveMove;
             RecordSkillEvent(run, trigger, key, move, target, cast?.Id ?? 0, time);
             if (run == null) return;
+            if(run?.Definition && run.Definition.Spell)return;
             var dispatch = (run.Definition, trigger);
             if (dispatchingSkillEvents.Count >= 16 || !dispatchingSkillEvents.Add(dispatch)) return;
             var previousTrigger = run.LastTrigger;
@@ -660,6 +666,7 @@ namespace BladeLab
             if (!TrySkillHealth(target, out int health) || health <= 0 || string.IsNullOrWhiteSpace(key.Item2) ||
                 status && status.SeparateBySkill && string.IsNullOrWhiteSpace(skillId)) return;
             float duration = status ? status.Duration : atom.Duration;
+            if(status && run?.SpellSnapshot!=null)duration*=MagicDuration(run,target);
             if (!float.IsFinite(duration) || duration < 0f) return;
             if (run != null) CommitSkillCost(run, cast);
             int limit = status ? Mathf.Clamp(status.MaxStacks, 1, 999) : 999;
@@ -675,6 +682,7 @@ namespace BladeLab
             {
                 Stacks = atom.Kind == SkillAtomKind.SetTag ? 1 :
                     Mathf.Min(limit, stacks + Mathf.RoundToInt(Mathf.Clamp(atom.Value, 1f, 999f))),
+                NextPulse = stacks>0 ? old.NextPulse : skillClock+(status?Mathf.Max(.05f,status.Interval):1),
                 Expires = expire, Status = status, Source = run?.Definition, Cast = cast, Caster = caster
             };
             skillBuffs[key] = buff;
@@ -700,8 +708,10 @@ namespace BladeLab
             SkillRun instigator = null, SkillCast cast = null)
         {
             var eventCast = cast ?? buff.Cast;
+            TriggerMagicStatus(buff,trigger,target);
             RecordWorkbenchSettlement(SkillTargetLabel(target), $"{key} · {trigger} · {buff.Stacks} 层", time, eventCast?.Id ?? 0);
             var source = buff.Source;
+            if(resolvingSpell || source && source.Spell || instigator?.SpellSnapshot!=null)return;
             if (source)
                 DispatchSkill(new SkillRun { Definition = source, Aim = fighter.forward, Caster = buff.Caster, Cast = buff.Cast },
                     buff.Cast, trigger, key, target, time);
@@ -819,10 +829,10 @@ namespace BladeLab
                 ApplySkillDamage(run, cast, DummySkillTarget, damage, center, atom.Key, time);
         }
 
-        private void ApplySkillDamage(SkillRun run, SkillCast cast, int target, int damage, Vector3 center, string source, float time)
+        private void ApplySkillDamage(SkillRun run, SkillCast cast, int target, int damage, Vector3 center, string source, float time, float knockback=.25f)
         {
             if (target == CasterSkillTarget || !SkillTargetPosition(target, out Vector3 position)) return;
-            Vector3 push = Ground(position - center).normalized * .25f;
+            Vector3 push = Ground(position - center).normalized * knockback;
             int castId = cast?.Id ?? 0;
             string key = string.IsNullOrEmpty(source) ? "SkillDamage" : source;
             if (target == DummySkillTarget)
@@ -879,6 +889,7 @@ namespace BladeLab
         private void DispatchSettlement(SkillRun run, SkillCast cast, SkillTrigger trigger, string key, int target,
             float time, SkillDamageReceipt receipt)
         {
+            if(run?.SpellSnapshot!=null || resolvingSpell)return;
             if (run != null)
             {
                 if (run.Cancelled)
@@ -899,7 +910,7 @@ namespace BladeLab
             DispatchSettlement(affectedCast?.Run, affectedCast, trigger, "Slime", CasterSkillTarget, time, receipt);
             foreach (var skill in equippedSkills)
             {
-                if (skill == active || !HasSkillReaction(skill, trigger, "Slime")) continue;
+                if (resolvingSpell || skill == active || !HasSkillReaction(skill, trigger, "Slime")) continue;
                 if (!skill.Validate(out _)) continue;
                 DispatchSkill(new SkillRun { Definition = skill, Aim = fighter.forward, CauseReceipt = receipt }, null,
                     trigger, "Slime", CasterSkillTarget, time);
@@ -1029,6 +1040,7 @@ namespace BladeLab
 
         private void ResetSkillState()
         {
+            pulses.Clear();
             foreach (var run in pendingSkillCosts)
                 Stamina = Mathf.Min(MaxStamina, Stamina + run.ReservedStamina);
             activeSkillCast = null;

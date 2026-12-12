@@ -164,6 +164,7 @@ namespace BladeLab.Editor
         {
             switch (action)
             {
+                case "Life": return 4;
                 case "Roll": return motion.Roll.Duration;
                 case "Dash": return PracticeGame.StreakDuration;
                 case "Walk":
@@ -212,8 +213,12 @@ namespace BladeLab.Editor
                 localViewForInputCheck = view;
                 RestorePreviewTransforms();
                 EnsureScene(data);
+                DrawSupportModel(action=="Life");
+                fighter.PreviewRig=default;
+                fighter.ContactSurfaces=Surfaces;
                 fighter.ExternalVisualClock = true;
                 fighter.HiddenAttachment = HiddenObject;
+                fighter.SetContacts(null,false,false,0,presentation);
                 fighter.SetVisualTime(presentation, VisualKey ?? action, seconds);
                 fighter.EditorPoseOverride = editPose;
                 CompleteClippingScan(data, action, gun, sword, move, gunOptions, direction, target, charge);
@@ -269,6 +274,8 @@ namespace BladeLab.Editor
 
             int control = GUIUtility.GetControlID(FocusType.Passive, view);
             if (renderer == null) return;
+            if (action=="Life") DrawRestGuides(view);
+            if (DrawContactHandle(view)) return;
             bool collisionEditing = HandleCollisionGuide(view);
             bool trajectoryEditing = !collisionEditing && DrawTrajectoryOverlay(view);
             if (PointerVisible && view.Contains(Event.current.mousePosition))
@@ -723,6 +730,7 @@ namespace BladeLab.Editor
             seconds = Mathf.Clamp(seconds, 0f, SelectedMotionDuration(action, data.Motion));
             switch (action)
             {
+                case "Life": PreviewRest(seconds);break;
                 case "Roll":
                     fighter.transform.rotation = Quaternion.LookRotation(direction == Vector3.zero ? Vector3.forward : direction);
                     game.BeginRollPreview(seconds);
@@ -748,11 +756,11 @@ namespace BladeLab.Editor
                     game.AdvanceWorkbenchMotion(seconds - secondJump, direction, false);
                     break;
                 case "ChargeJump":
-                    game.PressJump(direction);
+                    game.BeginChargedJump(direction);
                     float release = data.Motion.JumpChargeSeconds;
                     game.AdvanceWorkbenchMotion(Mathf.Min(seconds, release), Vector3.zero, false);
                     if (seconds < release) break;
-                    game.ReleaseJump(direction);
+                    game.ReleaseChargedJump(direction);
                     game.AdvanceWorkbenchMotion(seconds - release, direction, false);
                     break;
             }
@@ -1047,6 +1055,7 @@ namespace BladeLab.Editor
             internal bool Rotate = true;
             internal int Joint = 7;
             internal bool JointsActive = true;
+            internal bool RestPreview;
             private Vector2 target = new Vector2(0, 1.8f);
             private PracticeSettingsData settings;
             private void OnEnable() { Preview = new WorkbenchViewport(); settings = PracticeSettingsData.FromShared(SlashSettings.Default, false); }
@@ -1055,7 +1064,7 @@ namespace BladeLab.Editor
                 Preview.SetPoseEditing(Changed ? (RigAdjustment?)Pose : null,
                     JointsActive ? p => { Pose = p; Changed = true; } : (Action<RigAdjustment>)null,
                     Joint, Rotate, joint => { Joint = joint; JointsActive = true; Preview.ActiveAttachment = null; });
-                Preview.Draw(new Rect(0, 0, position.width, position.height), "Horizontal", settings, .2f, 0,
+                Preview.Draw(new Rect(0, 0, position.width, position.height), RestPreview?"Life":"Horizontal", settings, RestPreview?1.25f:.2f, 0,
                     new GunPreviewOptions(), ref target, null);
             }
             private void OnDisable() => Preview.Dispose();
@@ -1580,6 +1589,7 @@ namespace BladeLab.Editor
             drag = Drag.None;
             if (game != null) game.ReleaseWorkbench();
             ReleaseSandboxModels();
+            seatArt?.Release();seatArt=null;seatPieces=null;
             ArenaArtParts.DestroyOwned(guideMaterial);
             DisposeRotationMeshes();
             renderer.Cleanup();

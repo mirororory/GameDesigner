@@ -73,6 +73,7 @@ namespace BladeLab
         public SwordMove EntryMove;
         public SlashDefinition EntryAction;
         public bool Passive;
+        public SpellDefinition Spell;
         [Min(0f)] public float StaminaCost;
         [Min(0f)] public float Cooldown;
         public bool RefundOnInterrupt;

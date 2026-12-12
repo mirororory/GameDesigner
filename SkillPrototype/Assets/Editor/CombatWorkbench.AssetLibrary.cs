@@ -23,7 +23,7 @@ namespace BladeLab.Editor
         private string lastLibraryFilter;
         private static readonly string[] SocketLabels = { "右手", "左手", "头部", "身体", "地面", "接触点", "枪口", "武器" };
         private static readonly string[] AssetTypes = { "全部", "模型", "人物", "动作", "声音", "特效", "收藏", "最近", "装备", "关卡", "状态图", "技能", "敌人原型", "状态效果" };
-        private string VisualKey => Sword && !string.IsNullOrEmpty(Shown.Get((SwordMove)action).VisualKey) ? Shown.Get((SwordMove)action).VisualKey : Id;
+        private string VisualKey => lifeAction ? Postures.Keys[(int)restPose] : Sword && !string.IsNullOrEmpty(Shown.Get((SwordMove)action).VisualKey) ? Shown.Get((SwordMove)action).VisualKey : Id;
         private ActionVisuals Visuals => ShownPresentation ? ShownPresentation.FindVisuals(VisualKey) : null;
         private VisualAttachment SelectedObject => Visuals?.Objects.Find(obj => obj.Id == selectedObjectId);
         private ActionVisuals EnsureVisuals()
@@ -209,7 +209,7 @@ namespace BladeLab.Editor
                 }
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    if ((librarySelection is WorkbenchGraph or SkillDefinition or SlashDefinition or LevelLayout or EnemyArchetype or WeaponActionSet or CombatPresentation) &&
+                    if ((librarySelection is MagicAsset or SkillStatusDefinition or WorkbenchGraph or SkillDefinition or SlashDefinition or LevelLayout or EnemyArchetype or WeaponActionSet or CombatPresentation) &&
                         GUILayout.Button("打开编辑", WorkbenchChrome.Secondary))
                         OpenReference(librarySelection);
                     if (GUILayout.Button("添加到…", WorkbenchChrome.Standard)) AssetMenu(librarySelection);
@@ -267,7 +267,8 @@ namespace BladeLab.Editor
 
         private void OpenReference(Object asset)
         {
-            if (asset is SkillDefinition skill) ShowSkill(skill);
+            if(asset is MagicAsset || asset is SkillStatusDefinition) OpenMagic((ScriptableObject)asset);
+            else if (asset is SkillDefinition skill) ShowSkill(skill);
             else if (asset is WorkbenchGraph graph) ShowGraph(graph);
             else if (asset is SlashDefinition definition) { if (ResolvePoseDraft()) SelectResourceAction(definition); }
             else if (asset is LevelLayout layout) OpenLevel(layout);
@@ -284,7 +285,7 @@ namespace BladeLab.Editor
         internal static void OpenAssetFromManager(Object asset)
         {
             if (!WorkbenchAssetCatalog.IsUsable(asset)) return;
-            if (asset is WorkbenchGraph or SkillDefinition or SlashDefinition or LevelLayout or EnemyArchetype or WeaponActionSet or CombatPresentation)
+            if (asset is MagicAsset or SkillStatusDefinition or WorkbenchGraph or SkillDefinition or SlashDefinition or LevelLayout or EnemyArchetype or WeaponActionSet or CombatPresentation)
             {
                 var window = GetWorkbench();
                 window.EnsureDraft();
@@ -403,6 +404,8 @@ namespace BladeLab.Editor
         }
         private void SetCharacter(GameObject model)
         {
+            if (model && PrivateAvatarGuard.IsPrivate(AssetDatabase.GetAssetPath(model)))
+            { status="私有资源请从角色移动面板试穿"; return; }
             if (model && !WorkbenchAssetCatalog.IsUsable(model)) { status = "请先在资产管理器中手动入库。"; return; }
             var rig = model ? model.GetComponentInChildren<Animator>(true) : null;
             if (model && (!rig || !rig.avatar || !rig.avatar.isValid || !rig.avatar.isHuman))
@@ -412,6 +415,8 @@ namespace BladeLab.Editor
         }
         private void ReplaceModel(GameObject model)
         {
+            if (model && PrivateAvatarGuard.IsPrivate(AssetDatabase.GetAssetPath(model)))
+            { status="私有资源请从角色移动面板试穿"; return; }
             if (model && !WorkbenchAssetCatalog.IsUsable(model)) { status = "请先在资产管理器中手动入库。"; return; }
             if (SelectedObject == null || lockedObjects.Contains(selectedObjectId)) return;
             EditVisuals("替换模型"); SelectedObject.Model = model;

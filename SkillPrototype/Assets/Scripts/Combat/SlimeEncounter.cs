@@ -55,7 +55,9 @@ namespace BladeLab
             Reset(Vector3.zero);
         }
 
-        public void Reset(Vector3 playerGround)
+        public void Reset(Vector3 playerGround) => Reset(playerGround, false);
+
+        internal void Reset(Vector3 playerGround, bool keepRange)
         {
             if (disposed)
                 return;
@@ -64,7 +66,7 @@ namespace BladeLab
             lastPlayer = playerGround;
             ClearOrbs();
             foreach (SlimeAgent slime in slimes)
-                slime.Reset(playerGround);
+                if (!keepRange || !slime.IsRangeTarget) slime.Reset(playerGround);
         }
 
         public void SetEnabled(bool enabled)
@@ -157,7 +159,7 @@ namespace BladeLab
                 if (!slime.InWorkbenchGroup) continue;
                 SlimePhase previous = slime.Phase;
                 float progress = slime.PhaseProgress;
-                slime.Tick(dt, playerStart, playerEnd, impacts, launches, game);
+                slime.Tick(dt * (game ? game.MagicSpeed(slime) : 1), playerStart, playerEnd, impacts, launches, game);
                 bool nextHop = previous == SlimePhase.Approach && slime.Phase == SlimePhase.Approach
                     && slime.PhaseProgress < progress;
                 if (previous == slime.Phase && !nextHop) continue;

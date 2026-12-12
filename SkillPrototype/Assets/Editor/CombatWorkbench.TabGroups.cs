@@ -23,7 +23,7 @@ namespace BladeLab.Editor
             FloatTool.Scene, FloatTool.Sandbox, FloatTool.Dish, FloatTool.Assets, FloatTool.Resources, FloatTool.Library,
             FloatTool.AssetPreview, FloatTool.Parameters, FloatTool.DishInspector, FloatTool.Actions, FloatTool.Objects,
             FloatTool.Timeline, FloatTool.View, FloatTool.Graph, FloatTool.Level, FloatTool.Trial, FloatTool.Assistant,
-            FloatTool.Issues, FloatTool.Recovery
+            FloatTool.Magic, FloatTool.Issues, FloatTool.Recovery
         };
 
         private FloatLayout initializedGroups;

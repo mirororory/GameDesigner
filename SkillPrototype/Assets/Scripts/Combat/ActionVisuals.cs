@@ -59,6 +59,7 @@ namespace BladeLab
     {
         public string Key;
         public List<VisualAttachment> Objects = new List<VisualAttachment>();
+        public List<LimbContactTrack> Contacts = new List<LimbContactTrack>();
         public List<VisualClip> Clips = new List<VisualClip>();
         public List<VisualGroup> Groups = new List<VisualGroup>();
         public ActionScore Pose = new ActionScore();
@@ -89,6 +90,7 @@ namespace BladeLab
             foreach (var obj in Objects)
                 foreach (var span in obj.Windows) end = Mathf.Max(end, span.End);
             foreach (var clip in Clips) end = Mathf.Max(end, clip.First + Mathf.CeilToInt(clip.Length * 60));
+            if (Contacts != null) foreach (var track in Contacts) end=Mathf.Max(end,track.End);
             foreach (var key in Pose.Poses) end = Mathf.Max(end, Mathf.CeilToInt(key.Time * 60));
             return end / 60f;
         }

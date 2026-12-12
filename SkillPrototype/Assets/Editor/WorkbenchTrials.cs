@@ -76,6 +76,7 @@ namespace BladeLab.Editor
             }
             else
             {
+                if(GUILayout.Button("魔法试验 · 法杖与施法", WorkbenchChrome.Standard)) CombatWorkbench.OpenMagicWorkbench();
                 DrawGraphBindings();
                 if(graphBindingFold)DrawCases(settingsJson,presentation);
                 string previous=SessionState.GetString(Session+"LastInput","");

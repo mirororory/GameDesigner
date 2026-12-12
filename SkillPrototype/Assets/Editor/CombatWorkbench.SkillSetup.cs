@@ -19,7 +19,7 @@ namespace BladeLab.Editor
             if (!source) return;
             var skill = WorkbenchDocumentStore.Edit(source);
             var data = new SerializedObject(skill);
-            foreach (string key in new[]{"DisplayName","EntryMove","EntryAction","Passive","RefundOnInterrupt","EntryAction","FlowTrigger","FlowEventId","BaseDamageScale","EntryEvents","StaminaCost","Cooldown","RequiredTag","BlockedTag","Flow","Rules"})
+            foreach (string key in new[]{"DisplayName","Spell","EntryMove","EntryAction","Passive","RefundOnInterrupt","EntryAction","FlowTrigger","FlowEventId","BaseDamageScale","EntryEvents","StaminaCost","Cooldown","RequiredTag","BlockedTag","Flow","Rules"})
             {
                 var prop = data.FindProperty(key);
                 if (prop != null) WorkbenchChrome.PropertyField(prop,true);

@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b0d022a8e2ef4608a90b7e361d6626cd, type: 3}
+  m_Name: "\u5927\u578B\u4EEA\u5F0F\u78E8\u635F"
+  m_EditorClassIdentifier: 
+  Title: "\u5927\u578B\u4EEA\u5F0F\u78E8\u635F"
+  Description: 
+  Icon: {fileID: 0}
+  Tags: []
+  Start: 1
+  Step: 0.8
+  Launch: 3
+  Load: 1

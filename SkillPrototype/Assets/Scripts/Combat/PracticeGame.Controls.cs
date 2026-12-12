@@ -19,7 +19,39 @@ namespace BladeLab
         private Gamepad activePad;
         private Vector3 padAim;
         private bool padAimSet, padSprint;
-        private bool controlsOpen;
+        private bool controlsOpen, guideConsumed, chordCharging;
+        private void JumpInput(ButtonControl jump, ButtonControl charge, bool chord, Vector3 move)
+        {
+            bool chordPress = chord && Pressed(jump);
+            if (chordPress || Pressed(charge))
+            {
+                if (chordPress) { guideConsumed = true; chordCharging = true; }
+                CaptureButton(TakeInput.ChargeJump);
+                if (!IsAirborne) BeginChargedJump(move);
+                ReportWorkbenchInput("ChargeJump", JumpHoldActive, "独立蓄力");
+            }
+            else if (Pressed(jump))
+            {
+                bool second = IsAirborne && !walkedOff;
+                bool allowed = !IsAirborne ? JumpAllowed && !JumpHoldActive : CanDoubleJump || graceLeft > 0;
+                CaptureButton(TakeInput.Jump);
+                PressJump(move);
+                ReportWorkbenchInput(second ? "DoubleJump" : "Jump", allowed, traversal.Active ? "翻越" : second ? "二段跳" : "起跳",
+                    allowed ? null : "当前动作无法起跳或已缓存");
+            }
+            bool up = jump != null && jump.wasReleasedThisFrame;
+            if ((chordCharging && up) || (charge != null && charge.wasReleasedThisFrame))
+            {
+                chordCharging = false;
+                CaptureButton(TakeInput.ChargeJumpUp);
+                ReleaseChargedJump(move);
+            }
+            else if (up)
+            {
+                CaptureButton(TakeInput.JumpUp);
+                ReleaseJump(move);
+            }
+        }
 
         public bool MouseSwordControls { get; private set; }
         public bool ControlsOpen => controlsOpen;
@@ -80,6 +112,8 @@ namespace BladeLab
             ForgetSwordInput();
             if (!IsPosePreview) CancelCharge();
             ClearGunInput();
+            chordCharging = false;
+            CloseRestWheel();
             ClearBufferedInput();
         }
 
@@ -109,7 +143,8 @@ namespace BladeLab
                 || Pressed(pad.buttonEast) || Pressed(pad.leftShoulder) || Pressed(pad.leftStickButton) || Pressed(pad.rightStickButton)
                 || Pressed(pad.leftTrigger) || Pressed(pad.rightTrigger) || pad.dpad.ReadValue() != Vector2.zero
                 || sword?.device == pad || (AuthoredBindings?.Pressed(WorkbenchInputProfile.Gamepad, null, null, pad) ?? false));
-            bool desktopAction = keys.sqrMagnitude > 0f || Pressed(keyboard?.zKey) || Pressed(keyboard?.xKey)
+            bool desktopAction = MagicActive && (Pressed(keyboard?.jKey) || Pressed(keyboard?.kKey) || Pressed(keyboard?.lKey))
+                || keys.sqrMagnitude > 0f || Pressed(keyboard?.tKey) || Pressed(keyboard?.yKey) || Pressed(keyboard?.bKey) || Pressed(keyboard?.nKey) || Pressed(keyboard?.zKey) || Pressed(keyboard?.xKey)
                 || Pressed(keyboard?.rKey) || Pressed(keyboard?.gKey) || Pressed(keyboard?.spaceKey)
                 || Pressed(keyboard?.leftCtrlKey) || Pressed(keyboard?.rightCtrlKey)
                 || (sword != null && sword.device != pad)
@@ -131,7 +166,10 @@ namespace BladeLab
                 SetMouseSwordControls(!MouseSwordControls);
                 return;
             }
-            if (Pressed(DesktopButton(WorkbenchInput.Guide, keyboard?.f1Key, onField)) || Pressed(PadControl(WorkbenchInput.Guide, pad?.selectButton)))
+            var guidePad = PadControl(WorkbenchInput.Guide, pad?.selectButton);
+            if (Pressed(guidePad)) guideConsumed = false;
+            if (Pressed(DesktopButton(WorkbenchInput.Guide, keyboard?.f1Key, onField)) ||
+                guidePad != null && guidePad.wasReleasedThisFrame && !guideConsumed)
             {
                 SetControlsOpen(!controlsOpen);
                 return;
@@ -174,24 +212,32 @@ namespace BladeLab
                 if (!workbenchAutomatic) CancelJumpHold();
             }
 
+            if (Pressed(DesktopButton(WorkbenchInput.ViewMode, keyboard?.yKey, onField)) ||
+                Pressed(PadControl<ButtonControl>(WorkbenchInput.ViewMode,null)))
+                SetExploration(!requestedExploration);
             bool padActive = PrefersGamepad;
-            if (Pressed(DesktopButton(WorkbenchInput.Pistol, keyboard?.zKey, onField))) { TakeWorkbenchControl(); ToggleGun(GunKind.Pistol); }
-            else if (Pressed(DesktopButton(WorkbenchInput.MachineGun, keyboard?.xKey, onField))) { TakeWorkbenchControl(); ToggleGun(GunKind.MachineGun); }
-            else if (Pressed(keyboard?.digit6Key) || Pressed(PadControl(WorkbenchInput.Pistol, pad?.dpad.right)))
-            { TakeWorkbenchControl(); SelectGun(GunKind.Pistol); }
-            else if (Pressed(keyboard?.digit7Key) || Pressed(PadControl(WorkbenchInput.MachineGun, pad?.dpad.up)))
-            { TakeWorkbenchControl(); SelectGun(GunKind.MachineGun); }
-            else if (Pressed(PadControl(WorkbenchInput.Holster, pad?.dpad.left)))
-            { TakeWorkbenchControl(); SelectGun(GunKind.None); }
-            else if (keyboard != null)
+            if (ReadRestWheel(dt,DesktopButton(WorkbenchInput.Crouch,keyboard?.bKey,onField),
+                PadControl(WorkbenchInput.Crouch,pad?.rightStickButton),pointer,aimStick)) return;
+            if (!traversal.Active && !Rest.Active)
             {
-                for (int i = 0; i < NumberMoves.Length; i++)
-                    if (Pressed(keyboard[NumberMoves[i]]))
-                    {
-                        TakeWorkbenchControl();
-                        SelectMove((SwordMove)i);
-                        break;
-                    }
+                if (Pressed(DesktopButton(WorkbenchInput.Pistol, keyboard?.zKey, onField))) { TakeWorkbenchControl(); ToggleGun(GunKind.Pistol); }
+                else if (Pressed(DesktopButton(WorkbenchInput.MachineGun, keyboard?.xKey, onField))) { TakeWorkbenchControl(); ToggleGun(GunKind.MachineGun); }
+                else if (Pressed(keyboard?.digit6Key) || Pressed(PadControl(WorkbenchInput.Pistol, pad?.dpad.right)))
+                { TakeWorkbenchControl(); SelectGun(GunKind.Pistol); }
+                else if (Pressed(keyboard?.digit7Key) || Pressed(PadControl(WorkbenchInput.MachineGun, pad?.dpad.up)))
+                { TakeWorkbenchControl(); SelectGun(GunKind.MachineGun); }
+                else if (Pressed(PadControl(WorkbenchInput.Holster, pad?.dpad.left)))
+                { TakeWorkbenchControl(); SelectGun(GunKind.None); }
+                else if (keyboard != null)
+                {
+                    for (int i = 0; i < NumberMoves.Length; i++)
+                        if (Pressed(keyboard[NumberMoves[i]]))
+                        {
+                            TakeWorkbenchControl();
+                            SelectMove((SwordMove)i);
+                            break;
+                        }
+                }
             }
             // Shared triggers are interpreted using the weapon equipped at the moment of the press.
             bool step = Pressed(DesktopButton(WorkbenchInput.Step, keyboard?.periodKey, onField)) || Pressed(PadControl<ButtonControl>(WorkbenchInput.Step, null));
@@ -203,6 +249,14 @@ namespace BladeLab
             }
 
             Vector3 movement = padActive ? WorldStick(stick) : keys;
+            if (Exploring && !Paused)
+            {
+                Vector2 orbit = padActive ? aimStick * (150 * dt) : onField ? mouse.delta.ReadValue() * .16f : Vector2.zero;
+                view.Orbit(orbit);
+                movement = view.Rotate(movement);
+            }
+            ButtonControl chargeJump = padActive ? PadControl<ButtonControl>(WorkbenchInput.ChargeJump, null)
+                : DesktopButton(WorkbenchInput.ChargeJump, keyboard?.tKey, onField);
             if (padActive && stick.sqrMagnitude <= .01f) padSprint = false;
             if (padActive && stick.sqrMagnitude > .01f && Pressed(PadControl(WorkbenchInput.Sprint, pad.leftStickButton))) padSprint = !padSprint;
             bool sprint = padActive ? padSprint : Held(DesktopButton(WorkbenchInput.Sprint, keyboard?.leftShiftKey, onField))
@@ -220,15 +274,66 @@ namespace BladeLab
             bool fireAllowed = padActive || onField || fire?.device is Keyboard;
             bool aimAllowed = padActive || onField || aimButton?.device is Keyboard;
             bool takingControl = movement.sqrMagnitude > .01f || aimStick.sqrMagnitude > .01f
-                || sword != null || Pressed(jump) || roll || dash || reload || interrupt
+                || sword != null || Pressed(chargeJump) || Pressed(jump) || roll || dash || reload || interrupt
                 || fireAllowed && Pressed(fire) || aimAllowed && Pressed(aimButton);
             if (UpdateWorkbenchTrial(dt, takingControl, step) || UpdateGunTrial(takingControl, step)) return;
 
             currentMovementInput = movement;
             Vector3 aim = fighter.forward;
             bool hasAim = padActive ? ReadPadAim(aimStick, movement, out aim) : TryGetAim(pointer, onField, out aim);
+            if (Exploring && SelectedGun == GunKind.None && !MagicActive)
+            {
+                hasAim = false;
+                aim = fighter.forward;
+            }
             Vector3 direction = hasAim ? aim : fighter.forward;
-            BeginControlFrame(movement,direction,hasAim,sprint);
+            BeginControlFrame(movement,direction,hasAim,sprint && !MagicActive);
+            if (Rest.Active && !Paused)
+            {
+                if (tapCycle || tapCrouch || Pressed(jump) || sword!=null || roll || dash || interrupt ||
+                    Pressed(DesktopButton(WorkbenchInput.Prone,keyboard?.nKey,onField))) SubmitRest(CharacterPosture.Stand);
+                EndControlFrame(dt);
+                Advance(dt,movement,false,false);
+                return;
+            }
+            if (traversal.Active)
+            {
+                EndControlFrame(!Paused ? dt : 0);
+                if (!Paused) Advance(dt, movement, false, sprint);
+                return;
+            }
+            if (practiceLevel && !Paused)
+            {
+                bool cycle = tapCycle;
+                if (Pressed(DesktopButton(WorkbenchInput.Prone, keyboard?.nKey, onField)) ||
+                    Pressed(PadControl<ButtonControl>(WorkbenchInput.Prone, null)) || cycle && Stance != PlayerStance.Standing)
+                {
+                    CaptureButton(TakeInput.Prone);
+                    TryStance(PlayerStance.Prone);
+                }
+                else if (cycle || tapCrouch)
+                {
+                    CaptureButton(TakeInput.Crouch);
+                    TryStance(PlayerStance.Crouching);
+                }
+            }
+            if(MagicActive)
+            {
+                if(!Paused)
+                {
+                    StaffInput(Held(DesktopButton(WorkbenchInput.Infuse,keyboard?.jKey,onField)) || Held(PadControl<ButtonControl>(WorkbenchInput.Infuse,null)),
+                        Pressed(DesktopButton(WorkbenchInput.SwapStaff,keyboard?.kKey,onField)) || Pressed(PadControl<ButtonControl>(WorkbenchInput.SwapStaff,null)),
+                        Pressed(DesktopButton(WorkbenchInput.RepairStaff,keyboard?.lKey,onField)) || Pressed(PadControl<ButtonControl>(WorkbenchInput.RepairStaff,null)));
+                    SpellInput(direction,hasAim,fireAllowed && Pressed(fire),fire!=null && fire.wasReleasedThisFrame || !padActive && mouse!=null && mouse.leftButton.wasReleasedThisFrame && fire==null,
+                        interrupt || aimAllowed && Pressed(aimButton));
+                    if(roll) TryControlRoll(movement);
+                    if (SpellCast?.Busy != true) JumpInput(jump, chargeJump, padActive && chargeJump == null && Held(guidePad), movement);
+                }
+                EndControlFrame(step ? StepSeconds : !Paused ? dt : 0);
+                if(step)Step();
+                else if(!Paused)Advance(dt,movement,false,false);
+                return;
+            }
             if (SelectedGun != GunKind.None)
                 ReadGunPointers(fire, aimButton, fireAllowed, aimAllowed, hasAim,
                     padActive ? direction.normalized * SelectedGunSettings.Range : aim);
@@ -242,23 +347,7 @@ namespace BladeLab
                 TickSwordInput(sword, move, direction, onField, dt / Mathf.Max(.01f, Speed));
             else if (!Paused && SelectedGun != GunKind.None) ReadGunInput(fire, fireAllowed, reload);
 
-            if (!Paused)
-            {
-                if (Pressed(jump))
-                {
-                    bool airborne = IsAirborne;
-                    bool allowed = airborne ? CanDoubleJump : JumpAllowed && !JumpHoldActive;
-                    CaptureButton(TakeInput.Jump); PressJump(movement);
-                    ReportWorkbenchInput(airborne ? "DoubleJump" : "Jump", allowed, airborne ? "二段跳" : "跳跃准备",
-                        airborne ? "超出二段跳窗口或当前状态无法起跳" : null);
-                }
-                if (jump != null && jump.wasReleasedThisFrame && JumpHoldActive)
-                {
-                    string action = JumpCharge01 > 0f ? "ChargeJump" : "Jump";
-                    CaptureButton(TakeInput.JumpUp); ReleaseJump(movement);
-                    ReportWorkbenchInput(action, IsAirborne, "释放跳跃");
-                }
-            }
+            if (!Paused) JumpInput(jump, chargeJump, padActive && chargeJump == null && Held(guidePad), movement);
             EndControlFrame(step ? StepSeconds : !Paused && UnityEngine.Rendering.SplashScreen.isFinished ? dt : 0f);
             if (step) Step();
             else if (!Paused && UnityEngine.Rendering.SplashScreen.isFinished)

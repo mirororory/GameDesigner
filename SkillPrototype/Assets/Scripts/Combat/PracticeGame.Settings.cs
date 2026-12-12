@@ -159,7 +159,7 @@ namespace BladeLab
     [Serializable]
     internal sealed class PracticeSettingsData
     {
-        internal const int FormatVersion = 8;
+        internal const int FormatVersion = 9;
         private const int GunFormatVersion = 5;
         private const int SpinFormatVersion = 4;
         private static readonly SwordMove[] Moves =

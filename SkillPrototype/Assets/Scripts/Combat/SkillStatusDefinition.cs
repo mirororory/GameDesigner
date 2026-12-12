@@ -12,6 +12,11 @@ namespace BladeLab
         [Min(0)] public float Duration = 5;
         public SkillRefreshMode Refresh;
         public bool Dispellable = true;
+        [InspectorName("状态图标")] public Texture2D Icon;
+        [InspectorName("负面状态")] public bool Negative;
+        [Range(0,1),InspectorName("减速比例，1 冻结")] public float Slow;
+        [Min(.05f),InspectorName("周期秒数")] public float Interval = 1;
+        [InspectorName("状态效果")] public MagicEffectDefinition[] Effects = Array.Empty<MagicEffectDefinition>();
         public bool SeparateBySkill;
         public bool SeparateByCaster;
         public string[] GrantedTags = Array.Empty<string>();

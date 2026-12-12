@@ -109,6 +109,22 @@ namespace BladeLab.Editor
 
         private static void DrawBlocking(ref LevelElement element)
         {
+            ref var interaction=ref element.Interaction;
+            interaction.Use=(SurfaceUse)EditorGUILayout.Popup("生活交互",(int)interaction.Use,
+                new[]{"几何自动判断","椅凳","长椅","沙发","围墙与台沿","墙面倚靠","栏杆","桌面","床榻","禁止坐靠"});
+            if (interaction.Use!=SurfaceUse.Disabled)
+            {
+                interaction.ManualOnly=EditorGUILayout.Toggle("仅主动选择",interaction.ManualOnly);
+                if (interaction.Furniture)
+                {
+                    EditorGUILayout.HelpBox("座面顶为基准，局部 +Z 指向座椅前方。下列尺寸以米为单位。",MessageType.Info);
+                    interaction.BackHeight=Mathf.Max(0,EditorGUILayout.FloatField("靠背高度",interaction.BackHeight));
+                    interaction.BackAngle=EditorGUILayout.Slider("靠背后倾",interaction.BackAngle,0,18);
+                    interaction.ArmHeight=Mathf.Max(0,EditorGUILayout.FloatField("扶手高度",interaction.ArmHeight));
+                    interaction.FootRest=Mathf.Max(0,EditorGUILayout.FloatField("脚踏离地",interaction.FootRest));
+                }
+                interaction.Offset=EditorGUILayout.Vector3Field("局部落点微调",interaction.Offset);
+            }
             LevelCollisionChannel original = element.EffectiveBlocking;
             element.OverrideBlocking = EditorGUILayout.Toggle("自定义环境阻挡", element.OverrideBlocking);
             if (!element.OverrideBlocking) return;

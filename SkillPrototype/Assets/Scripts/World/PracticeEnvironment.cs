@@ -16,6 +16,7 @@ namespace BladeLab
     {
         public string BlockerId;
         public BoxCollider Collider;
+        public InteractionSurface Interaction;
         public LevelCollisionChannel Channels;
     }
 
@@ -34,7 +35,7 @@ namespace BladeLab
         }
     }
 
-    public sealed class PracticeEnvironment : MonoBehaviour, IPracticeEnvironment
+    public sealed partial class PracticeEnvironment : MonoBehaviour, IPracticeEnvironment
     {
         private const float Skin = .015f;
         private const float WalkSample = .12f;
@@ -70,38 +71,71 @@ namespace BladeLab
             return (found.Channels & channel) != 0;
         }
 
-        public bool GroundAt(Vector3 position, out RaycastHit ground)
+        public readonly struct GroundLimits
+        {
+            public readonly float Step, NormalY;
+            public GroundLimits(float step, float slope)
+            {
+                Step = step;
+                NormalY = Mathf.Cos(slope * Mathf.Deg2Rad);
+            }
+            public bool Walkable(Vector3 normal) => normal.y + 1e-5f >= NormalY;
+        }
+
+        public GroundLimits DefaultLimits => new GroundLimits(StepHeight, MaxSlope);
+
+        public bool GroundAt(Vector3 position, out RaycastHit ground) => GroundAt(position, out ground, DefaultLimits);
+
+        private bool GroundAt(Vector3 position, out RaycastHit ground, GroundLimits limits)
         {
             ground = default;
             float nearest = float.PositiveInfinity;
-            var ray = new Ray(position + Vector3.up * (StepHeight + .1f), Vector3.down);
+            var ray = new Ray(position + Vector3.up * (limits.Step + .1f), Vector3.down);
             foreach (var hit in Physics.RaycastAll(ray, 30f, GroundLayers, QueryTriggerInteraction.Ignore))
             {
                 if (hit.distance >= nearest || !Matches(hit.collider, LevelCollisionChannel.Movement, out _)) continue;
                 ground = hit;
                 nearest = hit.distance;
             }
-            return ground.collider && IsWalkable(ground.normal);
+            return ground.collider && limits.Walkable(ground.normal);
         }
 
-        private bool IsWalkable(Vector3 normal) => normal.y >= Mathf.Cos(MaxSlope * Mathf.Deg2Rad);
-
-        public bool GroundForCapsule(Vector3 feet, float radius, out RaycastHit ground)
+        public bool GroundForCapsule(Vector3 feet, float radius, out RaycastHit ground, GroundLimits? options = null)
         {
-            bool found = GroundAt(feet, out ground);
-            if (found && ground.point.y >= feet.y - Skin) return true;
-            Vector3 origin = feet + Vector3.up * (radius + Skin * 2f);
-            foreach (var hit in Physics.SphereCastAll(origin, radius, Vector3.down, StepHeight + Skin * 2f,
-                         GroundLayers, QueryTriggerInteraction.Ignore))
+            var limits = options ?? DefaultLimits;
+            bool found = GroundAt(feet, out ground, limits);
+            // A round capsule reaches an incline before the ray under its centre does.
+            // Sweep from above the step limit so an existing overlap cannot hide the true surface normal.
+            bool centerSupported = found && ground.point.y >= feet.y - Skin;
+            float lift = limits.Step + Skin * 2f;
+            Vector3 origin = feet + Vector3.up * (radius + lift);
+            int count = GroundSweep(origin, radius, lift + limits.Step);
+            for (int i=0; i<count; i++)
             {
+                var hit = groundHits[i];
                 if (hit.distance <= .00001f || hit.normal.y <= .00001f ||
-                    !Matches(hit.collider, LevelCollisionChannel.Movement, out _) ||
-                    found && hit.point.y <= ground.point.y) continue;
-                if (!IsWalkable(hit.normal))
+                    !Matches(hit.collider, LevelCollisionChannel.Movement, out _)) continue;
+                if (limits.Walkable(hit.normal) && hit.normal.y < .99999f)
+                {
+                    // Sphere casts at the edges of level steps report a bevel. Only lift on an actual plane.
+                    var ray = new Ray(hit.point + Vector3.up * .05f, Vector3.down);
+                    if (hit.collider.Raycast(ray, out var plane, .1f) && plane.normal.y < .99999f &&
+                        limits.Walkable(plane.normal) && Vector3.Dot(plane.normal,hit.normal)>.999f)
+                    {
+                        var point = feet;
+                        point.y = origin.y - hit.distance - radius;
+                        hit.point = point;
+                        hit.normal = plane.normal;
+                    }
+                    else if (centerSupported) continue;
+                }
+                else if (centerSupported) continue;
+                if (found && hit.point.y <= ground.point.y) continue;
+                if (!limits.Walkable(hit.normal))
                 {
                     // A rounded foot can touch the edge of a flat step with a steep contact normal.
                     Vector3 inset = hit.point - Vector3.ProjectOnPlane(hit.normal, Vector3.up) * Skin;
-                    if (!GroundAt(inset, out var top) || top.collider != hit.collider ||
+                    if (!GroundAt(inset, out var top, limits) || top.collider != hit.collider ||
                         Mathf.Abs(top.point.y - hit.point.y) > Skin * 2f) continue;
                 }
                 ground = hit;
@@ -117,30 +151,38 @@ namespace BladeLab
         }
 
         private bool CapsuleContact(Vector3 feet, Vector3 delta, float radius, float height, bool horizontal,
-            out LevelCollisionHit contact)
+            out LevelCollisionHit contact, GroundLimits limits)
         {
             contact = default;
             float distance = delta.magnitude;
             if (distance < .000001f) return false;
             Capsule(feet, radius, height, out Vector3 bottom, out Vector3 top);
             return Closest(Physics.CapsuleCastAll(bottom, top, radius, delta / distance, distance,
-                ObstacleLayers, QueryTriggerInteraction.Ignore), distance, LevelCollisionChannel.Movement, horizontal, out contact);
+                ObstacleLayers, QueryTriggerInteraction.Ignore), distance, LevelCollisionChannel.Movement, horizontal, out contact, limits);
         }
 
         private bool Closest(RaycastHit[] hits, float distance, LevelCollisionChannel channel, bool ignoreWalkable,
-            out LevelCollisionHit contact)
+            out LevelCollisionHit contact, GroundLimits limits)
         {
             contact = default;
             float nearest = float.PositiveInfinity;
             foreach (var hit in hits)
             {
-                if ((ignoreWalkable && IsWalkable(hit.normal) || hit.distance > nearest) ||
+                if ((ignoreWalkable && limits.Walkable(hit.normal) || hit.distance > nearest) ||
                     !Matches(hit.collider, channel, out string id)) continue;
                 if (hit.distance == nearest && string.CompareOrdinal(id, contact.BlockerId) >= 0) continue;
                 nearest = hit.distance;
                 contact = new LevelCollisionHit(id, hit.point, hit.normal, distance > 0f ? hit.distance / distance : 0f);
             }
             return nearest < float.PositiveInfinity;
+        }
+
+        internal bool CanOccupy(Vector3 feet, float radius, float height)
+        {
+            Capsule(feet, radius, height, out var bottom, out var top);
+            foreach (Collider other in Physics.OverlapCapsule(bottom, top, radius, ObstacleLayers, QueryTriggerInteraction.Ignore))
+                if (Matches(other, LevelCollisionChannel.Movement, out _)) return false;
+            return true;
         }
 
         public Vector3 ResolveOverlap(Vector3 feet, float radius, float height, out LevelCollisionHit contact)
@@ -183,14 +225,15 @@ namespace BladeLab
         }
 
         public Vector3 MoveCapsule(Vector3 feet, Vector3 delta, float radius, float height, bool grounded,
-            bool requireGround, bool slide, out LevelCollisionHit contact)
+            bool requireGround, bool slide, out LevelCollisionHit contact, GroundLimits? options = null)
         {
+            var limits = options ?? DefaultLimits;
             contact = default;
             bool horizontal = Mathf.Abs(delta.y) < .000001f;
             if (delta.sqrMagnitude < .000000000001f) return feet;
             if (!horizontal)
             {
-                if (!CapsuleContact(feet, delta, radius, height, false, out contact)) return feet + delta;
+                if (!CapsuleContact(feet, delta, radius, height, false, out contact, limits)) return feet + delta;
                 return feet + delta.normalized * Mathf.Max(0f, delta.magnitude * contact.Fraction - Skin);
             }
 
@@ -200,9 +243,9 @@ namespace BladeLab
             for (int i = 0; i < count; i++)
             {
                 Vector3 next = feet + increment;
-                if (CapsuleContact(feet, increment, radius, height, true, out var hit))
+                if (CapsuleContact(feet, increment, radius, height, true, out var hit, limits))
                 {
-                    if (grounded && TryStep(feet, increment, radius, height, out var stepped))
+                    if (grounded && TryStep(feet, increment, radius, height, out var stepped, limits))
                     {
                         feet = stepped;
                         continue;
@@ -216,19 +259,19 @@ namespace BladeLab
                         Vector3 planarNormal = Vector3.ProjectOnPlane(hit.Normal, Vector3.up).normalized;
                         Vector3 remaining = increment * (1f - fraction);
                         Vector3 sideways = remaining - planarNormal * Mathf.Min(0f, Vector3.Dot(remaining, planarNormal));
-                        if (CapsuleContact(next, sideways, radius, height, true, out var slideHit))
+                        if (CapsuleContact(next, sideways, radius, height, true, out var slideHit, limits))
                             sideways = sideways.normalized * Mathf.Max(0f, sideways.magnitude * slideHit.Fraction - Skin);
                         next += sideways;
                     }
                     else
                     {
-                        if (grounded && TryFollowGround(feet, ref next, radius)) feet = next;
+                        if (grounded && TryFollowGround(feet, ref next, radius, limits)) feet = next;
                         return !grounded ? next : feet;
                     }
                 }
-                bool supported = grounded && TryFollowGround(feet, ref next, radius);
+                bool supported = grounded && TryFollowGround(feet, ref next, radius, limits);
                 if (requireGround && !supported) break;
-                if (grounded && !supported && GroundAt(next, out var surface) && surface.point.y > feet.y + StepHeight)
+                if (grounded && !supported && GroundAt(next, out var surface, limits) && surface.point.y > feet.y + limits.Step)
                     break;
                 feet = next;
                 grounded = supported;
@@ -236,28 +279,28 @@ namespace BladeLab
             return feet;
         }
 
-        private bool TryFollowGround(Vector3 from, ref Vector3 candidate, float radius)
+        private bool TryFollowGround(Vector3 from, ref Vector3 candidate, float radius, GroundLimits limits)
         {
-            if (!GroundForCapsule(candidate, radius, out var surface) || Mathf.Abs(surface.point.y - from.y) > StepHeight + Skin) return false;
+            if (!GroundForCapsule(candidate, radius, out var surface, limits) || Mathf.Abs(surface.point.y - from.y) > limits.Step + Skin) return false;
             candidate.y = surface.point.y;
             return true;
         }
 
-        private bool TryStep(Vector3 feet, Vector3 increment, float radius, float height, out Vector3 stepped)
+        private bool TryStep(Vector3 feet, Vector3 increment, float radius, float height, out Vector3 stepped, GroundLimits limits)
         {
             stepped = feet;
             Vector3 candidate = feet + increment;
-            if (!TryFollowGround(feet, ref candidate, radius)) return false;
+            if (!TryFollowGround(feet, ref candidate, radius, limits)) return false;
             if (candidate.y <= feet.y + Skin)
             {
                 // The foot centre can still be on the lower surface as the round toe reaches a step edge.
                 Vector3 toe = candidate + increment.normalized * radius;
-                if (!TryFollowGround(feet, ref toe, radius) || toe.y <= feet.y + Skin) return false;
+                if (!TryFollowGround(feet, ref toe, radius, limits) || toe.y <= feet.y + Skin) return false;
                 candidate.y = toe.y;
             }
             Vector3 rise = Vector3.up * (candidate.y - feet.y + Skin);
-            if (CapsuleContact(feet, rise, radius, height, false, out _) ||
-                CapsuleContact(feet + rise, increment, radius, height, true, out _)) return false;
+            if (CapsuleContact(feet, rise, radius, height, false, out _, limits) ||
+                CapsuleContact(feet + rise, increment, radius, height, true, out _, limits)) return false;
             stepped = candidate;
             return true;
         }
@@ -269,11 +312,29 @@ namespace BladeLab
             return Mathf.Clamp(Vector3.Dot(end - position, direction), 0f, distance);
         }
 
+        internal OcclusionController Visibility;
+        private RaycastHit[] aimHits = new RaycastHit[32];
+
         public bool Aim(Ray ray, out Vector3 point)
         {
-            bool found = Physics.Raycast(ray, out var hit, 150f, GroundLayers | ObstacleLayers, QueryTriggerInteraction.Ignore);
+            int mask = GroundLayers | ObstacleLayers;
+            bool found = Physics.Raycast(ray, out var hit, 150f, mask, QueryTriggerInteraction.Ignore);
             point = hit.point;
-            return found;
+            if (!found || Visibility == null || !Visibility.HiddenAt(hit.collider, point)) return found;
+
+            // Only pointer picking skips a cut surface. Movement and contacts use the original colliders.
+            int count;
+            while ((count = Physics.RaycastNonAlloc(ray, aimHits, 150f, mask, QueryTriggerInteraction.Ignore)) == aimHits.Length)
+                Array.Resize(ref aimHits, aimHits.Length * 2);
+            float nearest = float.PositiveInfinity;
+            for (int i = 0; i < count; i++)
+            {
+                var candidate = aimHits[i];
+                if (candidate.distance >= nearest || Visibility.HiddenAt(candidate.collider, candidate.point)) continue;
+                point = candidate.point;
+                nearest = candidate.distance;
+            }
+            return !float.IsPositiveInfinity(nearest);
         }
 
         public bool Contact(Vector3 from, Vector3 to, float radius, LevelCollisionChannel channel, out LevelCollisionHit hit)
@@ -295,7 +356,7 @@ namespace BladeLab
             RaycastHit[] hits = radius > 0f
                 ? Physics.SphereCastAll(ray, radius, length, ObstacleLayers, QueryTriggerInteraction.Ignore)
                 : Physics.RaycastAll(ray, length, ObstacleLayers, QueryTriggerInteraction.Ignore);
-            return Closest(hits, length, channel, false, out hit);
+            return Closest(hits, length, channel, false, out hit, DefaultLimits);
         }
 
         public bool LineBlocked(Vector3 from, Vector3 to) => Contact(from, to, 0f, LevelCollisionChannel.Melee, out _);

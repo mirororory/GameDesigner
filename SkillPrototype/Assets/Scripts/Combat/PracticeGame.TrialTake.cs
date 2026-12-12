@@ -7,11 +7,16 @@ namespace BladeLab
     [Flags] internal enum TakeInput
     {
         None=0, Attack=1, Charge=2, Release=4, Cancel=8, Roll=16, Dash=32, Jump=64, JumpUp=128,
-        Interrupt=256, Reload=512, Fire=1024, GunFrame=2048
+        Interrupt=256, Reload=512, Fire=1024, GunFrame=2048, SpellBegin=4096, SpellEnd=8192, SpellCancel=16384,
+        Crouch=32768, Prone=65536, Navigate=131072, Infuse=262144, SwapStaff=524288, RepairStaff=1048576, ChargeJump=2097152, ChargeJumpUp=4194304
     }
     [Serializable] internal struct TrialControlFrame
     {
         public float Delta;
+        public bool InstantJump, Explore, Choosing;
+        public int RestCommand;
+        public Vector2 ViewAngles;
+        public int Zone, Lane;
         public Vector3 Motion,Aim,Destination,GunPoint;
         public bool Sprint,Aiming,HasAim,GunHeld,GunAimed,Monsters;
         public SwordMove Move;
@@ -51,7 +56,7 @@ namespace BladeLab
             captureControls=workbenchTrial!=null && !workbenchAutomatic && playingTake==null && !Paused;
             if(!captureControls)return;
             recordedTake??=new TrialControlTake{Start=workbenchClock};
-            capturingFrame=new TrialControlFrame{Motion=movement,Aim=aim,HasAim=hasAim,Sprint=sprint,Monsters=MonstersEnabled};
+            capturingFrame=new TrialControlFrame{InstantJump=true, Explore=requestedExploration, ViewAngles=view.Angles, Motion=movement,Aim=aim,HasAim=hasAim,Sprint=sprint,Monsters=MonstersEnabled};
         }
         private void EndControlFrame(float dt)
         {
@@ -105,15 +110,23 @@ namespace BladeLab
                 if(left>.00001f){AdvanceWorkbenchTrial(Mathf.Min(1f / 120f,left));return true;}
                 TakeWorkbenchControl();
             }
-            if(takeCursor>=playingTake.Frames.Count){Paused=true;return true;}
+            if(takeCursor>=playingTake.Frames.Count){CloseRestWheel();Paused=true;return true;}
             var f=playingTake.Frames[takeCursor++];
+            if ((f.Inputs & TakeInput.Navigate) != 0) { GoToZone(f.Zone, f.Lane); return true; }
             if(f.Monsters!=MonstersEnabled)SetMonstersEnabled(f.Monsters);
             if(f.Gun!=SelectedGun)SelectGun(f.Gun);
             if(f.Gun==GunKind.None && f.Move!=SelectedMove)SelectMove(f.Move);
+            if (f.InstantJump) { SetExploration(f.Explore); view.Angles = f.ViewAngles; }
             currentMovementInput=f.Motion;
-            if(f.HasAim && f.Gun==GunKind.None)AimDuringAction(f.Aim);
+            RestWheelOpen=f.Choosing;
+            if (f.RestCommand>0 && f.RestCommand<=Postures.Names.Length) TryPosture((CharacterPosture)(f.RestCommand-1));
+            if(f.HasAim && !Rest.Active && !MagicActive && f.Gun==GunKind.None)AimDuringAction(f.Aim);
             gunTriggerHeld=f.GunHeld;gunAimHeld=f.GunAimed;gunHasAimPoint=f.Aiming;gunAimPoint=f.GunPoint;
             bool Has(TakeInput key)=>(f.Inputs&key)!=0;
+            if(Has(TakeInput.Crouch)) TryStance(PlayerStance.Crouching);
+            if(Has(TakeInput.Prone)) TryStance(PlayerStance.Prone);
+            if(MagicActive) StaffInput(Has(TakeInput.Infuse),Has(TakeInput.SwapStaff),Has(TakeInput.RepairStaff));
+            if(MagicActive) SpellInput(f.Aim,f.HasAim,Has(TakeInput.SpellBegin),Has(TakeInput.SpellEnd),Has(TakeInput.SpellCancel));
             if(Has(TakeInput.Cancel))CancelCharge();
             if(Has(TakeInput.Interrupt))Interrupt();
             if(Has(TakeInput.Roll))TryControlRoll(f.Motion);
@@ -124,8 +137,22 @@ namespace BladeLab
             if(Has(TakeInput.Reload))ReportWorkbenchGunInput(TryReloadGun(),true);
             if(Has(TakeInput.Fire))ReportWorkbenchGunInput(TryFireGun(ResolveGunAim()),false);
             else if(Has(TakeInput.GunFrame))TryFireHeldGun();
-            if(Has(TakeInput.Jump))PressJump(f.Motion);
-            if(Has(TakeInput.JumpUp))ReleaseJump(f.Motion);
+            if (f.InstantJump)
+            {
+                if (Has(TakeInput.ChargeJump) && !IsAirborne) BeginChargedJump(f.Motion);
+                if (Has(TakeInput.Jump)) PressJump(f.Motion);
+                if (Has(TakeInput.JumpUp)) ReleaseJump(f.Motion);
+                if (Has(TakeInput.ChargeJumpUp)) ReleaseChargedJump(f.Motion);
+            }
+            else
+            {
+                if (Has(TakeInput.Jump))
+                {
+                    if (IsAirborne) RequestJump(f.Motion);
+                    else BeginChargedJump(f.Motion);
+                }
+                if (Has(TakeInput.JumpUp)) ReleaseChargedJump(f.Motion);
+            }
             if(f.Delta>0)Advance(f.Delta,f.Motion,false,f.Sprint);
             return true;
         }

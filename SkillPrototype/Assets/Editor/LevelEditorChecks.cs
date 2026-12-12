@@ -61,6 +61,8 @@ namespace BladeLab.Editor
                 trigger.EncounterId = "entry";
                 wall.Position = new Vector3(3.65f, 0f, -.8f);
                 wall.Size = new Vector3(.26f, 2.3f, 4f);
+                wall.Visibility = new OcclusionTarget { Building = "测试楼", Floor = 1, Room = "一层",
+                    Mode = OcclusionMode.CutWall, BaseHeight = .18f };
                 LevelElement ramp = LevelEditorWindow.DefaultElement(LevelElementKind.Ramp);
                 ramp.Id = "ramp";
                 ramp.Position = new Vector3(-3.3f, .25f, 3.5f);
@@ -73,6 +75,9 @@ namespace BladeLab.Editor
                 LevelLayoutData authored = initial.Copy();
                 authored.Elements = authored.Elements.Concat(new[] { trigger, wall, ramp, step, lamp }).ToArray();
                 authored.Atmosphere.Fog = true;
+                authored.Elements[0].Visibility = new OcclusionTarget { Building = "测试楼", Floor = 1, Room = "一层" };
+                authored.Atmosphere.Visibility = default(VisibilitySettings).Effective;
+                authored.Atmosphere.Visibility.Delay = .16f;
                 authored.Atmosphere.AmbientVolume = .21f;
                 Require(LevelLayoutValidation.TrySnap(authored, new Vector3(-3.3f, .2f, 1.55f), null, out Vector3 contact) &&
                     Mathf.Abs(contact.y - .22f) < .001f, "Snap selects the terrain surface nearest the edit height");
@@ -107,6 +112,12 @@ namespace BladeLab.Editor
                     var level = roots.Select(root => root.GetComponent<PracticeLevel>()).FirstOrDefault(item => item);
                     Require(level && level.Source == layout && level.Enemies.Count == 1, "Saved scene reopens with authored spawns");
                     Require(roots.Sum(root => root.GetComponentsInChildren<LevelSurface>().Length) == 4, "Saved solids preserve surface objects");
+                    var part = roots.SelectMany(root => root.GetComponentsInChildren<LevelSurface>())
+                        .Single(item => item.Visibility.Mode == OcclusionMode.CutWall);
+                    Require(part.Visibility.Building == "测试楼" && part.Visibility.Floor == 1 &&
+                        part.Visibility.Room == "一层" && part.Visibility.Role == SurfaceRole.Wall &&
+                        part.Visibility.BaseHeight == .18f && level.Visibility.Delay == .16f,
+                        "Visibility settings survive draft copy and scene baking");
                     var audio = level.GetComponent<AudioSource>();
                     Require(audio && audio.loop && audio.clip == layout.AmbientClip && Mathf.Abs(audio.volume - .21f) < .001f,
                         "Ambient sound is baked into the playable scene");

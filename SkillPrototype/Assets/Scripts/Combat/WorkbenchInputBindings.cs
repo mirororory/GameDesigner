@@ -10,7 +10,7 @@ namespace BladeLab
     {
         MoveForward, MoveBackward, MoveLeft, MoveRight, MoveStick, AimStick, Horizontal, Vertical, Thrust, Wave, Spin,
         Pistol, MachineGun, Holster, Fire, Aim, Reload, Jump, Sprint, Roll, Dash, Pause, Step, Reset, Slimes, Guide,
-        Tuning, Preset, Interrupt
+        Tuning, Preset, Interrupt, Crouch, Prone, Infuse, SwapStaff, RepairStaff, ChargeJump, ViewMode
     }
 
     [Serializable]

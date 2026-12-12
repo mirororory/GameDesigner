@@ -42,6 +42,13 @@ namespace BladeLab
             if (Enum.TryParse(request.Action, out GunKind gun)) SelectGun(gun);
             practiceLevel.ResetTrialCheckpoint();
             LevelElement marker = practiceLevel.Spawn;
+            if (Course != null && request.CourseEntry >= 1 && request.CourseEntry <= 8)
+            {
+                lastZone = request.CourseEntry - 1;
+                lastLane = 0;
+                marker.Position = lastZone==7 ? PostureCourse.Spawn : lastZone==6 ? CharacterCourse.Spawn : Course.Start(lastZone);
+                marker.Rotation = Vector3.zero;
+            }
             LevelElement sentry = default;
             if (!string.IsNullOrEmpty(request.SentryBaselineSpawn))
             {
@@ -60,6 +67,7 @@ namespace BladeLab
             trialSequence = 0;
             SetLevelCheckpoint(marker);
             ResetTrial();
+            if (request.CourseEntry>=7) SetExploration(true);
             if (!string.IsNullOrEmpty(sentry.Id)) practiceLevel.Activate(sentry.EncounterId, this);
             if(TrialSeedStatus && request.SeedStacks>0) SeedSkillStatus(TrialSeedStatus,request.SeedTarget,request.SeedStacks,EquippedSkill(SelectedMove)?.Id);
             Paused = false;

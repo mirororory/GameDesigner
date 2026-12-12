@@ -48,9 +48,35 @@ namespace BladeLab
             SetCharacter(settings ? settings.Character : null);
         }
 
+#if UNITY_EDITOR
+        static string savedPath;
+        internal static string PrivateAvatarPath
+        {
+            get => savedPath ??= UnityEditor.EditorPrefs.GetString("BladeLab.PrivateAvatar."+Application.dataPath,"");
+            set
+            {
+                UnityEditor.EditorPrefs.SetString("BladeLab.PrivateAvatar."+Application.dataPath,value);
+                savedPath=value;
+                privatePath=null;
+            }
+        }
+        static string privatePath;
+        static GameObject privateModel;
+#endif
         private void SetCharacter(GameObject source)
         {
-            if (source == characterSource) return;
+            bool normalize=false;
+#if UNITY_EDITOR
+            var path=PrivateAvatarPath;
+            if (path!=privatePath)
+            {
+                privatePath=path;
+                privateModel=path.StartsWith("Assets/PrivateAvatars/",System.StringComparison.OrdinalIgnoreCase)
+                    ? UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(path) : null;
+            }
+            if (privateModel) { source=privateModel; normalize=true; }
+#endif
+            if (source == characterSource && (source || !characterInstance)) return;
             RestoreBoneOffsets();
             poseBones = null;
             if (equippedModel) equippedModel.transform.SetParent(rightArm.Hand, true);
@@ -61,8 +87,12 @@ namespace BladeLab
                 if (item.Root) item.Root.transform.SetParent(transform, true);
             if (graph.IsValid()) graph.Destroy();
             playingClip = null;
-            if (characterInstance) ArenaArtParts.DestroyOwned(characterInstance);
-            human = null; joints = null; characterSource = source;
+            if (characterInstance)
+            {
+                characterInstance.SetActive(false);
+                ArenaArtParts.DestroyOwned(characterInstance);
+            }
+            characterInstance = null; human = null; joints = null; characterSource = source;
             if (originalRenderers == null) originalRenderers = GetComponentsInChildren<Renderer>(true);
             if (source)
             {
@@ -89,6 +119,9 @@ namespace BladeLab
                 }
                 else { ArenaArtParts.DestroyOwned(characterInstance); human = null; }
             }
+            MeasureCharacter(normalize);
+            CalibrateEndpoints();
+            ResetContacts();
             bodyMaskApplied = !bodyMaskApplied;
             ApplyBodyVisibility(true);
         }
@@ -96,6 +129,11 @@ namespace BladeLab
         private void SampleCharacter(RigAdjustment pose, WorkbenchGraphNode graphState)
         {
             if (!human) return;
+            if (fit!=null && fit.Twisted)
+            {
+                fit.Spine.localRotation=fit.SpineRest;
+                fit.Twisted=false;
+            }
             VisualClip active = null;
             if (VisualSequence != null)
                 foreach (var clip in VisualSequence.Clips)
@@ -103,6 +141,19 @@ namespace BladeLab
                         && (active == null || clip.First >= active.First)) active = clip;
             AnimationClip graphClip = graphState?.Clip;
             AnimationClip next = graphClip ? graphClip : active?.Animation;
+            float spellTime=0;
+            if(Magic?.Busy==true)
+            {
+                var seq=Magic.Stats.Spell.Sequence;
+                (next,spellTime)=Magic.Stage switch
+                {
+                    SpellStage.举杖=>(seq.RaiseClip,Magic.Time/Magic.Stats.Raise),
+                    SpellStage.引导=>(seq.LoopClip,Mathf.Repeat(Magic.Held/seq.Period,1)),
+                    SpellStage.释放=>(seq.LaunchClip,Magic.Time/seq.Launch),
+                    _=>(seq.RecoverClip,Magic.Time/Magic.Stats.Recover)
+                };
+            }
+            if (Stance != PlayerStance.Standing) next = null;
             if (next != playingClip)
             {
                 if (graph.IsValid()) graph.Destroy();
@@ -121,7 +172,7 @@ namespace BladeLab
                 if (joints[i] && i != 6) { joints[i].localPosition = restPosition[i]; joints[i].localRotation = restRotation[i]; }
             if (next)
             {
-                clipPlayer.SetTime(graphClip ? GraphAnimationTime(graphState, graphClip.length) : VisualTime - active.First / 60f);
+                clipPlayer.SetTime(Magic?.Busy==true ? next.length*Mathf.Clamp01(spellTime) : graphClip ? GraphAnimationTime(graphState, graphClip.length) : VisualTime - active.First / 60f);
                 graph.Evaluate(0f);
             }
             if (!next)
@@ -155,9 +206,13 @@ namespace BladeLab
             if (joints[0])
             {
                 joints[0].position += transform.TransformVector(body.localPosition - Vector3.up * .62f);
-                joints[0].localRotation *= body.localRotation;
+                joints[0].rotation = transform.rotation * body.localRotation * hipsBind;
             }
-            if (joints[1]) joints[1].localRotation *= neck.localRotation * head.localRotation;
+            if (joints[1])
+            {
+                var frame=transform.rotation*body.localRotation;
+                joints[1].rotation=frame*neck.localRotation*head.localRotation*Quaternion.Inverse(frame)*joints[1].rotation;
+            }
             Aim(7, 8, rightArm.ElbowPosition - rightArm.ShoulderPosition);
             Aim(8, 2, rightArm.Hand.position - rightArm.ElbowPosition);
             Aim(9, 10, leftArm.ElbowPosition - leftArm.ShoulderPosition);
@@ -227,6 +282,7 @@ namespace BladeLab
                     if (binding.Target == VisualTarget.EquippedWeapon) WeaponVisible &= show;
                     if (binding.Target == VisualTarget.BladeTrail && !show && ribbon) ribbon.enabled = false;
                 }
+            if ((HandsAvailable || Life?.Active==true || Stance==PlayerStance.Prone && !gunEquipped) && !attacking) WeaponVisible=false;
             ApplyBodyVisibility();
             if (!ExternalVisualClock)
             {

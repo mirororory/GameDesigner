@@ -173,6 +173,7 @@ namespace BladeLab.Editor
                     SceneAsset _ => "场景",
                     EnemyArchetype _ => "敌人",
                     WorkbenchGraph _ => "状态图",
+                    MagicAsset _ => "魔法",
                     SkillDefinition _ => "技能",
                     SkillStatusDefinition _ => "状态效果",
                     _ => null

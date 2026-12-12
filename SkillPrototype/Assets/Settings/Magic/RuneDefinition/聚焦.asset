@@ -1,0 +1,56 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bb6747a6d9d9485f8173f1d47ffb343d, type: 3}
+  m_Name: "\u805A\u7126"
+  m_EditorClassIdentifier: 
+  Title: "\u805A\u7126"
+  Description: 
+  Icon: {fileID: 0}
+  Tags: []
+  Kind: 0
+  Faction: {fileID: 0}
+  Tint: {r: 1, g: 1, b: 1, a: 1}
+  Radius: 0.098
+  Outline:
+  - {x: 0.9063078, y: -0.42261818}
+  - {x: 0.581598, y: 0.40723917}
+  - {x: -0.0871559, y: 0.99619466}
+  - {x: -0.6434785, y: 0.300059}
+  - {x: -0.8191522, y: -0.5735762}
+  - {x: 0.061880242, y: -0.7072982}
+  Power:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 1
+      value: 1
+      inSlope: 0
+      outSlope: 1
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 16
+      value: 16
+      inSlope: 1
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  Excludes: []
+  Effects:
+  - {fileID: 11400000, guid: 4fe83ccdc619f3b49b12970fc919d89b, type: 2}

@@ -17,7 +17,7 @@ namespace BladeLab
             { "旋风斩", "V", "E", "LT / L2" },
             { "手枪 / 机枪", "Z / X", "Z / X", "方向键右 / 上" },
             { "开火 / 瞄准 / 换弹", "左键 / 右键 / R", "左键 / 右键 / R", "RT / LT / 方向键下" },
-            { "跳跃 / 疾跑", "空格 / Shift", "空格 / Shift", "A / × · 按下左摇杆跑" },
+            { "跳 / 跑 / 蓄力", "空格 / Shift", "空格 / Shift", "A / × · 按下左摇杆跑" },
             { "翻滚 / 瞬移", "Ctrl / G", "Ctrl / G，或鼠标侧键", "B / ○ · LB / L1" },
             { "暂停 / 键位", "P / F1", "P / F1", "菜单键 / 视图键" }
         };
@@ -69,7 +69,7 @@ namespace BladeLab
                 0 => pad ? $"{Key(WorkbenchInput.MoveStick, "左摇杆")} / {Key(WorkbenchInput.AimStick, "右摇杆")}" : MovementKeys(profile) + " / 鼠标",
                 6 => $"{Key(WorkbenchInput.Pistol, pad ? "方向键右" : "Z")} / {Key(WorkbenchInput.MachineGun, pad ? "方向键上" : "X")}",
                 7 => $"{Key(WorkbenchInput.Fire, pad ? "RT / R2" : "左键")} / {Key(WorkbenchInput.Aim, pad ? "LT / L2" : "右键")} / {Key(WorkbenchInput.Reload, pad ? "方向键下" : "R")}",
-                8 => $"{Key(WorkbenchInput.Jump, pad ? "A / ×" : "空格")} · {Key(WorkbenchInput.Sprint, pad ? "按下左摇杆跑" : "Shift")}",
+                8 => $"{Key(WorkbenchInput.Jump, pad ? "A / ×" : "空格")} · {Key(WorkbenchInput.Sprint, pad ? "L3" : "Shift")} · {Key(WorkbenchInput.ChargeJump, pad ? "选择+跳" : "T")}",
                 9 => $"{Key(WorkbenchInput.Roll, pad ? "B / ○" : "Ctrl")} · {Key(WorkbenchInput.Dash, pad ? "LB / L1" : "G")}",
                 10 => $"{Key(WorkbenchInput.Pause, pad ? "菜单键" : "P")} / {Key(WorkbenchInput.Guide, pad ? "视图键" : "F1")}",
                 _ => GuideRows[row, column]
@@ -85,6 +85,8 @@ namespace BladeLab
             Text(At(bounds, 24, 56, 780, 20),
                 $"键鼠预设  {PresetName}   ·   {game.InputHint(WorkbenchInput.Preset, "F2", false)} 即时切换   ·   " + (game.PrefersGamepad ? "当前使用手柄"
                     : game.HasGamepad ? "已连接手柄" : "接入手柄即可游玩"), label, Muted);
+            if (Button(At(bounds, 261, 22, 184, 28), game.Exploring ? "切到俯视战斗  Y" : "切到第三人称  Y", false, !game.ReplayingControls))
+                game.SetExploration(!game.Exploring);
             if (!game.Level && Button(At(bounds, 454, 22, 133, 28), game.MonstersEnabled ? "换木桩  M / Y" : "换史莱姆  M / Y"))
                 game.SetMonstersEnabled(!game.MonstersEnabled);
             if (Button(At(bounds, 596, 22, 123, 28), "重置  F8 / X"))
@@ -111,7 +113,8 @@ namespace BladeLab
                         label, column == 0 ? Muted : TextColor);
             }
             Fill(At(bounds, 24, 498, 820, 1), BorderColor);
-            Text(At(bounds, 32, 505, 807, 21), "剑招轻点即出，按住蓄力、松开释放。旋风斩轻点会自动蓄满。", label, TextColor);
+            Text(At(bounds, 32, 505, 807, 21), game.Level ?
+                $"蹲下 / 起身  {Hint(WorkbenchInput.Crouch,"B")}    趴下 / 起身  {Hint(WorkbenchInput.Prone,"N")}    右摇杆按键循环    长按姿态键打开生活动作    F8 重试" : "剑招轻点即出，按住蓄力、松开释放。旋风斩轻点会自动蓄满。", label, TextColor);
             Text(At(bounds, 32, 528, 807, 21), $"键鼠再按一次当前枪的绑定收枪。手柄用 {game.InputHint(WorkbenchInput.Holster, "方向键左", true)} 收枪。", label, Muted);
         }
     }

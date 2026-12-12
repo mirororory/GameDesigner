@@ -346,6 +346,13 @@ namespace BladeLab.Editor
                 DrawGameplayTrackEditor();
                 return;
             }
+            if (lifeAction)
+            {
+                DrawLifeInspector();
+                DrawContactInspector();
+                return;
+            }
+            DrawContactInspector();
             DrawPoseInspector(pinHere ? pinnedJoint : -1);
             DrawGameplayTrackEditor();
             if (advanced) DrawAdvancedActionInspector();
@@ -528,6 +535,7 @@ namespace BladeLab.Editor
                     Page(LevelPage);
                     if (dragging) break;
                     menu.AddSeparator("");
+                    menu.Add("魔法阵与法术", false, () => OpenMagic());
                     menu.Add("选择动作", false, () => { SwitchPage(0); OpenFloatingTool(FloatTool.Actions); }, Labels[action]);
                     menu.Add("角色与挂点", false, () => { SwitchPage(0); OpenFloatingTool(FloatTool.Objects); });
                     menu.Add("装备与动作集", false, OpenEquipmentSettings);

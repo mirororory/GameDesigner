@@ -408,7 +408,7 @@ namespace BladeLab
                 game.ResetTrial();
 
                 game.Paused = false;
-                game.PressJump(Vector3.zero);
+                game.BeginChargedJump(Vector3.zero);
                 game.Simulate(game.MotionSettings.JumpChargeSeconds, Vector3.zero);
                 yield return new WaitForEndOfFrame();
                 Check(game.JumpHoldActive && !game.IsAirborne && game.JumpCharge01 >= .999f,
@@ -843,7 +843,7 @@ namespace BladeLab
             Destroy(image);
         }
 
-        private static Texture2D CapturePracticeCamera()
+        internal static Texture2D CapturePracticeCamera()
         {
             Camera camera = FindObjectOfType<PracticeScene>().Game.PracticeCamera;
             var active = RenderTexture.active;

@@ -7,7 +7,7 @@ namespace BladeLab.Editor
 {
     public sealed partial class CombatWorkbench
     {
-        private enum FloatTool { Scene, Shell, Footer, Recovery, Actions, Objects, Assets, Parameters, Timeline, View, Graph, Level, Trial, Assistant, LegacyDish, Issues, None, AssetPreview, DishInspector, Sandbox, Dish, Resources, Library }
+        private enum FloatTool { Scene, Shell, Footer, Recovery, Actions, Objects, Assets, Parameters, Timeline, View, Graph, Level, Trial, Assistant, LegacyDish, Issues, None, AssetPreview, DishInspector, Sandbox, Dish, Resources, Library, Magic }
         [Flags] private enum ResizeEdges { None = 0, Left = 1, Right = 2, Top = 4, Bottom = 8 }
         private const float FloatMargin = 9f, FloatHeader = 32f;
         private const float FloatResizeBand = 8f, FloatTopResizeBand = 4f, FloatResizeGripSize = 24f;
@@ -80,7 +80,7 @@ namespace BladeLab.Editor
                 state = new FloatPlacement
                 {
                     Tool = tool,
-                    Closed = tool == FloatTool.Objects || tool == FloatTool.View || tool == FloatTool.Actions || tool == FloatTool.AssetPreview ||
+                    Closed = tool == FloatTool.Magic || tool == FloatTool.Objects || tool == FloatTool.View || tool == FloatTool.Actions || tool == FloatTool.AssetPreview ||
                         tool == FloatTool.Graph && page != GraphPage && !graphBesideAction
                 };
                 placements.Add(state);
@@ -105,6 +105,7 @@ namespace BladeLab.Editor
             FloatTool.Timeline => "动作时间轴",
             FloatTool.View => "预览控制",
             FloatTool.Graph => "节点图",
+            FloatTool.Magic => "魔法阵",
             FloatTool.Level => "关卡",
             FloatTool.Trial => "试验场",
             FloatTool.Assistant => "AI 助手",
@@ -414,6 +415,7 @@ namespace BladeLab.Editor
                 FloatTool.Actions or FloatTool.Objects => new Rect(area.x, area.y, sidebar, height),
                 FloatTool.Parameters => new Rect(area.xMax - sidebar, area.y, sidebar, height),
                 FloatTool.View => new Rect(area.center.x - 158f, area.y, 316f, 240f),
+                FloatTool.Magic => new Rect(area.x+8,area.y+8,area.width-16,area.height-16),
                 FloatTool.Graph or FloatTool.Level => new Rect(area.xMax - area.width * .54f, area.y, area.width * .54f, Mathf.Min(area.height * .77f, 740f)),
                 FloatTool.Issues => new Rect(area.xMax - 505f, area.yMax - 245f, 505f, 245f),
                 _ => new Rect(area.xMax - area.width * .43f, area.y, area.width * .43f, height)
@@ -672,6 +674,7 @@ namespace BladeLab.Editor
             if (tool == FloatTool.Recovery) { DrawRecovery(); return; }
             if (tool == FloatTool.AssetPreview) { DrawAssetPreviewContent(); return; }
             if (tool == FloatTool.DishInspector) { DrawPetriInspectorPanel(); return; }
+            if (tool == FloatTool.Magic) { DrawMagicPanel(); return; }
             if (tool == FloatTool.Graph) { DrawGraphPage(); return; }
             if (tool == FloatTool.Level) { GetLevelPanel().DrawPanel(); return; }
 

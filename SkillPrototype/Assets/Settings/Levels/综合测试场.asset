@@ -1,0 +1,200 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2dd9be2b373f4d709ac720cc5a112083, type: 3}
+  m_Name: "\u7EFC\u5408\u6D4B\u8BD5\u573A"
+  m_EditorClassIdentifier: 
+  Data:
+    Elements:
+    - Id: ground
+      Label: "\u4E3B\u5730\u677F"
+      WorkLayer: 1
+      TemplateSource: {fileID: 0}
+      TemplateInstanceId: 
+      TemplateElementId: 
+      Kind: 0
+      Position: {x: 0, y: -0.25, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Size: {x: 60, y: 0.25, z: 60}
+      Color: {r: 0.4627451, g: 0.52156866, b: 0.5529412, a: 1}
+      EncounterId: 
+      EnemyKind: 0
+      Target:
+        Life: 0
+        Defense: 0
+        X: 0
+        Distance: 0
+        Travel: 0
+        Speed: 0
+        Respawn: 0
+      Enemy: {fileID: 0}
+      OverrideRetreatRange: 0
+      RetreatRange: 0
+      OverrideBlocking: 0
+      Blocking: 0
+      OverrideCollision: 0
+      ActorCollision:
+        Enabled: 0
+        Radius: 0
+        Height: 0
+        Hurtboxes: []
+      LightIntensity: 1.25
+    - Id: player
+      Label: "\u5165\u573A"
+      WorkLayer: 3
+      TemplateSource: {fileID: 0}
+      TemplateInstanceId: 
+      TemplateElementId: 
+      Kind: 4
+      Position: {x: 0, y: 0, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Size: {x: 1.5, y: 1.7, z: 1.5}
+      Color: {r: 0.35, g: 0.78, b: 1, a: 1}
+      EncounterId: 
+      EnemyKind: 0
+      Target:
+        Life: 0
+        Defense: 0
+        X: 0
+        Distance: 0
+        Travel: 0
+        Speed: 0
+        Respawn: 0
+      Enemy: {fileID: 0}
+      OverrideRetreatRange: 0
+      RetreatRange: 0
+      OverrideBlocking: 0
+      Blocking: 0
+      OverrideCollision: 0
+      ActorCollision:
+        Enabled: 0
+        Radius: 0
+        Height: 0
+        Hurtboxes: []
+      LightIntensity: 1.25
+    Course:
+      Enabled: 1
+      Floors: 3
+      Steps: 16
+      TowerHeight: 3.2
+      TowerWidth: 10
+      TowerDepth: 12
+      Radius: 3
+      SpiralHeight: 3.2
+      Clockwise: 1
+      Walls:
+      - 0.2
+      - 0.4
+      - 0.6
+      - 0.85
+      - 1.2
+      - 1.6
+      - 1.9
+      - 2.6
+      Thickness: 0.26
+      Pitch: 2
+      Doors:
+      - 3
+      - 2.1
+      - 1.8
+      - 1.35
+      - 1.1
+      - 0.75
+      DoorWidth: 1.85
+      DoorDepth: 2
+      Gaps:
+      - 1
+      - 2
+      - 3
+      - 4
+      - 5
+      - 6
+      - 8
+      DeckHeight: 1.2
+      DeckWidth: 1.85
+      Targets:
+      - Life: 100
+        Defense: 0
+        X: -3
+        Distance: 3
+        Travel: 0
+        Speed: 0
+        Respawn: 3
+      - Life: 100
+        Defense: 30
+        X: 0
+        Distance: 3
+        Travel: 0
+        Speed: 0
+        Respawn: 3
+      - Life: 100
+        Defense: 60
+        X: 3
+        Distance: 3
+        Travel: 0
+        Speed: 0
+        Respawn: 3
+      - Life: 200
+        Defense: 0
+        X: -6
+        Distance: 6
+        Travel: 0
+        Speed: 0
+        Respawn: 3
+      - Life: 300
+        Defense: 30
+        X: 6
+        Distance: 9
+        Travel: 0
+        Speed: 0
+        Respawn: 3
+      - Life: 500
+        Defense: 60
+        X: 0
+        Distance: 12
+        Travel: 0
+        Speed: 0
+        Respawn: 3
+      - Life: 150
+        Defense: 0
+        X: 5.7
+        Distance: 5
+        Travel: 1.35
+        Speed: 1
+        Respawn: 3
+      - Life: 250
+        Defense: 20
+        X: -2.8
+        Distance: 8
+        Travel: 1.7
+        Speed: 2
+        Respawn: 3
+      - Life: 350
+        Defense: 40
+        X: 3
+        Distance: 11
+        Travel: 1.65
+        Speed: 3
+        Respawn: 3
+    LayerNames: []
+    Atmosphere:
+      AmbientColor: {r: 0.65, g: 0.72, b: 0.78, a: 1}
+      BackgroundColor: {r: 0.15, g: 0.21, b: 0.24, a: 1}
+      FogColor: {r: 0.24, g: 0.3, b: 0.33, a: 1}
+      SunColor: {r: 1, g: 0.92, b: 0.78, a: 1}
+      SunRotation: {x: 48, y: -36, z: 0}
+      SunIntensity: 1.1
+      FogDensity: 0.018
+      AmbientVolume: 0.35
+      Fog: 0
+  AmbientClip: {fileID: 0}
+  MusicClip: {fileID: 0}
+  MusicVolume: 0.36

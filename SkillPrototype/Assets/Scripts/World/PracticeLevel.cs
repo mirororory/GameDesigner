@@ -8,6 +8,10 @@ namespace BladeLab
     public sealed class PracticeLevel : MonoBehaviour
     {
         [SerializeField] private LevelLayout source;
+        [SerializeField] private TrainingCourse course;
+        [SerializeField] private VisibilitySettings visibility;
+        internal VisibilitySettings Visibility => visibility.Effective;
+        public TrainingCourse Course => course?.Enabled == true ? course : null;
         [SerializeField] private LevelElement[] enemies = Array.Empty<LevelElement>();
         [SerializeField] private LevelElement[] volumes = Array.Empty<LevelElement>();
         [SerializeField] private LevelElement spawn;
@@ -38,7 +42,18 @@ namespace BladeLab
             soundLayout = soundLayout ? soundLayout : layout;
             LevelLayoutData data = snapshot ?? layout.Data;
             var elements = data.Elements;
-            enemies = elements.Where(element => element.Kind == LevelElementKind.EnemySpawn).ToArray();
+            course = data.Course;
+            visibility = data.Atmosphere.Visibility;
+            var actors = elements.Where(element => element.Kind == LevelElementKind.EnemySpawn).ToList();
+            if (Course != null)
+                for (int i = 0; i < course.Targets.Length; i++)
+                    actors.Add(new LevelElement
+                    {
+                        Kind = LevelElementKind.EnemySpawn, Id = $"range-{i+1:00}", Label = $"F{i+1:00}",
+                        Position = course.TargetPosition(i), Target = course.Targets[i], OverrideCollision = true,
+                        ActorCollision = CombatBody.Create(.38f, 1.72f)
+                    });
+            enemies = actors.ToArray();
             volumes = elements.Where(element => element.IsVolume).ToArray();
             spawn = elements.First(element => element.Kind == LevelElementKind.PlayerSpawn);
             musicClip = soundLayout.MusicClip;
@@ -105,6 +120,7 @@ namespace BladeLab
                         Activate(volume.Id, game);
                         break;
                     case LevelElementKind.Trigger:
+                        if(volume.MagicSkill)game.TriggerSpell(volume.MagicSkill,volume.Position,volume.MagicHold);
                         game.NotifyLevel("触发 · " + volume.DisplayName);
                         Activate(volume.EncounterId, game);
                         break;

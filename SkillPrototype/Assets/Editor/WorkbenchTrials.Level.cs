@@ -21,7 +21,7 @@ namespace BladeLab.Editor
         }
 
         internal static bool StartLevel(LevelLayout layout, string action, string settingsJson, CombatPresentation presentation,
-            Vector2 target, float charge, GunPreviewOptions options, Func<bool> prepare = null, Action begin = null)
+            Vector2 target, float charge, GunPreviewOptions options, Func<bool> prepare = null, Action begin = null, int courseEntry = 0)
         {
             if (!layout || EditorApplication.isPlayingOrWillChangePlaymode) return false;
             try
@@ -35,6 +35,7 @@ namespace BladeLab.Editor
                     WorkbenchDocumentStore.IsDirty(layout) ? WorkbenchDocumentStore.ExistingDraft(layout) : null);
                 var request = CreateRequest(action, settingsJson, presentation, target, charge, options);
                 request.AuthoredLevel = true;
+                request.CourseEntry = courseEntry;
                 begin?.Invoke();
                 Launch(request, scene, level: layout);
                 return true;

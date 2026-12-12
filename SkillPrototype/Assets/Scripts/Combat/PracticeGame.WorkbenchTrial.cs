@@ -15,6 +15,7 @@ namespace BladeLab
         public string Action;
         [HideInInspector] public string SettingsJson, PresentationJson;
         public WorkbenchScenario Scenario;
+        public int CourseEntry;
         public bool AuthoredLevel;
         public string SentryBaselineSpawn;
         public bool SentryCollisionTake;
@@ -26,6 +27,9 @@ namespace BladeLab
         [NonSerialized] public TrialControlTake Replay;
         public string StatusGuid;
         public int SeedTarget=-1,SeedStacks;
+        public SpellActorKind SpellActor;
+        public float SpellMana=100, SpellMaxMana, SpellHold=-1;
+        public bool InfiniteMana;
         public float Distance, Direction, Charge, InitialStamina = PracticeGame.MaxStamina, ObstacleDistance;
         public GunPreviewGait Gait;
         public GunPreviewMode GunMode;
@@ -99,9 +103,17 @@ namespace BladeLab
             SelectGun(GunKind.None);
             SelectMove(Enum.TryParse(workbenchAction, out SwordMove sword) ? sword : SwordMove.Horizontal);
             if (Enum.TryParse(workbenchAction, out GunKind gun)) SelectGun(gun);
-            SetMonstersEnabled(request.Scenario is WorkbenchScenario.Slimes or WorkbenchScenario.RollBoundary);
-            Encounter?.SetWorkbenchSlimes(request.Scenario == WorkbenchScenario.Slimes ? request.Slimes : WorkbenchSlimeGroup.Both);
+            SetMonstersEnabled(request.SpellActor==SpellActorKind.敌人 || request.Scenario is WorkbenchScenario.Slimes or WorkbenchScenario.RollBoundary);
+            bool soloCaster=request.SpellActor==SpellActorKind.敌人 && request.Scenario!=WorkbenchScenario.Slimes;
+            Encounter?.SetWorkbenchSlimes(soloCaster?WorkbenchSlimeGroup.Hopper:
+                request.Scenario == WorkbenchScenario.Slimes ? request.Slimes : WorkbenchSlimeGroup.Both);
             ResetTrial();
+            if(soloCaster && Encounter!=null)
+            {
+                Vector3 direction=Quaternion.AngleAxis(request.Direction,Vector3.up)*fighter.forward;
+                Encounter[0].PlaceWorkbenchCaster(fighter.position+direction*request.Distance,fighter.position);
+                Face(direction);
+            }
             if (!MonstersEnabled) PositionDummy(request.Distance, request.Direction);
             else if (request.Scenario == WorkbenchScenario.Slimes) Face(WorkbenchSlimePosition - fighter.position);
             if (request.Scenario == WorkbenchScenario.ChargedThrust) SetWorkbenchObstacle(request.ObstacleDistance);
@@ -123,6 +135,17 @@ namespace BladeLab
             Stamina = Mathf.Clamp(request.InitialStamina, 0f, MaxStamina);
             workbenchTrial = request;
             if(TrialSeedStatus && request.SeedStacks>0) SeedSkillStatus(TrialSeedStatus,request.SeedTarget,request.SeedStacks,EquippedSkill(SelectedMove)?.Id);
+            if (MagicActive)
+            {
+                if(request.SpellActor!=SpellActorKind.玩家)
+                    return PreviewSource(request.SpellActor,spellSkill,dummy.position,request.SpellHold,request.SpellMana,
+                        request.SpellMaxMana,request.Seed,request.InfiniteMana);
+                EquipSpell(spellSkill,request.SpellMana,request.Seed,request.InfiniteMana,request.SpellMaxMana);
+                if(request.SpellHold<0) TakeWorkbenchControl();
+                else if(BeginSpell(MonstersEnabled?WorkbenchSlimePosition:dummy.position))
+                    workbenchNextCue=SpellCast.Stats.Raise+request.SpellHold;
+                return true;
+            }
             if (liveGunSequence != null) liveGunSequence.PlayTo(this, liveGunTarget, ref liveGunCursor, 0f);
             else if (request.Scenario == WorkbenchScenario.RollBoundary) PrepareWorkbenchRoll();
             else if (request.Scenario == WorkbenchScenario.Slimes) workbenchNextCue = 1.4f;
@@ -134,7 +157,8 @@ namespace BladeLab
 
         internal void ResetPracticeFromInput()
         {
-            if (workbenchTrial != null && !workbenchTrial.AuthoredLevel) RerunWorkbenchTrial();
+            if (Course != null) GoToZone(lastZone, lastLane);
+            else if (workbenchTrial != null && !workbenchTrial.AuthoredLevel) RerunWorkbenchTrial();
             else ResetTrial();
         }
 
@@ -249,7 +273,7 @@ namespace BladeLab
                     if (jumped && workbenchAction == "DoubleJump") workbenchNextCue = workbenchClock + WorkbenchSecondJumpTime(MotionSettings);
                     break;
                 case "ChargeJump":
-                    PressJump(workbenchMovement);
+                    BeginChargedJump(workbenchMovement);
                     ReportWorkbenchInput(workbenchAction, JumpHoldActive, "开始蓄力跳");
                     if (JumpHoldActive) workbenchNextCue = workbenchClock + MotionSettings.JumpChargeSeconds;
                     break;
@@ -295,7 +319,7 @@ namespace BladeLab
                     WorkbenchSecondJumpTime(MotionSettings));
             else if (workbenchAction == "ChargeJump")
             {
-                ReleaseJump(workbenchMovement);
+                ReleaseChargedJump(workbenchMovement);
                 ReportWorkbenchInput(workbenchAction, IsAirborne, "释放蓄力跳", timeline: MotionSettings.JumpChargeSeconds);
             }
             else ReportWorkbenchInput(workbenchAction, ReleaseCharge(workbenchDirection), "释放蓄力");
@@ -325,6 +349,17 @@ namespace BladeLab
 
         private void AdvanceWorkbenchTrial(float span)
         {
+            if(workbenchTrial.SpellActor!=SpellActorKind.玩家){Advance(span,Vector3.zero,false,false);return;}
+            if(MagicActive)
+            {
+                if(SpellCast.Aiming && workbenchNextCue<=workbenchClock+span+.000001f)
+                {
+                    float before=Mathf.Clamp(workbenchNextCue-workbenchClock,0,span);
+                    Advance(before,Vector3.zero,false,false);
+                    ReleaseSpell();span-=before;
+                }
+                Advance(span,Vector3.zero,false,false);return;
+            }
             if (IsGunTrialActive) { AdvanceGunTrial(span); return; }
             float end = workbenchClock + span;
             float follow = workbenchTrial.Scenario == WorkbenchScenario.Selected && workbenchTrial.FollowupFrame >= 0 && !workbenchFollowupSent

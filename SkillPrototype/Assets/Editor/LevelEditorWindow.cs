@@ -112,6 +112,7 @@ namespace BladeLab.Editor
                 {
                     EditorGUILayout.LabelField(running.Source ? running.Source.name : running.gameObject.scene.name, EditorStyles.boldLabel);
                     EditorGUILayout.LabelField(running.Completed ? "已完成关卡" : "实战进行中");
+                    if (running.TryGetComponent(out PracticeGame game)) DrawVisibilityPreview(game);
                     if (!string.IsNullOrEmpty(running.ActiveCheckpoint))
                         EditorGUILayout.LabelField("已记录检查点", running.ActiveCheckpoint);
                 }
@@ -125,10 +126,11 @@ namespace BladeLab.Editor
                 {
                     var next = (LevelLayout)EditorGUILayout.ObjectField(layoutSource, typeof(LevelLayout), false);
                     if (next != layoutSource) SelectLayout(next);
-                    if (GUILayout.Button("新建", WorkbenchChrome.Standard, GUILayout.Width(60f))) Create();
+                    if (GUILayout.Button("添加关卡", WorkbenchChrome.Standard, GUILayout.Width(80f))) AddLevelMenu();
                 }
                 if (layoutSource && GUILayout.Button("定位", WorkbenchChrome.Standard, GUILayout.Width(60f))) EditorGUIUtility.PingObject(layoutSource);
             }
+            DrawLevelList();
             if (!string.IsNullOrEmpty(status)) EditorGUILayout.HelpBox(status, statusType);
             if (!layout) return;
             if (staged != null)
@@ -154,6 +156,7 @@ namespace BladeLab.Editor
             }
 
             scroll = EditorGUILayout.BeginScrollView(scroll);
+            DrawCourse();
             DrawTools();
             DrawElements();
             DrawAtmosphere();
@@ -163,6 +166,7 @@ namespace BladeLab.Editor
 
         private void SelectLayout(LevelLayout value)
         {
+            solo = false; focusZone = -1;
             layoutSource = value;
             WorkbenchTrials.SelectedLevel = value;
             selectedId = null;
@@ -174,15 +178,17 @@ namespace BladeLab.Editor
             SceneView.RepaintAll();
         }
 
-        private void Create()
+        private void Create(string template)
         {
-            string path = EditorUtility.SaveFilePanelInProject("新建关卡布局", "新关卡", "asset", "选择保存目录");
+            string path = EditorUtility.SaveFilePanelInProject("新建关卡布局", template, "asset", "选择保存目录", "Assets/Settings/Levels");
             if (string.IsNullOrEmpty(path)) return;
             Run(() =>
             {
                 if (AssetDatabase.LoadMainAssetAtPath(path)) throw new InvalidOperationException("该路径已有资产，请选择新名称。");
                 var asset = CreateInstance<LevelLayout>();
-                asset.Data = StarterLayout();
+                asset.Data = template == "综合测试场" ? CreateCourseLayout() : StarterLayout();
+                if (template == "空白关卡") asset.Data.Elements = asset.Data.Elements.Take(2).ToArray();
+                levelGuids = null;
                 AssetDatabase.CreateAsset(asset, path);
                 SelectLayout(asset);
                 Save();
@@ -294,7 +300,11 @@ namespace BladeLab.Editor
             e.Position = EditorGUILayout.Vector3Field("位置", e.Position);
             e.Rotation = EditorGUILayout.Vector3Field("旋转", e.Rotation);
             if (e.IsSolid || e.IsVolume) e.Size = EditorGUILayout.Vector3Field("尺寸", e.Size);
-            if (e.IsSolid) DrawBlocking(ref e);
+            if (e.IsSolid)
+            {
+                DrawBlocking(ref e);
+                DrawVisibility(ref e);
+            }
             if (e.Kind == LevelElementKind.PlayerSpawn) DrawPlayerCollision(ref e);
             if (e.IsSolid || e.Kind == LevelElementKind.Light) e.Color = EditorGUILayout.ColorField("颜色", e.Color);
             if (e.Kind == LevelElementKind.Light)
@@ -306,6 +316,22 @@ namespace BladeLab.Editor
                 DrawEnemySpawn(ref e);
             if (e.Kind == LevelElementKind.EnemySpawn || e.Kind == LevelElementKind.Trigger || e.Kind == LevelElementKind.Exit)
                 e.EncounterId = EncounterField(e);
+            if(e.Kind==LevelElementKind.Trigger)
+            {
+                var assigned=(SkillDefinition)EditorGUILayout.ObjectField("进入时施法",e.MagicSkill,typeof(SkillDefinition),false);
+                if(assigned && !e.MagicSkill && assigned.Spell)
+                {
+                    var spell=WorkbenchDocumentStore.Edit(assigned.Spell);
+                    var preview=new SpellCastRuntime(spell,spell.MaxMana);
+                    e.MagicHold=preview.Stats.Recipe.Input==SpellInputMode.瞬发?0:Mathf.Max(1.5f,preview.Stats.Interval);
+                }
+                e.MagicSkill=assigned;
+                if(e.MagicSkill)
+                {
+                    e.MagicHold=Mathf.Max(0,EditorGUILayout.FloatField("机关引导秒数",e.MagicHold));
+                    if(!e.MagicSkill.Spell)EditorGUILayout.HelpBox("请选择绑定法术的技能。",MessageType.Warning);
+                }
+            }
             if (EditorGUI.EndChangeCheck())
             {
                 if (snap && e.Position != elements[index].Position) e = Snap(e);
@@ -342,6 +368,7 @@ namespace BladeLab.Editor
             EditorGUILayout.LabelField("环境光、雾与声音", EditorStyles.boldLabel);
             LevelAtmosphere a = layout.Data?.Atmosphere ?? LevelAtmosphere.Default;
             EditorGUI.BeginChangeCheck();
+            DrawVisibilitySettings(ref a);
             a.AmbientColor = EditorGUILayout.ColorField("环境光", a.AmbientColor);
             a.BackgroundColor = EditorGUILayout.ColorField("相机底色", a.BackgroundColor);
             a.SunColor = EditorGUILayout.ColorField("日光", a.SunColor);

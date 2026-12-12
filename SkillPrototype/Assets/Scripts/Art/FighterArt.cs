@@ -82,6 +82,7 @@ namespace BladeLab
         private float chargeFraction;
         private float releasedCharge;
         private Vector3 posePreviewOffset;
+        internal PlayerStance Stance;
         private float jumpHeight;
         private float jumpPreparation;
         private Color appliedBladeTint = SteelTint;
@@ -301,6 +302,13 @@ namespace BladeLab
             body.localRotation *= Quaternion.Euler(adjustment.ChestEuler);
             body.localPosition += new Vector3(-.19f, -.29f, 0f) * downed;
             body.localRotation *= Quaternion.Euler(18f * downed, 0f, 54f * downed);
+            PrepareStaff(dt,present);
+            bool crawling = Stance == PlayerStance.Prone;
+            if (Stance != PlayerStance.Standing)
+            {
+                body.localPosition = new Vector3(0, crawling ? .31f : .26f, crawling ? -.28f : -.24f);
+                body.localRotation = Quaternion.Euler(crawling ? 90 : 62, 0, 0);
+            }
             head.localRotation = Quaternion.Euler(frame.Head + new Vector3(stagger * 12f + recoilPitch * 0.34f - preparation * 5f, 0f,
                 -stagger * 5f + recoilRoll * 0.38f));
             neck.localRotation = Quaternion.Euler(adjustment.HeadEuler);
@@ -335,6 +343,12 @@ namespace BladeLab
                 rightSole = KeepGunContact(ref gunRightPlant, rightSole, rightHip, 1, ref rightYaw, rightPitch,
                     grounded && gait.RightSupport, dt);
             }
+            if (crawling)
+            {
+                leftSole = new Vector3(-.18f,.09f,-.78f+leftSole.z*.35f);
+                rightSole = new Vector3(.18f,.09f,-.78f+rightSole.z*.35f);
+                leftPitch = rightPitch = 70;
+            }
             leftLeg.Pose(leftHip, leftSole, leftYaw + adjustment.LeftFootEuler.y, leftPitch + adjustment.LeftFootEuler.x, adjustment.LeftFootEuler.z, adjustment.LeftKnee, adjustment.LeftThighEuler, adjustment.LeftShinEuler);
             rightLeg.Pose(rightHip, rightSole, rightYaw + adjustment.RightFootEuler.y, rightPitch + adjustment.RightFootEuler.x, adjustment.RightFootEuler.z, adjustment.RightKnee, adjustment.RightThighEuler, adjustment.RightShinEuler);
 
@@ -349,9 +363,16 @@ namespace BladeLab
                 + Vector3.up * (0.37f * stagger + 0.30f * recoil);
             guard = Vector3.Lerp(guard, new Vector3(-.52f, .10f, .12f), downed);
             Vector3 offhand = Vector3.Lerp(guard, grip, frame.Grip);
+            MagicPose(ref wrist,ref bladeRotation,ref offhand);
             if (!gunEquipped && equipment && equipment.UseSupportHand && equippedModel)
                 offhand = wrist + bladeRotation * (equipment.LocalPosition +
                     Quaternion.Euler(equipment.LocalEuler) * Vector3.Scale(equipment.SupportHand, equipment.LocalScale));
+            if (Stance != PlayerStance.Standing && !attacking)
+            {
+                wrist = new Vector3(.29f,.21f,.48f+leftSole.z*.13f);
+                offhand = new Vector3(-.29f,.21f,.48f+rightSole.z*.13f);
+                bladeRotation = Quaternion.identity;
+            }
             if (gunEquipped)
                 PoseGun(gait, shove, stagger, present);
             else
@@ -422,6 +443,8 @@ namespace BladeLab
                 DrawRollStreaks();
                 BlendGraphPose();
                 ApplyVisualFrame(adjustment, authored.Score, elapsed, attacking && !gunEquipped);
+                SolveContacts(gait,dt,attacking);
+                SolveStaffMotion(dt,gait.Moving,gait.Stride);
             }
         }
 
@@ -593,6 +616,7 @@ namespace BladeLab
         internal void ReleaseArt()
         {
             if (graph.IsValid()) graph.Destroy();
+            wand?.Dispose();wand=null;displayedStaff=null;
             parts?.Release();
         }
 

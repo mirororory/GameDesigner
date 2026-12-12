@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5f0f3ad8f37d4a06b5a5a76025857ee2, type: 3}
+  m_Name: "\u707C\u70E7"
+  m_EditorClassIdentifier: 
+  Key: "magic.\u707C\u70E7"
+  MaxStacks: 10
+  Duration: 5
+  Refresh: 0
+  Dispellable: 1
+  Icon: {fileID: 0}
+  Negative: 1
+  Slow: 0
+  Interval: 1
+  Effects:
+  - {fileID: 11400000, guid: 797b00f9ea0a7a8478ac68b416731abe, type: 2}
+  SeparateBySkill: 0
+  SeparateByCaster: 0
+  GrantedTags: []

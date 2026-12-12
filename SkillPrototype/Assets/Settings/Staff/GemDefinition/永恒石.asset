@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: db950838488e46ecab03dcbfa9a00201, type: 3}
+  m_Name: "\u6C38\u6052\u77F3"
+  m_EditorClassIdentifier: 
+  Title: "\u6C38\u6052\u77F3"
+  Description: "\u8010\u4E45 \xB7 \u504F\u597D\u957F\u6756\u4E0E\u91CD\u578B\u6756\uFF0C\u7559\u610F\u6750\u8D28\u548C\u5B54\u5F84"
+  Icon: {fileID: 0}
+  Tags: []
+  Family: 4
+  Cut: 2
+  Tier: 3
+  Size: 0.092999995
+  Color: {r: 1, g: 0.747, b: 0.45, a: 1}
+  Model: {fileID: 0}
+  Capacity: 0
+  Rate: 15
+  Mass: 0
+  Toughness: 55
+  Protection: 0.24
+  Stability: 0
+  Regen: 0
+  Staves: 030000000400000005000000
+  Materials: 010000000200000004000000
+  Faction: {fileID: 0}
+  Allies: []
+  Rivals: []
+  Bonus:
+    Power: 0
+    Economy: 0
+    Channel: 0
+    Recovery: 0
+    Resonance: 0
+  Penalty:
+    Power: -20
+    Economy: 0
+    Channel: 0
+    Recovery: 0
+    Resonance: 0
+  Effects: []
+  Penalties: []

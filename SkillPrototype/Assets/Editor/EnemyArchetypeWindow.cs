@@ -55,6 +55,13 @@ namespace BladeLab.Editor
             EditorGUILayout.Space();
             DrawField(fields, "DisplayName", "名称");
             DrawField(fields, "Kind", "敌人类型");
+            DrawField(fields, "MagicFaction", "魔法阵营");
+            DrawField(fields, "MagicSkill", "自动施放法术");
+            if(fields.FindProperty("MagicSkill").objectReferenceValue)
+            {
+                DrawField(fields, "MagicHold", "引导时间");
+                DrawField(fields, "MagicInterval", "施放间隔");
+            }
             DrawField(fields, "Behavior", "行为树");
             DrawField(fields, "Logic", "逻辑状态机");
             var tuning = fields.FindProperty("Tuning");

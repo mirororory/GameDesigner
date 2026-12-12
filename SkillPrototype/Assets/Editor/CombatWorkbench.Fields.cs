@@ -104,8 +104,61 @@ namespace BladeLab.Editor
             if (Shown.Motion.Roll.CustomRecovery) Fields(p, "StandAt", "起身时刻 (s)", "ChainAt", "可接剑招 (s)");
         }
 
+        bool compareMotion;
+        void CompareMovement()
+        {
+            compareMotion=EditorGUILayout.Foldout(compareMotion,"项目与草稿 · 平地手感对照",true);
+            if (!compareMotion) return;
+            EditorGUILayout.LabelField("从静止加速至最高速，再分别松开或直角转向。", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("模式                    达速       刹停距离      转弯侧滑", EditorStyles.miniBoldLabel);
+            void Row(string label,MovementSettings source,bool explore,bool run)
+            {
+                var settings=source.Clamped();
+                var profile=settings.Character;
+                float speed=run ? settings.SprintSpeed:settings.WalkSpeed;
+                float rate=explore ? run ? profile.RunAcceleration:profile.WalkAcceleration :
+                    run ? settings.SprintAcceleration:settings.WalkAcceleration;
+                float brake=explore ? profile.Stop : run ? settings.SprintBraking:settings.WalkBraking;
+                float drag=explore ? run ? profile.RunDrag:profile.WalkDrag :
+                    run ? profile.CombatRunDrag:profile.CombatWalkDrag;
+                Vector3 v=Vector3.forward*speed;
+                float slip=CharacterMotor.Steer(ref v,Vector3.right*speed,rate,brake,drag,speed/drag).z;
+                v=Vector3.forward*speed;
+                float stopping=CharacterMotor.Brake(ref v,speed/brake,brake,settings.GroundFriction).z;
+                EditorGUILayout.LabelField($"{label}        {speed/rate:F2} s        {stopping:F2} m        {slip:F2} m",EditorStyles.miniLabel);
+            }
+            for (int i=0;i<4;i++)
+            {
+                var mode=(i<2 ? "探索":"战斗")+(i%2==0 ? "走":"跑");
+                Row("A "+mode,original.Motion,i<2,i%2!=0);
+                Row("B "+mode,draft.Data.Motion,i<2,i%2!=0);
+            }
+        }
+
         private void DrawMovementInspector()
         {
+            const string p = "Motion.Character.";
+            CompareMovement();
+            Section("探索与战斗");
+            Fields(p,"StartExploring","启动时探索（Y 切换）","WalkAcceleration","探索行走加速","RunAcceleration","探索奔跑加速",
+                "Stop","探索制动","Air","探索空中控制","WalkDrag","探索转向阻力","RunDrag","探索奔跑转向",
+                "CombatWalkDrag","战斗转向阻力","CombatRunDrag","战斗奔跑转向","TurnRate","探索转身 °/s");
+            Section("跳跃容错");
+            Fields(p,"ShortJump","短跳高度 (m)","ExploreGrace","探索离地宽限 (s)","CombatGrace","战斗离地宽限 (s)",
+                "ExploreBuffer","探索跳跃缓存 (s)","CombatBuffer","战斗跳跃缓存 (s)");
+            Section("地形、身体与镜头");
+            Fields(p,"Step","自动迈步上限 (m)","Slope","最大坡度 (°)","VaultRatio","翻越相对身高",
+                "Lean","探索侧倾 (°)","CombatLean","战斗侧倾 (°)","CameraDistance","跟随距离 (m)","DeadZone","垂直死区 (m)");
+            if (ShownPresentation)
+            {
+                DrawAvatarOptions();
+                var so=new SerializedObject(ShownPresentation);
+                EditorGUILayout.PropertyField(so.FindProperty("OverrideBody"),new GUIContent("手工标定身体"));
+                if (so.FindProperty("OverrideBody").boolValue)
+                    EditorGUILayout.PropertyField(so.FindProperty("BodyProfile"),new GUIContent("身高、关节和四肢"),true);
+                EditorGUILayout.PropertyField(so.FindProperty("Rest"),new GUIContent("生活动作与自动触发"),true);
+                so.ApplyModifiedProperties();
+            }
             MovementFields("Walk"); MovementFields("Run"); MovementFields("Jump");
             MovementFields("DoubleJump"); MovementFields("ChargeJump"); MovementFields("Dash");
             Section("翻滚");

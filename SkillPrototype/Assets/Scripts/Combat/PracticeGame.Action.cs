@@ -91,13 +91,18 @@ namespace BladeLab
                 return true;
             }
             if (IsAirborne && CanRunWithCharge && !IsStunned && PlayerHealth > 0 && !IsPosePreview)
-                jumpBuffer = BufferDuration;
+                jumpBuffer = Exploring ? Tuning.ExploreBuffer : Tuning.CombatBuffer;
             return false;
         }
 
         private void ConsumeBufferedInput()
         {
-            if (jumpBuffer > 0f && !IsAirborne && TryJump(currentMovementInput)) jumpBuffer = 0f;
+            if (jumpBuffer > 0f && !IsAirborne && TryJump(currentMovementInput))
+            {
+                jumpBuffer = 0f;
+                canCutJump = true;
+                if (releasedBuffer) ReleaseJump(currentMovementInput);
+            }
             if (attackBuffer > 0f && CanStartAttack())
             {
                 attackBuffer = 0f;
@@ -119,6 +124,7 @@ namespace BladeLab
             ForgetSwordInput();
             CancelJumpHold();
             attackBuffer = jumpBuffer = 0f;
+            releasedBuffer = canCutJump = false;
         }
     }
 }

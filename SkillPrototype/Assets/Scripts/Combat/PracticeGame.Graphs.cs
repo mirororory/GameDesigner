@@ -24,6 +24,7 @@ namespace BladeLab
             for (int i = 0; i < Encounter.Count; i++)
             {
                 var slime = Encounter[i];
+                if (slime.IsRangeTarget) continue;
                 slime.DecisionSubscribed = () => Watching(slime);
                 slime.DecisionTrace = RecordEnemyDecision;
                 var archetype = slime.Archetype;

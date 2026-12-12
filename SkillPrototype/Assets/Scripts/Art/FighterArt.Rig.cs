@@ -110,6 +110,16 @@ namespace BladeLab
                 boot.localRotation = rotation;
             }
 
+            public void Follow(Vector3 hip, Vector3 bend, Vector3 ankle, Quaternion rotation, float depth)
+            {
+                HipPosition=hip; KneePosition=bend;
+                Transform frame=boot.parent;
+                FitSegment(thigh,frame.InverseTransformPoint(hip),frame.InverseTransformPoint(bend),.198f,.206f);
+                FitSegment(shin,frame.InverseTransformPoint(bend),frame.InverseTransformPoint(ankle),.201f,.21f);
+                knee.SetPositionAndRotation(bend+rotation*Vector3.forward*.064f,rotation);
+                boot.SetPositionAndRotation(ankle-rotation*Vector3.up*depth,rotation);
+            }
+
             public void LockSole(Vector3 sole)
             {
                 var rotation = boot.localEulerAngles;

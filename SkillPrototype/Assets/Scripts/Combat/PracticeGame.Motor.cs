@@ -6,7 +6,9 @@ namespace BladeLab
     public sealed partial class PracticeGame
     {
         internal const float LandingDuration = .14f;
-        private const float ReverseBrakingMultiplier = 60f / 52f;
+        private float graceLeft, apexTime;
+        private bool canCutJump, releasedBuffer, walkedOff;
+        private CharacterTuning Tuning => MotionSettings.Character.Configured ? MotionSettings.Character : CharacterTuning.Default;
         private Vector3 motorVelocity;
         private Vector3 worldAcceleration;
         private bool sprintMomentum;
@@ -20,8 +22,8 @@ namespace BladeLab
         public bool JumpHoldActive { get; private set; }
         public float JumpCharge01 => JumpHoldActive
             ? Mathf.InverseLerp(MovementSettings.JumpChargeTapSeconds, MotionSettings.JumpChargeSeconds, jumpHoldTime) : 0f;
-        private bool JumpAllowed => fighter != null && PlayerHealth > 0 && !IsPosePreview && !IsCasting && !IsRolling && CanRunWithCharge && !IsStunned;
-        public bool CanDoubleJump => IsAirborne && !usedDoubleJump && JumpAllowed && jumpElapsed <= flight.DoubleJumpWindow + .00001f;
+        private bool JumpAllowed => !Rest.Active && !traversal.Active && Stance == PlayerStance.Standing && fighter != null && PlayerHealth > 0 && !IsPosePreview && !IsCasting && !IsRolling && CanRunWithCharge && !IsStunned;
+        public bool CanDoubleJump => IsAirborne && !walkedOff && !usedDoubleJump && JumpAllowed && jumpElapsed <= flight.DoubleJumpWindow + .00001f;
 
         public MovementSettings MotionSettings
         {
@@ -42,7 +44,7 @@ namespace BladeLab
         public Vector3 JumpDirection { get; private set; }
         public float AirTime => firstLegTime + jumpElapsed;
         public float TimeToLand => environmentFall ? float.PositiveInfinity : IsAirborne ? Mathf.Max(0f, legDuration - jumpElapsed) : 0f;
-        public float JumpProgress01 => IsAirborne ? Mathf.Clamp01(jumpElapsed / legDuration) : 0f;
+        public float JumpProgress01 => IsAirborne ? (legDuration > .0001f ? Mathf.Clamp01(jumpElapsed / legDuration) : 1f) : 0f;
         private float DoubleJumpTurn01 => usedDoubleJump && IsAirborne
             ? Mathf.Clamp01(jumpElapsed / Mathf.Min(.44f, legDuration * .76f)) : 0f;
         private AirFlipPose CurrentAirFlip => new AirFlipPose(DoubleJumpTurn01,
@@ -65,6 +67,11 @@ namespace BladeLab
         public bool TryJump(Vector3 movement)
         {
             if (!JumpAllowed) return false;
+            if (walkedOff && graceLeft > 0 && IsAirborne)
+            {
+                StartGroundJump(movement, MotionSettings.JumpApex);
+                return true;
+            }
             if (IsAirborne)
             {
                 if (!CanDoubleJump) return false;
@@ -85,16 +92,34 @@ namespace BladeLab
         public void PressJump(Vector3 movement)
         {
             if (!JumpAllowed || JumpHoldActive) return;
-            if (IsAirborne)
-            {
-                RequestJump(movement);
-                return;
-            }
+            releasedBuffer = false;
+            if (!IsAirborne && TryVault(movement)) return;
+            bool first = !IsAirborne || walkedOff;
+            if (RequestJump(movement)) canCutJump = first;
+        }
+
+        public void ReleaseJump(Vector3 movement)
+        {
+            if (jumpBuffer > 0) releasedBuffer = true;
+            if (!canCutJump || !IsAirborne || usedDoubleJump || VerticalVelocity <= 0 || environmentFall) return;
+            canCutJump = false;
+            // Keep position continuous. Change the remaining arc, not the elapsed double-jump window.
+            float remaining = Mathf.Min(VerticalVelocity, Mathf.Sqrt(2 * flight.RiseGravity * flight.Character.ShortJump));
+            apexTime = jumpElapsed + remaining / flight.RiseGravity;
+            flight.JumpApex = JumpHeight + remaining * remaining / (2 * flight.RiseGravity);
+            legDuration = apexTime + Mathf.Sqrt(2 * flight.JumpApex / flight.FallGravity);
+            VerticalVelocity = remaining;
+        }
+
+        public void BeginChargedJump(Vector3 movement)
+        {
+            if (!JumpAllowed || JumpHoldActive) return;
+            if (IsAirborne) return;
             jumpHoldTime = 0f;
             JumpHoldActive = true;
         }
 
-        public void ReleaseJump(Vector3 movement)
+        public void ReleaseChargedJump(Vector3 movement)
         {
             if (!JumpHoldActive) return;
             float height = Mathf.Lerp(MotionSettings.JumpApex, MotionSettings.ChargedJumpApex, JumpCharge01);
@@ -111,6 +136,8 @@ namespace BladeLab
         private void StartGroundJump(Vector3 movement, float height)
         {
             if(environment) environmentBase=fighter.position.y;
+            canCutJump = walkedOff = false;
+            graceLeft = 0;
             CancelJumpHold();
             usedDoubleJump = false;
             firstLegTime = 0f;
@@ -131,6 +158,7 @@ namespace BladeLab
             IsSprinting = false;
             DesiredWorldDirection = JumpDirection;
             landingRemaining = 0f;
+            LaunchFromPlatform(ref height);
             StartJumpLeg(height);
         }
 
@@ -143,7 +171,8 @@ namespace BladeLab
             }
             legStartHeight = JumpHeight;
             flight.JumpApex = height;
-            legDuration = flight.RiseSeconds + Mathf.Sqrt(2f * (legStartHeight + height) / flight.FallGravity);
+            apexTime = flight.RiseSeconds;
+            legDuration = apexTime + Mathf.Sqrt(2f * (legStartHeight + height) / flight.FallGravity);
             jumpElapsed = 0f;
             VerticalVelocity = flight.RiseGravity * flight.RiseSeconds;
             IsAirborne = true;
@@ -153,7 +182,7 @@ namespace BladeLab
         private void AdvanceJump(float dt)
         {
             if(environmentFall) {AdvanceEnvironmentFall(dt);return;}
-            float riseTime = flight.RiseSeconds;
+            float riseTime = apexTime;
             float duration = legDuration;
             jumpElapsed = Mathf.Min(duration, jumpElapsed + dt);
             float timeFromApex = jumpElapsed - riseTime;
@@ -197,6 +226,7 @@ namespace BladeLab
 
         private void StopMotor()
         {
+            ResetCharacterMotion();
             environmentFall=false;
             if(fighter) environmentBase=fighterStart.y;
             StopPlanarMotor();
@@ -308,17 +338,21 @@ namespace BladeLab
             Vector3 displacement;
             if (target.sqrMagnitude < .0001f)
             {
-                float brake = sprintMomentum ? tuning.SprintBraking : tuning.WalkBraking;
-                displacement = airborne ? motorVelocity * dt : BrakeGround(dt, brake, tuning.GroundFriction);
+                float brake = Exploring ? Tuning.Stop : sprintMomentum ? tuning.SprintBraking : tuning.WalkBraking;
+                displacement = airborne ? motorVelocity * dt : CharacterMotor.Brake(ref motorVelocity, dt, brake, tuning.GroundFriction);
             }
             else
             {
-                bool slowing = Vector3.Dot(motorVelocity, target - motorVelocity) < -.001f;
-                float rate = slowing ? (sprint || sprintMomentum ? tuning.SprintBraking : tuning.WalkBraking)
+                var profile = tuning.Character;
+                float rate = Exploring ? (sprint ? profile.RunAcceleration : profile.WalkAcceleration)
                     : sprint ? tuning.SprintAcceleration : tuning.WalkAcceleration;
-                if (Vector3.Dot(motorVelocity, target) < 0f) rate *= ReverseBrakingMultiplier;
-                if (airborne) rate *= tuning.AirControl;
-                displacement = ApproachVelocity(dt, target, rate);
+                float brake = Exploring ? profile.Stop : sprint || sprintMomentum ? tuning.SprintBraking : tuning.WalkBraking;
+                float drag = Exploring ? (sprint ? profile.RunDrag : profile.WalkDrag)
+                    : sprint ? profile.CombatRunDrag : profile.CombatWalkDrag;
+                float control = airborne ? (Exploring ? profile.Air : tuning.AirControl) : 1;
+                if (Exploring && !airborne && supportNormal.y > 0)
+                    target *= CharacterMotor.Grade(input, supportNormal);
+                displacement = CharacterMotor.Steer(ref motorVelocity, target, rate*control, brake*control, drag*control, dt);
             }
 
             Vector3 actual = displacement.sqrMagnitude > 0f ? Move(displacement) : Vector3.zero;
@@ -353,34 +387,9 @@ namespace BladeLab
             }
         }
 
-        private Vector3 ApproachVelocity(float dt, Vector3 target, float rate)
-        {
-            Vector3 before = motorVelocity;
-            if (rate <= 0f)
-                return before * dt;
-
-            float transition = Mathf.Min(dt, (target - before).magnitude / rate);
-            motorVelocity = Vector3.MoveTowards(before, target, rate * dt);
-            return (before + motorVelocity) * (.5f * transition) + motorVelocity * (dt - transition);
-        }
-
-        private Vector3 BrakeGround(float dt, float braking, float friction)
-        {
-            Vector3 direction = motorVelocity.normalized;
-            float speed = motorVelocity.magnitude;
-            if (friction < .001f)
-                return ApproachVelocity(dt, Vector3.zero, braking);
-
-            double untilStop = Math.Log(1d + friction * speed / braking) / friction;
-            double elapsed = Math.Min(dt, untilStop);
-            double frictionOffset = (double)braking / friction;
-            double after = Math.Max(0d, (speed + frictionOffset) * Math.Exp(-friction * elapsed) - frictionOffset);
-            motorVelocity = direction * (float)after;
-            return direction * (float)Math.Max(0d, (speed - after - braking * elapsed) / friction);
-        }
-
         private float DirectionalScale(Vector3 worldDirection, MovementSettings tuning)
         {
+            if (Exploring) return 1;
             Vector3 local = fighter.InverseTransformDirection(worldDirection);
             return tuning.DirectionalScale(new Vector2(local.x, local.z));
         }

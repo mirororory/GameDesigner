@@ -87,6 +87,7 @@ namespace BladeLab
                 else SetEncounterGraphs();
             }
             else SetEncounterGraphs();
+            RefreshSpell();
         }
 
         private void InitializeWorld(Transform fighter, Transform dummy, Camera camera, FighterArt fighterArt,
@@ -110,6 +111,7 @@ namespace BladeLab
                 combatAudio = new CombatAudio(transform);
                 Encounter.Sound = PlayCombatAudio;
             }
+            Exploring=requestedExploration=Tuning.StartExploring;
             onSlimeHit = ReceiveSlimeHit;
             ResetTrial();
         }
@@ -126,9 +128,14 @@ namespace BladeLab
 
         private void ReleaseWorld()
         {
+            ResetSpellActors();
+            ClearMagic();
+            spellResources=null; selectedStaff=null; infuseHeld=false;
             ArenaArtParts.DestroyOwned(dashMaterial);
             dashMaterial = null;
             DisposeGunKit();
+            courseArt?.Release();
+            courseArt=null;
             sector?.Dispose();
             sector = null;
             ClearWaves();
@@ -253,7 +260,7 @@ namespace BladeLab
 
         private bool CanStartAttack()
         {
-            return fighter != null && SelectedGun == GunKind.None && PlayerHealth > 0
+            return !Rest.Active && !Vaulting && fighter != null && SelectedGun == GunKind.None && PlayerHealth > 0
                 && !IsPosePreview && (!IsCasting || (ActionState == FighterAction.Recovery && ActiveSettings.CanChainAt(Elapsed)))
                 && !IsCharging && !IsStunned && (!IsRolling || rollElapsed >= activeRoll.ChainTime);
         }
@@ -307,6 +314,7 @@ namespace BladeLab
             if (move == SelectedMove) return;
             if (swordButton != null) ClearHeldControls();
             SelectedMove = move;
+            RefreshSpell();
             if (IsPosePreview && !IsRollPreview) BeginPosePreview(0f);
         }
 
@@ -314,6 +322,7 @@ namespace BladeLab
         {
             if (fighter == null || PlayerHealth == 0 || IsPosePreview || IsStunned)
                 return;
+            CancelSpell();
             if (IsCasting && ActiveSettings.ResistsInterrupt(Elapsed)) { AddEvent("霸体 · 抵抗打断"); return; }
             CancelGunTrial();
             CancelGunUse();
@@ -354,11 +363,21 @@ namespace BladeLab
                 Advance(dt, movement, true, sprint);
         }
 
-        public void ResetTrial()
+        public void ResetTrial() => ResetTrial(false);
+
+        private void ResetTrial(bool keepRange)
         {
             if (fighter == null)
                 return;
 
+            Stance = PlayerStance.Standing;
+            measuring = false;
+            testZone = -1;
+            PeakHeight = JumpDistance = fallHeight = 0;
+            CourseResult = RangeHit = null;
+            ResetSpellActors();
+            ClearMagic();
+            spellResources=null; selectedStaff=null; infuseHeld=false;
             CancelGunTrial();
             EndPosePreview();
             combatAudio?.Stop();
@@ -371,6 +390,8 @@ namespace BladeLab
             ResetEffectContact();
             ResetSkillState();
             fighterArt.ResetAnimationGraph();
+            visualClock = 0;
+            visualAction = visualCastAction = null;
             ActionState = FighterAction.Free;
             SpinStartingStamina = 0f;
             spinLanded = false;
@@ -395,12 +416,13 @@ namespace BladeLab
             fighter.position = fighterStart;
             RecoverPlayerOverlap();
             dummy.SetPositionAndRotation(dummyStart, Quaternion.identity);
-            ResetEncounter();
+            ResetEncounter(keepRange);
             if (practiceLevel) fighter.rotation = Quaternion.Euler(0f, levelSpawnYaw, 0f);
             else Face((MonstersEnabled ? Encounter[0].Position : dummy.position) - fighter.position);
             if (SelectedGun != GunKind.None)
                 gunHandling[(int)SelectedGun].BaseYaw = fighter.eulerAngles.y;
             dummyArt.ResetPose();
+            RefreshSpell();
             Pose(0f, 0f);
             UpdateSector();
         }
@@ -441,7 +463,7 @@ namespace BladeLab
             float frameDuration = dt;
             movement = Vector3.ClampMagnitude(Ground(movement), 1f);
             currentMovementInput = movement;
-            if (hitStopRemaining <= 0f && SelectedGun == GunKind.None && !IsCasting && !IsRolling && faceMovement && !IsStunned)
+            if (hitStopRemaining <= 0f && SelectedGun == GunKind.None && !IsCasting && !IsRolling && faceMovement && !IsStunned && !Exploring && !Rest.Active && !traversal.Active)
                 Face(movement);
             while (dt > .0000001f)
             {
@@ -504,6 +526,7 @@ namespace BladeLab
             playerHurtboxWindowTime = Elapsed;
             BeginEnemyDecisionStep();
             skillClock += dt;
+            TickMagicStatuses();
             ExpireSkillBuffs();
             abortPoseRemaining = Mathf.Max(0f, abortPoseRemaining - dt);
             if (JumpHoldActive)
@@ -522,6 +545,7 @@ namespace BladeLab
             }
             Vector3 before = fighter.position;
             Vector3 previousVelocity = WorldVelocity;
+            BeginCharacterSlice(dt, movement);
             bool staggered = IsStunned;
             bool spinning = IsSpinActive;
             bool ordinaryCast = IsCasting && !spinning;
@@ -530,8 +554,16 @@ namespace BladeLab
                 : ordinaryCast ? MobilityAt(ActiveSettings, Elapsed + .5f * dt) : 1f;
             if (SelectedGun != GunKind.None)
                 scale *= Mathf.Lerp(1f, GunAimMoveScale, CurrentGunHandling.AimWeight);
-            if (IsRolling) AdvanceRollMotion(dt);
-            else AdvanceMotor(dt, movement, sprint, staggered ? 0f : scale,
+            scale*=PlayerMagicSpeed();
+            if (SpellCast?.Busy == true) scale *= SpellCast.Aiming ? SpellCast.Stats.Walk : 0;
+            if (Stance != PlayerStance.Standing)
+            {
+                scale *= Stance == PlayerStance.Prone ? .28f : .56f;
+                sprint = false;
+            }
+            if (traversal.Active) AdvanceVault(dt);
+            else if (IsRolling) AdvanceRollMotion(dt);
+            else if (!AdvancePosture(dt,movement,sprint)) AdvanceMotor(dt, movement, sprint, staggered ? 0f : scale,
                 !staggered && !spinning && CanRunWithCharge);
             SwordFootprint footprint = ordinaryCast || spinning ? ActiveFootprint : default;
             if (!swordStepBlocked && footprint.Step != 0f)
@@ -561,6 +593,7 @@ namespace BladeLab
             Vector3 enemyPlayerFrom = before + Vector3.up * spinBefore.Height;
             Vector3 enemyPlayerTo = fighter.position + Vector3.up * SpinPose.Height;
             if (relativeCombatTargets) BeginRelativeCombatTargets(dt, enemyPlayerFrom, enemyPlayerTo);
+            AdvanceMagic(dt);
             AdvanceWorld(dt);
             AdvanceGunProjectiles(dt);
             if (spinning)
@@ -581,6 +614,7 @@ namespace BladeLab
             TickSkillRuntime();
             SettleOnEnvironment(dt);
             practiceLevel?.UpdateProgress(this, fighter.position);
+            if (Course != null) TrackCourse(before);
         }
 
         private void AccumulateCharge(float dt)
@@ -923,6 +957,8 @@ namespace BladeLab
 
         private void SyncMotorPose()
         {
+            fighterArt.Stance = Stance;
+            ConfigureContacts();
             fighterArt.SetJumpPreparation(JumpCharge01);
             fighterArt.SetAirborne(IsAirborne, JumpHeight);
             fighterArt.SetAirFlip(CurrentAirFlip, IsAirborne && usedDoubleJump, secondJumpTakeoffPhase);
@@ -941,11 +977,18 @@ namespace BladeLab
         private void SampleVisualClock(SwordMove move, float dt)
         {
             if (fighterArt.ExternalVisualClock) return;
-            string key = IsCasting ? ActiveSettings.VisualKey ?? move.ToString() : IsRolling ? "Roll" : DashFlash01 > 0 ? "Dash"
+            string key = traversal.Active ? "Vault" : IsCasting ? ActiveSettings.VisualKey ?? move.ToString() : IsRolling ? "Roll" : DashFlash01 > 0 ? "Dash"
                 : JumpHoldActive ? "ChargeJump" : IsAirborne ? usedDoubleJump ? "DoubleJump" : visualAction == "ChargeJump" ? "ChargeJump" : "Jump"
                 : SelectedGun != GunKind.None ? SelectedGun.ToString() : IsSprinting ? "Run" : WorldVelocity.sqrMagnitude > .0025f ? "Walk" : "";
             if (IsCasting && string.IsNullOrEmpty(ActiveSettings.VisualKey)) key = move.ToString();
             float t = IsCasting ? Elapsed : IsRolling ? RollElapsed : (key == visualAction ? visualClock + dt : 0);
+            if (Rest.Active)
+            {
+                key=Postures.Keys[(int)Posture];
+                // The final second belongs exclusively to getting up. Keep idle motion on its own clock.
+                t=Rest.Phase==PostureTransition.Exit ? 3+Rest.Progress : Mathf.Min(Rest.Time,179f/60f);
+            }
+            if (traversal.Active) t = traversal.Time;
             if (SelectedGun != GunKind.None && key == SelectedGun.ToString())
             {
                 if (GunShotCount != previousShotCount) t = 0;
@@ -953,7 +996,7 @@ namespace BladeLab
             }
             previousShotCount = GunShotCount;
             if (IsCasting) visualCastAction = key;
-            if (!IsCasting && !IsRolling && SelectedGun == GunKind.None && visualAction == visualCastAction && !string.IsNullOrEmpty(visualAction))
+            if (!Rest.Active && !IsCasting && !IsRolling && SelectedGun == GunKind.None && visualAction == visualCastAction && !string.IsNullOrEmpty(visualAction))
             {
                 var previous = Presentation.FindVisuals(visualAction);
                 if (previous != null && visualClock + dt < previous.EffectEnd())
@@ -993,12 +1036,13 @@ namespace BladeLab
             float visualContact = move == SwordMove.Wave ? ActiveSettings.Windup : ActiveSettings.VisualContact;
             fighterArt.Pose(Elapsed, visualContact, ActiveSettings.Duration - visualContact, IsCasting, moveAmount, dt, move,
                 ActiveSettings.PoseOffset, IsCharging ? chargeSettings : ActiveSettings);
+            PresentSpell();
         }
 
         private void UpdateSector()
         {
             UpdateGunPreview();
-            if (SelectedGun != GunKind.None)
+            if (Rest.Active || SelectedGun != GunKind.None || MagicActive)
             {
                 sector.Draw(false, Ground(fighter.position), fighter.forward, SelectedMove, default,
                     dummy.position, false, 0f, false, !MonstersEnabled);

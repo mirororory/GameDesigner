@@ -117,11 +117,11 @@ namespace BladeLab.Editor
                     block.transform.SetPositionAndRotation(element.Centre, element.Orientation);
                     block.transform.localScale = element.Size;
                     if (material) block.GetComponent<MeshRenderer>().sharedMaterial = material;
-                    block.AddComponent<LevelSurface>().SetColor(element.Color);
+                    block.AddComponent<LevelSurface>().SetColor(element.Color, element.Visibility.Resolve(element.Kind));
                     blockers.Add(new LevelCollisionBlocker
                     {
                         BlockerId = element.Id, Collider = block.GetComponent<BoxCollider>(),
-                        Channels = element.EffectiveBlocking
+                        Channels = element.EffectiveBlocking, Interaction = element.Interaction
                     });
                 }
                 else if (element.Kind == LevelElementKind.Light)
@@ -136,10 +136,36 @@ namespace BladeLab.Editor
                 }
             }
 
+            if (layout.Data.Course?.Enabled == true)
+            {
+                for (int i = 0; i < TrainingCourse.Names.Length; i++)
+                {
+                    var group = new GameObject(TrainingCourse.Names[i]).transform;
+                    group.SetParent(surfaces, false);
+                    group.position = TrainingCourse.Center(i);
+                    int index = 0;
+                    CourseGeometry.Draw(layout.Data.Course, i, (name, centre, size, rotation, color, solid) =>
+                    {
+                        var block = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                        block.name = name;
+                        block.transform.SetParent(group, false);
+                        block.transform.SetPositionAndRotation(centre, rotation);
+                        block.transform.localScale = size;
+                        if (material) block.GetComponent<MeshRenderer>().sharedMaterial = material;
+                        block.AddComponent<LevelSurface>().SetColor(color, OcclusionTarget.CoursePart(i, name, centre.y, layout.Data.Course));
+                        var collider = block.GetComponent<BoxCollider>();
+                        if (!solid) UnityEngine.Object.DestroyImmediate(collider);
+                        else blockers.Add(new LevelCollisionBlocker {
+                            BlockerId = $"range-{i}-{index++}", Collider = collider, Channels = LevelCollisionChannel.All });
+                    });
+                }
+            }
+
             var runtime = new GameObject("关卡运行时", typeof(PracticeEnvironment), typeof(PracticeLevel));
             runtime.GetComponent<PracticeEnvironment>().ConfigureBlockers(blockers.ToArray());
             var level = runtime.GetComponent<PracticeLevel>();
             level.Configure(asset, layout.Data, layout);
+            if (level.Course != null) runtime.AddComponent<CourseMarkings>();
             var cam = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener)).GetComponent<Camera>();
             cam.tag = "MainCamera";
             Vector3 focus = level.Spawn.Position + new Vector3(1.45f, .28f, .20f);

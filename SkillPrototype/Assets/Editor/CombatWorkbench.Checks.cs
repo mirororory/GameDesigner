@@ -92,8 +92,9 @@ namespace BladeLab.Editor
                 w.page = 2; w.PaintForCheck();
                 w.page = 0; w.action = 0; w.PaintForCheck(); w.VerifyInteractionRepairs();
                 WorkbenchViewport.VerifyPoseInput();
+                WorkbenchViewport.VerifyRestInput();
                 Check(errors.Count == 0, string.Join("\n", errors));
-                Debug.Log("BLADE LAB WORKBENCH EDITOR VERIFIED · drag, Undo, isolated asset roundtrip, 14 actions, 7 configuration pages, trial panel");
+                Debug.Log("BLADE LAB WORKBENCH EDITOR VERIFIED · drag, Undo, isolated asset roundtrip, 15 actions, 8 configuration pages, trial panel");
             }
             finally
             {

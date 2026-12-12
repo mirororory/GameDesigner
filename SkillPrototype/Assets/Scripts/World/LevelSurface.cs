@@ -8,9 +8,12 @@ namespace BladeLab
     {
         [SerializeField] private Color color;
 
-        public void SetColor(Color value)
+        public OcclusionTarget Visibility;
+
+        public void SetColor(Color value, OcclusionTarget visibility = default)
         {
             color = value;
+            Visibility = visibility;
             ApplyColor();
         }
 
@@ -21,6 +24,7 @@ namespace BladeLab
             var renderer = GetComponent<MeshRenderer>();
             if (!renderer) return;
             var properties = new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(properties);
             properties.SetColor("_Color", color);
             properties.SetColor("_BaseColor", color);
             renderer.SetPropertyBlock(properties);

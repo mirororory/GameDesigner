@@ -20,7 +20,7 @@ namespace BladeLab
         private bool NeedsRelativeCombatTargets()
         {
             if (!MonstersEnabled || Encounter == null) return false;
-            if (HasAuthoredTargets || HasCustomBlockerChannels || IsCasting && ActiveSettings.Score?.UseAttackShapes == true)
+            if (playerMagic?.Flights.Count>0 || HasAuthoredTargets || HasCustomBlockerChannels || IsCasting && ActiveSettings.Score?.UseAttackShapes == true)
                 return true;
             foreach (var shot in gunProjectiles)
                 if (shot.Flying && !string.IsNullOrEmpty(shot.Collision.Id)) return true;
@@ -255,10 +255,15 @@ namespace BladeLab
             impact = default;
             if (!world) return false;
             float first = float.PositiveInfinity;
+            // Large courses have many stair treads. Reject distant boxes before sampling their transforms.
+            var swept = new Bounds(from.Center, Vector3.zero);
+            swept.Encapsulate(to.Center);
+            swept.Expand(2f * (Mathf.Max(from.Bound,to.Bound) + .001f));
             foreach (var blocker in world.AuthoredBlockers)
             {
                 if ((blocker.Channels & channel) == 0 || !blocker.Collider || !blocker.Collider.enabled ||
                     !blocker.Collider.gameObject.activeInHierarchy) continue;
+                if (world.AuthoredBlockers.Count > 32 && !swept.Intersects(blocker.Collider.bounds)) continue;
                 var box = new CombatShape { Kind = CombatShapeKind.Box, Center = blocker.Collider.center, Size = blocker.Collider.size };
                 var pose = new CombatShapePose(box, blocker.Collider.transform);
                 if (!CombatShapeQuery.Sweep(from, to, pose, pose, out var contact) || contact.Fraction > first ||

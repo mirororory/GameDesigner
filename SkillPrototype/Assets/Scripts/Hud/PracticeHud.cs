@@ -18,6 +18,7 @@ namespace BladeLab
         private static readonly Color Red = new Color32(255, 151, 132, 255);
 
         private PracticeGame game;
+        private PracticeScene arena;
         private Func<Vector2, bool> pointerQuery;
         private bool showLog;
         private Font font;
@@ -32,6 +33,7 @@ namespace BladeLab
         public void Initialize(PracticeGame practiceGame)
         {
             game = practiceGame;
+            arena = practiceGame.GetComponent<PracticeScene>();
             pointerQuery = ContainsPointer;
             game.PointerOverHud = pointerQuery;
         }
@@ -45,6 +47,9 @@ namespace BladeLab
 
             GetLayout(new Vector2(Screen.width, Screen.height), out float scale, out Rect controls, out Rect trial, out Rect guide);
             Vector2 guiPointer = new Vector2(screenPosition.x, Screen.height - screenPosition.y) / scale;
+            var size = new Vector2(Screen.width, Screen.height)/scale;
+            if (game.Course != null && (Navigation(size).Contains(guiPointer) || Coordination(size).Contains(guiPointer) || RestNavigation(size).Contains(guiPointer) || Reading(size).Contains(guiPointer))) return true;
+            if (CanChangeLevel && LevelButton(guide).Contains(guiPointer)) return true;
             return controls.Contains(guiPointer) || showLog && trial.Contains(guiPointer)
                 || LogButton(trial).Contains(guiPointer) || guide.Contains(guiPointer);
         }
@@ -64,15 +69,23 @@ namespace BladeLab
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
             if (game.ControlsOpen)
             {
-                DrawKeyGuide(viewport / scale);
+                if (levelMenu) DrawLevelMenu(viewport/scale);
+                else DrawKeyGuide(viewport / scale);
                 GUI.matrix = originalMatrix;
                 return;
             }
+            levelMenu=false;
             if (game.MonstersEnabled)
             {
                 for (int i = 0; i < game.Encounter.Count; i++)
                 {
                     var slime = game.Encounter[i];
+                    if (arena && arena.Visibility?.Concealed(slime) == true) continue;
+                    if (slime.IsRangeTarget)
+                    {
+                        if (slime.Alive && game.CurrentZone == 5) DrawRangeHealth(scale,slime);
+                        continue;
+                    }
                     if (slime.Alive)
                         DrawHealth(scale, slime.HealthAnchor, slime.DisplayName, slime.Health, slime.MaxHealth,
                             slime.Kind == SlimeKind.Hopper ? Amber : new Color32(174, 179, 255, 255));
@@ -80,6 +93,31 @@ namespace BladeLab
             }
             else DrawHealth(scale, game.DummyHealthAnchor, "", game.Health, PracticeGame.MaxHealth, Cyan);
             DrawControls(controls);
+            if (game.RestWheelOpen)
+            {
+                var size=viewport/scale;
+                var center=size*.5f;
+                Fill(new Rect(Vector2.zero,size),new Color(.02f,.04f,.06f,.56f));
+                for (int i=0;i<game.RestCount;i++)
+                {
+                    float a=i*Mathf.PI*2/game.RestCount;
+                    var p=center+new Vector2(Mathf.Sin(a),-Mathf.Cos(a))*183;
+                    var tile=new Rect(p.x-62,p.y-23,124,46);
+                    bool selected=i==game.RestChoice;
+                    Fill(tile,selected?Cyan:PanelColor);
+                    Text(tile,game.RestLabel(i),buttonLabel,selected?PanelColor:TextColor);
+                }
+                Text(new Rect(center.x-105,center.y-25,210,50),game.RestChoice>=0?"松开确认":"居中取消",buttonLabel,TextColor);
+                GUI.matrix=originalMatrix;
+                return;
+            }
+            var hint=game.PostureHint ?? (game.PosturePhase!=PostureTransition.Free ? Postures.Names[(int)game.Posture]+" · 长按姿态键切换":null);
+            if (hint!=null)
+            {
+                var rect=new Rect(viewport.x/scale*.5f-140,viewport.y/scale-118,280,32);
+                Panel(rect); Text(rect,hint,buttonLabel,Cyan);
+            }
+            DrawCourseHud(viewport/scale,guide);
             if (showLog) DrawTrial(trial);
             if (Button(LogButton(trial), showLog ? "收起记录" : "战斗记录"))
                 showLog = !showLog;
@@ -96,7 +134,7 @@ namespace BladeLab
             float width = viewport.x / scale;
             float height = viewport.y / scale;
             const float margin = 18f;
-            controls = new Rect(margin, margin, 264f, 273f);
+            controls = new Rect(margin, margin, 264f, game.MagicActive && game.SpellCast.Staff!=null ? 379f : 273f);
             trial = new Rect(margin, height - margin - 132f, 342f, 132f);
             guide = new Rect(width - margin - 122f, margin, 122f, 34f);
         }
@@ -109,6 +147,24 @@ namespace BladeLab
                 captionRight, game.Paused ? Amber : Muted);
             DrawStatusGauge(rect, 41, "生命", game.PlayerHealth, PracticeGame.MaxHealth, game.PlayerHealth < 35 ? Red : Cyan);
             DrawStatusGauge(rect, 71, "耐力", game.Stamina, PracticeGame.MaxStamina, game.IsSprinting ? Cyan : Muted);
+            if(game.MagicActive)
+            {
+                var c=game.SpellCast;
+                DrawStatusGauge(rect,101,"法力",c.Mana,c.Resources.MaxMana,new Color32(113,165,255,255));
+                Text(At(rect,14,135,235,25),c.Stats.Spell.Label+"  ·  "+c.Stage,heading,Amber);
+                Text(At(rect,14,165,235,24),$"{(c.Stats.Recipe.Multiple?"数量":"等级")}  {c.Count}/{c.Stats.Limit}    引导 {c.Held:0.00} 秒",captionRight,TextColor);
+                Text(At(rect,14,193,235,24),$"每档 {c.Stats.Cost:0.#} 法力   护盾 {game.SpellShield:0}",captionRight,Cyan);
+                Text(At(rect,14,221,235,24),c.Staff?.Broken==true && !c.Busy?"法杖损坏 · 修复或换杖":c.Aiming && c.Full?"停止凝聚 · 松开释放":"按住左键画圈 · 松开释放",captionRight,Amber);
+                Text(At(rect,14,249,235,24),"鼠标瞄准 · 右键取消 · Ctrl 翻滚",captionRight,TextColor);
+                if(c.Staff is StaffRuntimeState staff)
+                {
+                    Text(At(rect,14,274,235,24),staff.Staff.Label+(c.Infusing?" · 注能中":"  J 注能  K 换杖  L 修复"),captionRight,Amber);
+                    DrawStatusGauge(rect,304,"储能",staff.Stored,staff.MaxEnergy,Cyan);
+                    DrawStatusGauge(rect,334,"耐久",staff.Remaining,staff.MaxDurability,staff.Condition<.3f?Red:Amber);
+                }
+                Text(At(rect,14,277,235,24),"M 切换敌人 · F8 重试",captionRight,Muted);
+                return;
+            }
             DrawGunSelection(At(rect, 14, 103, 78, 27), GunKind.Pistol);
             DrawGunSelection(At(rect, 98, 103, 78, 27), GunKind.MachineGun);
             if (game.SelectedGun != GunKind.None &&
@@ -133,7 +189,7 @@ namespace BladeLab
             Text(At(rect, 14, y, 78, 18), name, small, color);
             Text(At(rect, 91, y, rect.width - 105, 18), $"{Mathf.RoundToInt(value)} / {max:0}", captionRight, color);
             Fill(At(rect, 14, y + 19, rect.width - 28, 4), BorderColor);
-            Fill(At(rect, 14, y + 19, (rect.width - 28) * Mathf.Clamp01(value / max), 4), color);
+            Fill(At(rect, 14, y + 19, (rect.width - 28) * Mathf.Clamp01(value / Mathf.Max(.001f,max)), 4), color);
         }
 
         private string ArenaHeading => game.Level ? (game.Level.Completed ? "关卡已完成" : "关卡实战")
@@ -158,7 +214,7 @@ namespace BladeLab
             {
                 charge = Mathf.Clamp01(game.JumpCharge01);
                 status = charge >= .9999f ? "蓄满 · 松开起跳" : charge > 0f
-                    ? $"蓄力 {Mathf.FloorToInt(100f * charge)}% · 松开起跳" : "松开短跳 · 按住蓄力";
+                    ? $"蓄力 {Mathf.FloorToInt(100f * charge)}% · 松开起跳" : "蓄力中 · 松开起跳";
                 color = Amber;
             }
             else if (game.IsAirborne)
@@ -168,7 +224,7 @@ namespace BladeLab
                 color = canJump ? Cyan : Muted;
             }
 
-            Text(At(row, 0, 0, 50, 21), game.IsRolling && !game.IsPosePreview ? RollKey : JumpKey, label, color);
+            Text(At(row, 0, 0, 50, 21), game.IsRolling && !game.IsPosePreview ? RollKey : game.JumpHoldActive ? Hint(WorkbenchInputAction.ChargeJump, game.PrefersGamepad ? "组合" : "T") : JumpKey, label, color);
             Text(At(row, 53, 0, row.width - 53, 21), status, captionRight, color);
             Fill(At(row, 0, 24, row.width, 3), BorderColor);
             if (charge > 0f) Fill(At(row, 0, 24, row.width * charge, 3), color);

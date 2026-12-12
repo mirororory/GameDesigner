@@ -1,0 +1,64 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bb6747a6d9d9485f8173f1d47ffb343d, type: 3}
+  m_Name: "\u8282\u6D41"
+  m_EditorClassIdentifier: 
+  Title: "\u8282\u6D41"
+  Description: 
+  Icon: {fileID: 0}
+  Tags: []
+  Kind: 0
+  Faction: {fileID: 0}
+  Tint: {r: 1, g: 1, b: 1, a: 1}
+  Radius: 0.098
+  Outline:
+  - {x: -0.08715588, y: -0.99619466}
+  - {x: 0.20019865, y: -0.52941144}
+  - {x: 0.7245157, y: -0.68925834}
+  - {x: 0.53873235, y: -0.17356095}
+  - {x: 0.990612, y: 0.13670373}
+  - {x: 0.47158945, y: 0.31298462}
+  - {x: 0.51075727, y: 0.85972494}
+  - {x: 0.04933031, y: 0.5638462}
+  - {x: -0.35370797, y: 0.9353559}
+  - {x: -0.4100757, y: 0.3901204}
+  - {x: -0.95182395, y: 0.30664495}
+  - {x: -0.56068635, y: -0.07737423}
+  - {x: -0.833197, y: -0.55297625}
+  - {x: -0.2890889, y: -0.48660412}
+  Power:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 1
+      value: 1
+      inSlope: 0
+      outSlope: 1
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 16
+      value: 16
+      inSlope: 1
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  Excludes: []
+  Effects:
+  - {fileID: 11400000, guid: f8a458f1e7f47c141ab019ee8b46c936, type: 2}

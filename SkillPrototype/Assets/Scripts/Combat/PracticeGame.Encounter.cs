@@ -23,7 +23,7 @@ namespace BladeLab
             ResetTrial();
         }
 
-        private void ResetEncounter()
+        private void ResetEncounter(bool keepRange)
         {
             PlayerHealth = MaxHealth;
             hurtRemaining = immunityRemaining = respawnRemaining = 0f;
@@ -31,7 +31,7 @@ namespace BladeLab
             playerFlash = 1f;
             dummy.gameObject.SetActive(!MonstersEnabled && !practiceLevel);
             Encounter?.SetEnabled(MonstersEnabled);
-            Encounter?.Reset(fighterStart);
+            Encounter?.Reset(fighterStart, keepRange);
             if (practiceLevel) practiceLevel.ResetProgress(Encounter);
         }
 
@@ -59,6 +59,13 @@ namespace BladeLab
                 RecordPlayerDamage(damage, previousHealth, Elapsed, affectedCast, SkillDamageCause.HitImmunity);
                 return;
             }
+            if(SpellCast!=null)
+            {
+                int absorbed=Mathf.Min(Mathf.FloorToInt(SpellShield),damage);
+                SpellShield-=absorbed; damage-=absorbed;
+                if(damage<=0)return;
+                if(incantation!=null)MagicEventAt(MagicEvent.受击,incantation,CasterSkillTarget,damage);
+            }
             if (PlayerHealth > damage && (ReadSkillTag(CasterSkillTarget, SkillArmorTag) || IsCasting && ActiveSettings.ResistsInterrupt(Elapsed)))
             {
                 PlayerHealth -= damage;
@@ -69,6 +76,14 @@ namespace BladeLab
                 RecordPlayerDamage(damage, previousHealth, Elapsed, affectedCast, SkillDamageCause.SuperArmor);
                 return;
             }
+            CloseRestWheel();
+            if (Rest.Active)
+            {
+                if (environment && !environment.CanOccupy(fighter.position,environment.PlayerRadius,environment.PlayerHeight))
+                    Stance=PlayerStance.Prone;
+                StopRest();
+            }
+            CancelSpell();
             bool heavy = PlayerHealth <= damage || damage >= 18;
             HitFeedback feedback = FeedbackFor(heavy);
             bool duringRoll = IsRolling || workbenchTrial?.Scenario == WorkbenchScenario.RollBoundary;
@@ -191,9 +206,11 @@ namespace BladeLab
             var slime = Encounter[index];
             RecordEffectContact(castId, gun, workbenchActionName, effectTime >= 0f ? effectTime : workbenchTime,
                 effectPoint ?? slime.Position, gun ? effectDirection : knockback);
-            PlayCombatAudio(heavy ? CombatCue.GelHeavy : CombatCue.GelLight, slime.Position);
+            PlayCombatAudio(slime.IsRangeTarget ? CombatCue.WoodLight : heavy ? CombatCue.GelHeavy : CombatCue.GelLight, slime.Position);
+            if (slime.IsRangeTarget)
+                RangeHit = $"{slime.DisplayName}  防御 {slime.Target.Defense}%   原始 {damage}  减免 {damage-slime.Target.DamageAfterDefense(damage)}  扣血 {before-slime.Health}  剩余 {slime.Health}";
             BeginImpactFeedback(feedback);
-            if (!slime.Alive) PlayCombatAudio(CombatCue.SlimeDefeat, slime.Position);
+            if (!slime.IsRangeTarget && !slime.Alive) PlayCombatAudio(CombatCue.SlimeDefeat, slime.Position);
             string enemy = slime.DisplayName;
             AddEvent($"#{castId} 命中{enemy} · 生命 {slime.Health}");
             ReportWorkbenchContact(WorkbenchResult.Hit, $"{enemy}剩余生命 {slime.Health}",

@@ -81,6 +81,7 @@ namespace BladeLab.Editor
             if (data?.Elements == null) return new[] { "关卡缺少元素数据。" };
             if (data.Elements.Length > MaxElements) return new[] { $"单关卡最多 {MaxElements} 个元素。" };
             var issues = new List<string>();
+            if (data.Course?.Enabled == true && data.Course.Validate() is string problem) issues.Add(problem);
             var ids = new HashSet<string>(StringComparer.Ordinal);
             var encounters = new HashSet<string>(data.Elements.Where(e => e.Kind == LevelElementKind.Encounter).Select(e => e.Id),
                 StringComparer.Ordinal);
@@ -88,6 +89,8 @@ namespace BladeLab.Editor
             foreach (LevelElement element in data.Elements)
             {
                 string title = element.Id ?? "(无 ID)";
+                if (data.Course?.Enabled == true && element.Id?.StartsWith("range-", StringComparison.Ordinal) == true)
+                    issues.Add("综合测试场已保留 range- 前缀。");
                 if (!ValidId(element.Id) || !ids.Add(element.Id)) issues.Add(title + " 的 ID 无效或重复。");
                 if (element.Label?.Length > 80 || !Enum.IsDefined(typeof(LevelElementKind), element.Kind))
                     issues.Add(title + " 的名称或类型无效。");
@@ -96,6 +99,11 @@ namespace BladeLab.Editor
                 if (!Within(element.Position, -30f, 30f) || !Within(element.Rotation, -360f, 360f) ||
                     !Within(element.Size, .05f, 60f) || !ValidColor(element.Color))
                     issues.Add(title + " 的位置、旋转、尺寸或颜色超出范围。");
+                var visibility = element.Visibility;
+                if (element.IsSolid && (!Enum.IsDefined(typeof(SurfaceRole), visibility.Role) ||
+                    !Enum.IsDefined(typeof(OcclusionMode), visibility.Mode) || visibility.Floor < 0 ||
+                    !Within(visibility.BaseHeight,0,1)))
+                    issues.Add(title + " 的遮挡类型、楼层或墙基高度无效。");
                 if (element.Kind == LevelElementKind.PlayerSpawn) spawns++;
                 if (element.IsSolid && element.OverrideBlocking && (element.Blocking & ~LevelCollisionChannel.All) != 0)
                     issues.Add(title + " 的环境阻挡类别无效。");
@@ -121,6 +129,11 @@ namespace BladeLab.Editor
             }
             if (spawns > 1) issues.Add("每个关卡最多放置一个玩家出生点。");
             LevelAtmosphere a = data.Atmosphere;
+            var v = a.Visibility;
+            if (!v.Equals(default(VisibilitySettings)) && (!Within(v.Fade,.02f,.6f) ||
+                !Within(v.Restore,.02f,1) || !Within(v.Delay,0,.5f) ||
+                !Within(v.Margin,.05f,.8f) || !Within(v.CameraTime,.05f,1)))
+                issues.Add("遮挡过渡与镜头参数超出范围。");
             if (!ValidColor(a.AmbientColor) || !ValidColor(a.BackgroundColor) || !ValidColor(a.FogColor) || !ValidColor(a.SunColor) ||
                 !Within(a.SunRotation, -360f, 360f) || !Within(a.SunIntensity, 0f, 8f) ||
                 !Within(a.FogDensity, 0f, .2f) || !Within(a.AmbientVolume, 0f, 1f))
