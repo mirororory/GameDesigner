@@ -52,7 +52,19 @@ namespace BladeLab.Editor
         }
 
         [MenuItem("Blade Lab/战斗工作台", false, 1)]
-        public static void Open() => GetWorkbench();
+        public static void Open()
+        {
+            bool firstOpen = !HasOpenInstances<CombatWorkbench>();
+            var window = GetWorkbench();
+            if (firstOpen && (window.ReadFloatLayout().Groups?.Count ?? 0) == 0)
+            {
+                window.showSceneResources = true;
+                var browser = window.FloatState(FloatTool.Assets);
+                browser.Closed = browser.Collapsed = false;
+                window.SwitchPage(SandboxPage, remember: false);
+            }
+            else if (!firstOpen && !window.ScenePanelVisible) window.SelectSceneTab(window.sceneTab);
+        }
 
         private static CombatWorkbench GetWorkbench()
         {
@@ -105,6 +117,11 @@ namespace BladeLab.Editor
 
         private void OnEnable()
         {
+            if (page == PetriPage)
+            {
+                page = 0;
+                SelectSceneTab(SceneTab.Dish);
+            }
             minSize = new Vector2(520f, 480f);
             wantsMouseMove = true;
             wantsMouseEnterLeaveWindow = true;
@@ -124,6 +141,7 @@ namespace BladeLab.Editor
             // is subsequently destroyed with the play world. Release it again once editing resumes.
             if (state == PlayModeStateChange.EnteredEditMode)
             {
+                DisposeSandbox();
                 viewport?.Dispose();
                 viewport = null;
                 EnsureDraft();
@@ -161,6 +179,7 @@ namespace BladeLab.Editor
             if (state != PlayModeStateChange.ExitingEditMode && state != PlayModeStateChange.ExitingPlayMode) return;
             StopPlayback();
             Remember();
+            DisposeSandbox();
             viewport?.Dispose();
             viewport = null;
         }
@@ -168,6 +187,7 @@ namespace BladeLab.Editor
         private void OnDisable()
         {
             DisposeHostedPanels();
+            DisposeSandbox();
             if (assetManager) DestroyImmediate(assetManager);
             enemyPreview.Dispose();
             WorkbenchDocumentStore.Changed -= Repaint;
@@ -262,6 +282,11 @@ namespace BladeLab.Editor
 
         private void DrawScenePreview(Rect rect)
         {
+            if (drawSceneTab == SceneTab.Sandbox)
+            {
+                DrawSandbox(rect);
+                return;
+            }
             var tools = MeasureSceneTools(rect);
             if (floatPage == 1 && config == 5)
             {
@@ -305,7 +330,7 @@ namespace BladeLab.Editor
             viewport.Draw(rect, Id, Shown, ViewportSeconds, charge, Options, ref target,
                 floatPage == 0 && !baseline ? (Action<float>)SetRange : null, showToolbar: false);
             DrawSceneTools(rect, tools, enemy: false);
-            if (floatPage == 0 && !tools.Bounds.Contains(Event.current.mousePosition))
+            if (!ReadOnlyScene && !tools.Bounds.Contains(Event.current.mousePosition))
                 HandleDrop(rect, viewport.DropSocket, seconds, false, inView: true);
             if (Event.current.type == EventType.MouseMove)
             {
@@ -669,6 +694,7 @@ namespace BladeLab.Editor
                 StopPlayback();
                 return;
             }
+            if (sceneTab != SceneTab.Current) SwitchPage(page);
             playing = true;
             RestartTimelineAudio();
         }
@@ -682,7 +708,7 @@ namespace BladeLab.Editor
         private double nextEnemyPreviewFrame;
         private void Tick()
         {
-            if (page == 1 && config == 5 && ScenePanelVisible && EditorApplication.timeSinceStartup >= nextEnemyPreviewFrame)
+            if (page == 1 && config == 5 && floatFrames.Exists(f => f.Tool == FloatTool.Scene && !f.Collapsed) && EditorApplication.timeSinceStartup >= nextEnemyPreviewFrame)
             {
                 nextEnemyPreviewFrame = EditorApplication.timeSinceStartup + 1d / 30d;
                 Repaint();

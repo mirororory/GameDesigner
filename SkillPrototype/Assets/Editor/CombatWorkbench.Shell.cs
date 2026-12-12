@@ -8,9 +8,12 @@ namespace BladeLab.Editor
 {
     public sealed partial class CombatWorkbench
     {
-        private const int GraphPage = 3, LevelPage = 4, AssistantPage = 5, PetriPage = 6;
+        private const int GraphPage = 3, LevelPage = 4, AssistantPage = 5, PetriPage = 6, SandboxPage = 7;
         private const float MinimumSplitWidth = 1080f;
-        private static readonly string[] ShellPages = { "动作", "配置", "试验场", "节点图", "关卡", "AI 助手", "培养皿" };
+        private static readonly string[] ShellPages = { "动作", "配置", "试验场", "节点图", "关卡", "AI 助手", "培养皿", "测试区" };
+        private enum SceneTab { Current, Dish, Sandbox }
+        [SerializeField] private SceneTab sceneTab;
+        private int ShellPage => sceneTab switch { SceneTab.Dish => PetriPage, SceneTab.Sandbox => SandboxPage, _ => page };
 
         [SerializeField] private bool graphBesideAction, showSkillSetup;
         [SerializeField] private WorkbenchGraph graphSource;
@@ -37,6 +40,7 @@ namespace BladeLab.Editor
         [Serializable] private struct NavigationPoint
         {
             public int Page, Action, Config, CompactPage, LibraryTab;
+            public SceneTab Tab;
             public SlashDefinition Definition;
             public WorkbenchGraph Graph;
             public LevelLayout Level;
@@ -56,7 +60,7 @@ namespace BladeLab.Editor
                 return !placement.Closed && (graphBesideAction || placement.OpenAcrossModes);
             }
         }
-        private bool CompactShell => FloatShellContentWidth < 650f;
+        private bool CompactShell => FloatShellContentWidth < 730f;
         internal bool IsLevelPanelVisible => page == LevelPage;
         internal WorkbenchGraph ActiveGraph => GraphEditor.Asset;
 
@@ -189,14 +193,31 @@ namespace BladeLab.Editor
 
         private void OpenFloatingPage(int next, bool remember = true)
         {
-            if (next == page) OpenFloatingTool(PrimaryFloatingTool(next), keepOpen: false);
+            if (next == ShellPage && sceneTab == SceneTab.Current) OpenFloatingTool(PrimaryFloatingTool(next), keepOpen: false);
             else SwitchPage(next, remember);
+        }
+
+        private void SelectSceneTab(SceneTab tab)
+        {
+            var tool = ViewForTab(tab);
+            var group = GroupOf(tool);
+            FloatState(tool).Closed = FloatState(group.Anchor).Collapsed = false;
+            ActivatePanel(group, tool);
+            BringForward(tool);
+            SaveFloatLayout();
+            Repaint();
         }
 
         private void SwitchPage(int next, bool remember = true)
         {
-            if (next == page) return;
-            if (remember && !EditorApplication.isPlayingOrWillChangePlaymode) RecordNavigation();
+            if (next == page && sceneTab == SceneTab.Current) return;
+            if (remember && next != ShellPage) RecordNavigation();
+            if (next == PetriPage || next == SandboxPage || next == page)
+            {
+                SelectSceneTab(next switch { PetriPage => SceneTab.Dish, SandboxPage => SceneTab.Sandbox, _ => SceneTab.Current });
+                return;
+            }
+            if (sceneTab != SceneTab.Current) SelectSceneTab(SceneTab.Current);
             if (page == LevelPage && levelPanel) levelPanel.Deactivate();
             StopPlayback();
             page = next;
@@ -209,7 +230,7 @@ namespace BladeLab.Editor
 
         private NavigationPoint CurrentNavigation() => new NavigationPoint
         {
-            Page = page, Config = config, Action = action, Seconds = seconds, Object = selectedObjectId,
+            Page = page, Tab = sceneTab, Config = config, Action = action, Seconds = seconds, Object = selectedObjectId,
             Definition = resourceAction, Graph = graphEditor != null ? graphEditor.SourceAsset : graphSource,
             Node = graphEditor != null ? graphEditor.SelectedNodeId : graphNode,
             CompactPage = compactPage, LibraryTab = libraryTab, Asset = librarySelection,
@@ -227,7 +248,7 @@ namespace BladeLab.Editor
             if (back.Count > 0)
             {
                 var last = back[back.Count - 1];
-                if (last.Page == entry.Page && last.Action == entry.Action && last.Config == entry.Config &&
+                if (last.Page == entry.Page && last.Tab == entry.Tab && last.Action == entry.Action && last.Config == entry.Config &&
                     last.Seconds == entry.Seconds && last.Object == entry.Object && last.Definition == entry.Definition &&
                     last.Graph == entry.Graph && last.Node == entry.Node && last.Level == entry.Level && last.LevelElementId == entry.LevelElementId &&
                     last.Asset == entry.Asset && last.CompactPage == entry.CompactPage && last.LibraryTab == entry.LibraryTab &&
@@ -275,6 +296,7 @@ namespace BladeLab.Editor
                     graphNode = GraphEditor.SelectedNodeId;
                 }
                 SwitchPage(entry.Page, remember: false);
+                if (entry.Tab != SceneTab.Current) SelectSceneTab(entry.Tab);
                 if (entry.Level)
                 {
                     var panel = GetLevelPanel();
@@ -386,7 +408,7 @@ namespace BladeLab.Editor
                 {
                     if (GUILayout.Button(new GUIContent("工作台菜单", "页面、面板、保存和缩放"), WorkbenchChrome.Secondary))
                         DrawShellMenu();
-                    HandleShellDrop(GUILayoutUtility.GetLastRect(), page);
+                    HandleShellDrop(GUILayoutUtility.GetLastRect(), ShellPage);
                     return;
                 }
                 if (width >= 360f)
@@ -400,23 +422,23 @@ namespace BladeLab.Editor
                 }
                 if (CompactShell)
                 {
-                    int next = WorkbenchChrome.Popup(page, ShellPages, GUILayout.MinWidth(70));
-                    if (next != page) OpenFloatingPage(next);
-                    HandleShellDrop(GUILayoutUtility.GetLastRect(), page);
+                    int next = WorkbenchChrome.Popup(ShellPage, ShellPages, GUILayout.MinWidth(70));
+                    if (next != ShellPage) OpenFloatingPage(next);
+                    HandleShellDrop(GUILayoutUtility.GetLastRect(), ShellPage);
                 }
                 else
                     for (int i = 0; i < ShellPages.Length; i++)
                     {
                         Rect tab = GUILayoutUtility.GetRect(new GUIContent(ShellPages[i]), WorkbenchChrome.Tab);
-                        if (GUI.Toggle(tab, page == i, ShellPages[i], WorkbenchChrome.Tab) != (page == i))
+                        if (GUI.Toggle(tab, ShellPage == i, ShellPages[i], WorkbenchChrome.Tab) != (ShellPage == i))
                             OpenFloatingPage(i);
                         HandleShellDrop(tab, i);
                     }
-                if (page == 0 && width >= 560f &&
+                if (ShellPage == 0 && width >= 560f &&
                     GUILayout.Button(new GUIContent(Labels[action], "选择动作"), WorkbenchChrome.Button, GUILayout.MaxWidth(90f)))
                     OpenFloatingTool(FloatTool.Actions);
                 GUILayout.FlexibleSpace();
-                if (width >= 760f && (page == LevelPage || page == GraphPage))
+                if (width >= 760f && (ShellPage == LevelPage || ShellPage == GraphPage))
                     DrawLevelContext();
                 if (width >= 470f && GUILayout.Button("资产管理", WorkbenchChrome.Secondary))
                     WorkbenchAssetManagerWindow.Open();
@@ -449,7 +471,13 @@ namespace BladeLab.Editor
             if (width >= 420f) DrawUiScale();
             if (GUILayout.Button("更多", WorkbenchChrome.Button)) DrawShellMenu();
             bool compactSave = width < 380f;
-            if (page == PetriPage)
+            if (sceneTab == SceneTab.Sandbox)
+            {
+                if (GUILayout.Button(new GUIContent(compactSave ? "保存" : "保存测试区", "将实验对象保存到本机的项目设置"), WorkbenchChrome.Primary))
+                    SaveSandbox();
+                return;
+            }
+            if (sceneTab == SceneTab.Dish)
             {
                 using (new EditorGUI.DisabledScope(!petriLayout || EditorApplication.isPlayingOrWillChangePlaymode))
                     if (GUILayout.Button(new GUIContent(compactSave ? "保存" : "保存培养皿", "保存培养皿"), WorkbenchChrome.Primary))
@@ -476,13 +504,13 @@ namespace BladeLab.Editor
                     for (int i = 0; i < ShellPages.Length; i++)
                     {
                         int destination = i;
-                        menu.AddItem(new GUIContent("页面/" + ShellPages[destination]), page == destination, () => OpenFloatingPage(destination));
+                        menu.AddItem(new GUIContent("页面/" + ShellPages[destination]), ShellPage == destination, () => OpenFloatingPage(destination));
                     }
                     AddFloatingToolsMenu(menu, "面板/");
-                    bool petri = page == PetriPage;
-                    var save = new GUIContent(petri ? "保存培养皿" : "保存到项目");
+                    bool petri = sceneTab == SceneTab.Dish;
+                    var save = new GUIContent(petri ? "保存培养皿" : sceneTab == SceneTab.Sandbox ? "保存测试区" : "保存到项目");
                     if (EditorApplication.isPlayingOrWillChangePlaymode || petri && !petriLayout) menu.AddDisabledItem(save);
-                    else menu.AddItem(save, false, () => { if (petri) AssetDatabase.SaveAssetIfDirty(petriLayout); else ReviewSave(); });
+                    else menu.AddItem(save, false, () => { if (petri) AssetDatabase.SaveAssetIfDirty(petriLayout); else if (sceneTab == SceneTab.Sandbox) SaveSandbox(); else ReviewSave(); });
                 }
                 AddHistoryCommand(menu, "编辑历史/返回上个编辑位置", back, forward);
                 AddHistoryCommand(menu, "编辑历史/前往下个编辑位置", forward, back);

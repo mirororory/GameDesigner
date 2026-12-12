@@ -8,6 +8,7 @@ namespace BladeLab.Editor
         internal const string ExampleDish = "Assets/Settings/PetriDish.asset";
         [SerializeField] private PetriDishLayout petriLayout;
         [SerializeField] private int petriIndex;
+        [SerializeField] private int petriElementIndex = -1;
         private bool placingCell;
         private Vector2 dragOffset, petriScroll;
         private int dragGroup;
@@ -16,6 +17,7 @@ namespace BladeLab.Editor
         {
             petriLayout = value;
             petriIndex = 0;
+            petriElementIndex = -1;
             placingCell = false;
         }
 
@@ -35,48 +37,97 @@ namespace BladeLab.Editor
             Undo.RecordObject(petriLayout, "添加菌体");
             petriLayout.Others.Add(PetriDishLayout.Constrain(seed));
             petriIndex = petriLayout.Others.Count;
+            petriElementIndex = -1;
             EditorUtility.SetDirty(petriLayout);
         }
 
-        private void DrawPetriPage()
+        private void OpenDishInspector()
         {
-            if (!petriLayout) SelectDish(AssetDatabase.LoadAssetAtPath<PetriDishLayout>(ExampleDish));
+            if (!ViewIsDisplayed(FloatTool.Dish)) SelectSceneTab(SceneTab.Dish);
+            OpenFloatingTool(FloatTool.DishInspector, keepOpen: false);
+        }
+
+        private Rect DefaultDishInspectorRect(float sidebar, bool collapsed)
+        {
+            var scene = floatFrames.Find(frame => frame.Tool == FloatTool.Dish).Rect;
+            float width = Mathf.Min(sidebar, 320f);
+            float height = Mathf.Clamp(scene.height, 300f, 520f);
+            var panel = new Rect(floatBounds.xMax - width, scene.y, width, height);
+            if (panel.xMin < scene.xMax + FloatMargin)
+            {
+                if (scene.xMin - floatBounds.xMin >= width + FloatMargin)
+                    panel.x = floatBounds.xMin;
+                else
+                {
+                    float below = floatBounds.yMax - scene.yMax - FloatMargin;
+                    float above = scene.yMin - floatBounds.yMin - FloatMargin;
+                    panel.width = Mathf.Min(floatBounds.width, 380f);
+                    panel.height = collapsed ? FloatHeader : Mathf.Clamp(Mathf.Max(above, below), 125f, 280f);
+                    panel.x = floatBounds.xMax - panel.width;
+                    panel.y = below >= above ? floatBounds.yMax - panel.height : floatBounds.yMin;
+                }
+            }
+            return FitFloatingRect(panel, floatBounds, collapsed);
+        }
+
+        private void DropDishLayout(Rect rect)
+        {
+            var input = Event.current;
+            if (input.type is not (EventType.DragUpdated or EventType.DragPerform) || !rect.Contains(input.mousePosition)) return;
+            var refs = DragAndDrop.objectReferences;
+            var layout = refs.Length == 1 ? refs[0] as PetriDishLayout : null;
+            bool valid = WorkbenchAssetCatalog.IsUsable(layout) && !EditorApplication.isPlayingOrWillChangePlaymode;
+            DragAndDrop.visualMode = valid ? DragAndDropVisualMode.Copy : DragAndDropVisualMode.Rejected;
+            if (valid && input.type == EventType.DragPerform)
+            {
+                DragAndDrop.AcceptDrag();
+                Undo.RecordObject(this, "切换培养皿布局");
+                TrackScene(FloatTool.Dish);
+                SelectDish(layout);
+                Repaint();
+            }
+            input.Use();
+        }
+
+        private void DrawPetriPage(Vector2 size)
+        {
+            DropDishLayout(new Rect(Vector2.zero, size));
             using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
             {
                 using (new EditorGUILayout.HorizontalScope(WorkbenchChrome.Bar))
                 {
-                    var next = (PetriDishLayout)EditorGUILayout.ObjectField(petriLayout, typeof(PetriDishLayout), false);
+                    var next = (PetriDishLayout)EditorGUILayout.ObjectField(petriLayout, typeof(PetriDishLayout), false,
+                        GUILayout.MinWidth(48f), GUILayout.ExpandWidth(true));
                     if (next && next != petriLayout) SelectDish(next);
                     using (new EditorGUI.DisabledScope(!petriLayout))
                     {
-                        placingCell = GUILayout.Toggle(placingCell, "放置菌体", WorkbenchChrome.Compact);
+                        placingCell = GUILayout.Toggle(placingCell, new GUIContent(size.x < 360f ? "放置" : "放置菌体", "点选皿内位置添加菌体"), WorkbenchChrome.Compact);
+                        if (GUILayout.Button(new GUIContent("参数", "打开培养皿参数浮窗"), WorkbenchChrome.Compact)) OpenDishInspector();
                         if (GUILayout.Button("试玩", WorkbenchChrome.Compact)) PetriTrial.Play(petriLayout);
                     }
                 }
                 if (!petriLayout) { EditorGUILayout.HelpBox("请选择培养皿布局。", MessageType.Info); return; }
-                petriIndex = Mathf.Clamp(petriIndex, 0, petriLayout.Others.Count);
-                if (floatingBodySize.x < 510f)
-                {
-                    bool inspector = GUILayout.Toggle(petriCompactInspector, "菌体参数", WorkbenchChrome.Toggle);
-                    petriCompactInspector = inspector;
-                    if (!inspector) DrawDishCanvas(GUILayoutUtility.GetRect(100, 110, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true)));
-                    else DrawPetriInspectorPanel();
-                }
-                else using (new EditorGUILayout.HorizontalScope(GUILayout.ExpandHeight(true)))
-                {
-                    Rect canvas = GUILayoutUtility.GetRect(100, 180, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
-                    DrawDishCanvas(canvas);
-                    using (new EditorGUILayout.VerticalScope(GUILayout.Width(Mathf.Clamp(floatingBodySize.x * .34f, 182, 295))))
-                        DrawPetriInspectorPanel();
-                }
+                DrawDishCanvas(GUILayoutUtility.GetRect(1, 1, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true)));
             }
         }
 
-        private bool petriCompactInspector;
         private void DrawPetriInspectorPanel()
         {
+            if (!petriLayout) { EditorGUILayout.HelpBox("请在培养皿标签中选择布局。", MessageType.Info); return; }
+            using var disabled = new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode);
             using var scroll = new EditorGUILayout.ScrollViewScope(petriScroll);
             petriScroll = scroll.scrollPosition;
+            if (petriElementIndex >= 0 && petriElementIndex < petriLayout.Elements.Count)
+            {
+                GUILayout.Label("元素 " + (petriElementIndex + 1), EditorStyles.boldLabel);
+                using var settings = new SerializedObject(petriLayout);
+                var element = settings.FindProperty("Elements").GetArrayElementAtIndex(petriElementIndex);
+                EditorGUILayout.PropertyField(element.FindPropertyRelative("Kind"), new GUIContent("类型"));
+                EditorGUILayout.PropertyField(element.FindPropertyRelative("Position"), new GUIContent("位置"));
+                settings.ApplyModifiedProperties();
+                if (GUILayout.Button("返回菌体参数", WorkbenchChrome.Standard)) petriElementIndex = -1;
+                return;
+            }
             DrawDishInspector();
         }
 
@@ -176,10 +227,12 @@ namespace BladeLab.Editor
                 EditorGUI.DrawRect(canvas, new Color(.025f, .056f, .075f));
                 Disc(canvas.center, radius, new Color(.30f, .53f, .54f));
                 Disc(canvas.center, Mathf.Max(0, radius - 2), new Color(.075f, .15f, .17f));
-                foreach (var element in petriLayout.Elements)
+                for (int i = 0; i < petriLayout.Elements.Count; i++)
                 {
+                    var element = petriLayout.Elements[i];
                     var marker = canvas.center + new Vector2(element.Position.x, -element.Position.y) * scale;
                     var color = PetriDishGame.ElementTint(element.Kind);
+                    if (i == petriElementIndex) Disc(marker, 5f, Color.white);
                     EditorGUI.DrawRect(new Rect(marker.x - 2, marker.y - 2, 4, 4), color);
                 }
             }
@@ -191,7 +244,7 @@ namespace BladeLab.Editor
                 if (Vector2.Distance(e.mousePosition, center) <= Mathf.Max(5, rr)) hit = i;
                 if (e.type != EventType.Repaint) continue;
                 var tint = PetriDishGame.CellColor(i, seed.Radius, petriLayout.Player.Radius, petriLayout.EatRatio);
-                if (i == petriIndex) Disc(center, rr + 2, Color.white);
+                if (petriElementIndex < 0 && i == petriIndex) Disc(center, rr + 2, Color.white);
                 Disc(center, rr, tint);
                 Disc(center, rr * .81f, Color.Lerp(PetriDishGame.SpeciesTint(seed.Kind), Color.black, .25f));
                 Disc(center + Vector2.right * rr * .37f, rr * .2f, tint);
@@ -207,10 +260,16 @@ namespace BladeLab.Editor
                 else if (hit >= 0)
                 {
                     petriIndex = hit;
+                    petriElementIndex = -1;
                     dragOffset = SelectedCell.Position - point;
                     GUIUtility.hotControl = control;
                     Undo.IncrementCurrentGroup();
                     dragGroup = Undo.GetCurrentGroup();
+                }
+                else
+                {
+                    int element = petriLayout.Elements.FindIndex(item => Vector2.Distance(point, item.Position) * scale <= 6f);
+                    if (element >= 0) petriElementIndex = element;
                 }
                 GUI.FocusControl(null);
                 e.Use();

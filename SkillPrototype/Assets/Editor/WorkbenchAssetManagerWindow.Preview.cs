@@ -201,7 +201,7 @@ namespace BladeLab.Editor
                 else
                 {
                     string open = item.Asset is WorkbenchGraph ? "编辑节点图" : item.Asset is SceneAsset ? "打开场景" :
-                        item.Asset is SkillDefinition or SlashDefinition or LevelLayout or EnemyArchetype or WeaponActionSet or CombatPresentation
+                        item.Asset is SkillDefinition or SlashDefinition or LevelLayout or EnemyArchetype or WeaponActionSet or CombatPresentation or PetriDishLayout
                             ? "打开编辑" : "定位";
                     if (GUILayout.Button(open, WorkbenchChrome.Small)) CombatWorkbench.OpenAssetFromManager(item.Asset);
                 }

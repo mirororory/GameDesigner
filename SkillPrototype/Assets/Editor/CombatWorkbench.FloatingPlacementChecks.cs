@@ -40,7 +40,7 @@ namespace BladeLab.Editor
                 Rect nav = w.floatShellRect;
 
                 foreach (var tool in new[] { FloatTool.Scene, FloatTool.Actions, FloatTool.Objects, FloatTool.View,
-                             FloatTool.Graph, FloatTool.Level, FloatTool.Trial, FloatTool.Assistant, FloatTool.Petri, FloatTool.Issues })
+                             FloatTool.Graph, FloatTool.Level, FloatTool.Trial, FloatTool.Assistant, FloatTool.Issues })
                 {
                     w.OpenFloatingTool(tool);
                     w.PaintForCheck(); w.PaintForCheck();

@@ -30,7 +30,11 @@ namespace BladeLab.Editor
         private static bool previewPlaying;
         private static string audioStatus;
         private static int cueIndex, selectedVariant, enemyIndex;
-        internal static SlimeKind SelectedEnemyKind => enemyIndex == 0 ? SlimeKind.Hopper : SlimeKind.Spitter;
+        internal static SlimeKind SelectedEnemyKind
+        {
+            get => enemyIndex == 0 ? SlimeKind.Hopper : SlimeKind.Spitter;
+            set => enemyIndex = value == SlimeKind.Hopper ? 0 : 1;
+        }
         private static bool showMix;
 
         public static void Draw(CombatPresentation draft, int page)

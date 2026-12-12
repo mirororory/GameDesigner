@@ -119,7 +119,11 @@ namespace BladeLab.Editor
 
         internal void DrawPanel(Vector2 size)
         {
-            if (Event.current.type == EventType.MouseDown) CloseAssetFilters();
+            if (Event.current.type == EventType.MouseDown)
+            {
+                previewClickItem = null;
+                CloseAssetFilters();
+            }
             panelWidth = size.x;
             assetBrowserSize = size;
             if (staged != null) { DrawImportReview(); return; }
@@ -315,7 +319,14 @@ namespace BladeLab.Editor
 
         private void DrawResults(Rect area, bool drawGrid)
         {
-            if (Event.current.type == EventType.MouseDrag && Event.current.button == 0) previewClickItem = null;
+            var input = Event.current;
+            // A fast first drag may already be outside the original row or even the browser.
+            if (input.type == EventType.MouseDrag && input.button == 0 && previewClickItem != null)
+            {
+                var pressed = Array.Find(results, item => item.Id == previewClickItem);
+                previewClickItem = null;
+                if (pressed != null && selection.Contains(pressed.Id)) StartAssetDrag(pressed, input);
+            }
             float pitch = drawGrid ? CardHeight : ListHeight;
             int columns = drawGrid ? Mathf.Max(1, (int)(area.width - 17) / 114) : 1;
             float width = Mathf.Max(56, (area.width - 17) / columns);
@@ -369,7 +380,10 @@ namespace BladeLab.Editor
                 if (!selected) Pick(item, false, false);
                 ShowOrganize(); input.Use();
             }
-            if (input.type != EventType.MouseDrag || input.button != 0 || !selected) return;
+        }
+
+        private void StartAssetDrag(WorkbenchAssetItem item, Event input)
+        {
             DragAndDrop.PrepareStartDrag();
             if (item.External)
             {

@@ -160,7 +160,7 @@ namespace BladeLab.Editor
                     if (GUI.Toggle(row, selected, new GUIContent(asset.name, AssetPreview.GetMiniThumbnail(asset), AssetDatabase.GetAssetPath(asset)), WorkbenchChrome.Row) != selected)
                     {
                         SelectAsset(asset);
-                        ShowAssetPreview();
+                        ShowAssetPreview(library: true);
                     }
                     if (row.Contains(Event.current.mousePosition) && Event.current.type == EventType.ContextClick)
                     { SelectAsset(asset); AssetMenu(asset); Event.current.Use(); }
@@ -290,7 +290,7 @@ namespace BladeLab.Editor
                 window.EnsureDraft();
                 window.OpenReference(asset);
             }
-            else if (asset is SceneAsset) AssetDatabase.OpenAsset(asset);
+            else if (asset is SceneAsset or PetriDishLayout) AssetDatabase.OpenAsset(asset);
             else EditorGUIUtility.PingObject(asset);
         }
 

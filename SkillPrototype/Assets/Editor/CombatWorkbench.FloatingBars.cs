@@ -6,32 +6,31 @@ namespace BladeLab.Editor
 {
     public sealed partial class CombatWorkbench
     {
-        private const float NavBarMaxWidth = 790f, NavBarHeight = 34f, RecoveryBarHeight = 32f;
+        private const float NavBarMaxWidth = 790f, NavBarHeight = 34f, RecoveryBarHeight = 63f;
         private const float BarGrabWidth = 22f, BarEndPadding = 6f;
         private Rect floatShellRect, floatRecoveryRect;
-        private FloatTool floatBarOrder = FloatTool.Recovery, floatBarFront, floatBarDragTool;
+        private FloatTool floatBarDragTool;
         private bool floatBarDragging;
         private Vector2 floatBarPointerStart;
         private Rect floatBarDragStart, floatBarDragRect;
         private float FloatBarReserve { get; set; }
         private float FloatShellContentWidth => FloatBarContentWidth(floatShellRect);
-        private float FloatRecoveryContentWidth => FloatBarContentWidth(floatRecoveryRect);
+        private float FloatRecoveryContentWidth => floatingBodySize.x;
 
         private static float FloatBarContentWidth(Rect rect) => Mathf.Max(0f, rect.width - BarGrabWidth - BarEndPadding);
 
         private void BuildFloatingBars()
         {
-            floatBarFront = floatBarOrder;
             floatShellRect = BuildFloatingBar(FloatTool.Shell, NavBarMaxWidth, NavBarHeight, floatWorkspaceBounds.yMin);
             floatRecoveryRect = floatRecoveryVisible
                 ? BuildFloatingBar(FloatTool.Recovery, 490f, RecoveryBarHeight, floatWorkspaceBounds.yMin + NavBarHeight + 6f)
                 : default;
             FloatBarReserve = FloatMargin;
             Rect navForLayout = floatBarDragging && floatBarDragTool == FloatTool.Shell ? floatBarDragStart : floatShellRect;
-            Rect recoveryForLayout = floatBarDragging && floatBarDragTool == FloatTool.Recovery ? floatBarDragStart : floatRecoveryRect;
             if (navForLayout.yMin < floatWorkspaceBounds.yMin + 8f) FloatBarReserve = navForLayout.yMax + 7f;
-            if (floatRecoveryVisible && recoveryForLayout.yMin < floatWorkspaceBounds.yMin + NavBarHeight + 12f)
-                FloatBarReserve = Mathf.Max(FloatBarReserve, recoveryForLayout.yMax + 7f);
+            if (floatRecoveryVisible && GroupOf(FloatTool.Recovery).Anchor == FloatTool.Recovery &&
+                !FloatState(FloatTool.Recovery).Positioned && !FloatState(FloatTool.Recovery).Closed)
+                FloatBarReserve = Mathf.Max(FloatBarReserve, floatRecoveryRect.yMax + 7f);
         }
 
         private Rect BuildFloatingBar(FloatTool tool, float maxWidth, float height, float defaultY)
@@ -53,27 +52,17 @@ namespace BladeLab.Editor
             Mathf.Clamp(position.x, floatWorkspaceBounds.xMin, floatWorkspaceBounds.xMax - size.x),
             Mathf.Clamp(position.y, floatWorkspaceBounds.yMin, floatWorkspaceBounds.yMax - size.y));
 
-        private Rect FloatingBarRect(FloatTool tool) => tool == FloatTool.Shell ? floatShellRect : floatRecoveryRect;
-
         private static Rect FloatingBarGrip(Rect rect) => new Rect(rect.x + 1f, rect.y + 1f, BarGrabWidth - 2f, rect.height - 2f);
 
-        private FloatTool? HitFloatingBar(Vector2 pointer)
-        {
-            bool shell = floatShellRect.Contains(pointer);
-            bool recoveryBar = floatRecoveryVisible && floatRecoveryRect.Contains(pointer);
-            if (shell && recoveryBar) return floatBarFront;
-            if (shell) return FloatTool.Shell;
-            return recoveryBar ? FloatTool.Recovery : (FloatTool?)null;
-        }
+        private FloatTool? HitFloatingBar(Vector2 pointer) => floatShellRect.Contains(pointer) ? FloatTool.Shell : (FloatTool?)null;
 
         private void HandleFloatingBarGesture(Event input, FloatTool hover)
         {
             int control = GUIUtility.GetControlID(0x26C10E, FocusType.Passive);
-            if (input.type == EventType.MouseDown && input.button == 0 && (hover == FloatTool.Shell || hover == FloatTool.Recovery))
+            if (input.type == EventType.MouseDown && input.button == 0 && hover == FloatTool.Shell)
             {
-                var rect = FloatingBarRect(hover);
+                var rect = floatShellRect;
                 if (!FloatingBarGrip(rect).Contains(input.mousePosition)) return;
-                floatBarOrder = hover;
                 floatBarDragTool = hover;
                 floatBarPointerStart = input.mousePosition;
                 floatBarDragStart = floatBarDragRect = rect;
@@ -115,21 +104,15 @@ namespace BladeLab.Editor
 
         private void DrawFloatingBars(Event input, Func<FloatTool, bool> routesTo)
         {
-            void Draw(FloatTool tool)
-            {
-                if (tool == FloatTool.Recovery && !floatRecoveryVisible) return;
-                RouteFloatInput(input, routesTo(tool), () => DrawFloatingBar(tool));
-            }
-            Draw(floatBarFront == FloatTool.Shell ? FloatTool.Recovery : FloatTool.Shell);
-            Draw(floatBarFront);
+            RouteFloatInput(input, routesTo(FloatTool.Shell), DrawFloatingBar);
         }
 
-        private void DrawFloatingBar(FloatTool tool)
+        private void DrawFloatingBar()
         {
-            Rect rect = FloatingBarRect(tool);
+            var rect = floatShellRect;
             Rect grip = FloatingBarGrip(rect);
-            WorkbenchChrome.PaintFloatingSurface(rect, floatFocus == tool);
-            Color gripColor = floatFocus == tool ? WorkbenchChrome.Accent : WorkbenchChrome.Divider;
+            WorkbenchChrome.PaintFloatingSurface(rect, floatFocus == FloatTool.Shell);
+            Color gripColor = floatFocus == FloatTool.Shell ? WorkbenchChrome.Accent : WorkbenchChrome.Divider;
             for (int row = -1; row <= 1; row++)
             {
                 float y = grip.center.y + row * 4f - 1f;
@@ -137,10 +120,10 @@ namespace BladeLab.Editor
                 WorkbenchChrome.Paint(new Rect(grip.center.x + 1f, y, 2f, 2f), gripColor);
             }
             EditorGUIUtility.AddCursorRect(grip, MouseCursor.MoveArrow);
-            GUI.Label(grip, new GUIContent(string.Empty, tool == FloatTool.Shell ? "拖动导航栏" : "拖动草稿提示"));
+            GUI.Label(grip, new GUIContent(string.Empty, "拖动导航栏"));
             var body = new Rect(rect.x + BarGrabWidth, rect.y + (rect.height - WorkbenchChrome.ControlHeight) * .5f,
                 FloatBarContentWidth(rect), WorkbenchChrome.ControlHeight);
-            DrawFloatingArea(body, tool == FloatTool.Shell ? DrawShellToolbar : DrawRecovery);
+            DrawFloatingArea(body, DrawShellToolbar);
         }
 
         public static void VerifyFloatingStrips()
@@ -180,7 +163,7 @@ namespace BladeLab.Editor
                 Check(Vector2.Distance(movedNav.position, nav.position + navOffset) < .05f && w.floatRecoveryRect == recovery,
                     "Dragging navigation keeps recovery in place");
                 Vector2 recoveryOffset = new Vector2(-82f, 245f);
-                w.VerifyFloatDrag(FloatingBarGrip(recovery).center, recoveryOffset);
+                w.VerifyFloatDrag(w.FloatTitleGrip(w.floatFrames.Find(f => f.Tool == FloatTool.Recovery)).center, recoveryOffset);
                 Rect movedRecovery = w.floatRecoveryRect;
                 Check(Vector2.Distance(movedRecovery.position, recovery.position + recoveryOffset) < .05f && w.floatShellRect == movedNav,
                     "Dragging recovery keeps navigation in place");

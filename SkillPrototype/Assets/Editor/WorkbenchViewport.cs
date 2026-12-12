@@ -414,7 +414,7 @@ namespace BladeLab.Editor
                 poseAxis = hoveredAxis;
                 rotationHandle = hoveredRotationHandle;
                 dragScreenDirection = screenDirection;
-                poseDragValue = editPose ?? fighter.CurrentAdjustment;
+                if (!objectMode) poseDragValue = editPose ?? fighter.CurrentAdjustment;
                 dragBasis = basis;
                 attachmentStart = ActiveAttachment?.Position ?? Vector3.zero;
                 attachmentEuler = ActiveAttachment?.Euler ?? Vector3.zero;
@@ -530,7 +530,13 @@ namespace BladeLab.Editor
         {
             if (renderer != null && game && fighter && dummy && renderer.camera) return;
             Dispose();
+            CreatePreviewRenderer();
+            var root = CreatePreviewFloor();
+            BuildCombatScene(root, data);
+        }
 
+        private void CreatePreviewRenderer()
+        {
             renderer = new PreviewRenderUtility();
             renderer.ambientColor = new Color(.31f, .37f, .40f);
             renderer.lights[0].transform.rotation = Quaternion.Euler(49f, -34f, 0f);
@@ -546,7 +552,10 @@ namespace BladeLab.Editor
             camera.orthographic = true;
             camera.nearClipPlane = .1f;
             camera.farClipPlane = 120f;
+        }
 
+        private GameObject CreatePreviewFloor()
+        {
             var root = EditorUtility.CreateGameObjectWithHideFlags("Combat workbench preview", HideFlags.HideAndDontSave);
             renderer.AddSingleGO(root);
             Transform floor = ArenaArtParts.Child(root.transform, "Workbench floor").transform;
@@ -555,7 +564,12 @@ namespace BladeLab.Editor
             floor.gameObject.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("New-Plane.fbx");
             floor.gameObject.AddComponent<MeshRenderer>().sharedMaterial =
                 AssetDatabase.LoadAssetAtPath<Material>("Assets/Settings/PracticeFloor.mat");
+            return root;
+        }
 
+        private void BuildCombatScene(GameObject root, PracticeSettingsData data)
+        {
+            var camera = renderer.camera;
             game = root.AddComponent<PracticeGame>();
             fighter = ArenaArtParts.Child(root.transform, "Workbench fighter").AddComponent<FighterArt>();
             dummy = ArenaArtParts.Child(root.transform, "Workbench target").AddComponent<DummyArt>();
@@ -1565,6 +1579,7 @@ namespace BladeLab.Editor
             if (drag != Drag.None && GUIUtility.hotControl == dragControl) GUIUtility.hotControl = 0;
             drag = Drag.None;
             if (game != null) game.ReleaseWorkbench();
+            ReleaseSandboxModels();
             ArenaArtParts.DestroyOwned(guideMaterial);
             DisposeRotationMeshes();
             renderer.Cleanup();

@@ -14,7 +14,7 @@ namespace BladeLab.Editor
         private Transform TransformFor(VisualAttachment item) => item.Target switch
         {
             VisualTarget.Effect => fighter.EffectTransform(item.Id),
-            VisualTarget.Model => fighter.AttachmentTransform(item.Id),
+            VisualTarget.Model => sandboxRoot ? sandboxSelection : fighter.AttachmentTransform(item.Id),
             VisualTarget.PracticeTarget => dummy ? dummy.transform : null,
             _ => fighter.WorkbenchVisualTransform(item.Target)
         };

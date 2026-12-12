@@ -219,7 +219,7 @@ namespace BladeLab.Editor
                         SelectAsset(null);
                         libraryEffect = i;
                     }
-                    ShowAssetPreview();
+                    ShowAssetPreview(library: true);
                 }
             }
         }

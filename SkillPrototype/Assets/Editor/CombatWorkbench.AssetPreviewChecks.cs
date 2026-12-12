@@ -40,7 +40,7 @@ namespace BladeLab.Editor
                 w.captureAssetPreviewRow = true;
                 Draw();
                 w.captureAssetPreviewRow = false;
-                Check(w.assetPreviewRowLocal.HasValue && w.HitFloatingTool(w.assetPreviewRowLocal.Value) == FloatTool.Assets,
+                Check(w.assetPreviewRowLocal.HasValue && IsBrowser(w.HitFloatingTool(w.assetPreviewRowLocal.Value)),
                     "The asset fixture has a clickable row in the browser");
                 var point = w.assetPreviewRowLocal.Value * w.layoutScale;
                 w.SendEvent(new Event { type = EventType.MouseDown, button = 0, clickCount = count, mousePosition = point });
@@ -49,8 +49,8 @@ namespace BladeLab.Editor
             }
             void ClosePreview()
             {
-                Rect current = Frame(FloatTool.AssetPreview).Rect;
-                w.VerifyFloatClick(new Vector2(current.xMax - 14f, current.yMin + 13f));
+                var current = Frame(FloatTool.AssetPreview);
+                w.VerifyFloatClick(TabStrip.Close(new TabStrip(current).Cell(0)).center);
                 Check(!w.AssetPreviewVisible && !w.AssetPreviewInFrame, "Closing hides the preview immediately");
             }
 
@@ -89,10 +89,10 @@ namespace BladeLab.Editor
 
                 w.SetAssetPreviewVisible(true);
                 Draw();
-                w.VerifyFloatDrag(w.FloatTitleGrip(Frame(FloatTool.AssetPreview)).center, new Vector2(71f, -62f));
+                w.VerifyFloatDrag(w.FloatTitleGrip(Frame(FloatTool.AssetPreview)).center, new Vector2(71f, -96f));
                 Rect moved = Frame(FloatTool.AssetPreview).Rect;
-                Check(Vector2.Distance(moved.position, preview.Rect.position + new Vector2(71f, -62f)) < .05f,
-                    "The preview can move independently");
+                Check(Vector2.Distance(moved.position, preview.Rect.position + new Vector2(71f, -96f)) < .05f,
+                    $"The preview can move independently {preview.Rect} to {moved}, group {w.GroupOf(FloatTool.AssetPreview).Anchor}");
                 w.GetAssetManager().FilterBrowserForPreviewCheck("BehaviorTree");
                 ClickAsset();
                 w.OpenFloatingTool(FloatTool.View);
@@ -113,7 +113,7 @@ namespace BladeLab.Editor
                 ClickAsset(2);
                 Check(w.AssetPreviewInFrame && Frame(FloatTool.AssetPreview).Rect == moved && w.page == 0,
                     "Double-clicking the same asset ignores obsolete suppression in the saved layout and does not leave the current page");
-                w.VerifyFloatClick(new Vector2(moved.xMax - 37f, moved.yMin + 13f));
+                w.VerifyFloatClick(HeaderButton(moved, 2).center);
                 Check(Frame(FloatTool.AssetPreview).Collapsed && !w.AssetPreviewInFrame, "Folding hides preview content");
                 ClickAsset();
                 Check(w.AssetPreviewInFrame && Frame(FloatTool.AssetPreview).Rect == moved,
@@ -141,7 +141,7 @@ namespace BladeLab.Editor
                 w.floatLayout.Placements[browserIndex] = previousBrowser;
                 Draw();
 
-                w.assetPanelTab = 1;
+                w.OpenActionAssets();
                 w.libraryType = 0;
                 w.assetQuery = "BehaviorTree";
                 w.compatibleOnly = false;
@@ -166,7 +166,7 @@ namespace BladeLab.Editor
                 ClickAsset(2);
                 Check(w.libraryEffect == 0 && w.AssetPreviewInFrame, "Double-clicking the same built-in effect reopens preview");
 
-                w.FloatState(FloatTool.Assets).Closed = true;
+                w.ClosePanel(w.GroupOf(FloatTool.Library), FloatTool.Library);
                 Draw();
                 Check(w.AssetPreviewInFrame, "Closing the asset browser leaves its separate preview available");
 

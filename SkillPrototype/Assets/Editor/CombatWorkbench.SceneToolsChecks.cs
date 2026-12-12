@@ -122,10 +122,10 @@ namespace BladeLab.Editor
                 Check(Vector2.Distance(Body().position, before.position + new Vector2(25f, 19f)) < .05f &&
                     Rail().Bounds == compact.Bounds, "Dragging the 3D window carries the rail without changing its local position");
                 var oldButton = Button(SceneTool.Rotate);
-                Rect frame = Scene().Rect;
-                window.VerifyFloatClick(new Vector2(frame.xMax - 14f, frame.y + 13f));
+                var frame = Scene();
+                window.VerifyFloatClick(TabStrip.Close(new TabStrip(frame).Cell(frame.Group.Visible.IndexOf(FloatTool.Scene))).center);
                 window.VerifyFloatClick(oldButton);
-                Check(!window.ScenePanelVisible && !window.rotateControl, "Closing the scene removes its toolbar hit targets");
+                Check(!window.floatFrames.Exists(f => f.Tool == FloatTool.Scene) && !window.rotateControl, "Closing the scene removes its toolbar hit targets");
                 Debug.Log("WORKBENCH SCENE TOOLS VERIFIED · positioning, real object and joint modes, pose editing, camera masking and crossing, compact 150%, close");
             }
             finally

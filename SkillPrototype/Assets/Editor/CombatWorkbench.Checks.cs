@@ -142,7 +142,7 @@ namespace BladeLab.Editor
                     "Uncovered workspace has no camera input");
                 Rect originalScene = w.floatFrames.Find(frame => frame.Tool == FloatTool.Scene).Rect;
                 Vector2 sceneOffset = new Vector2(46f, 36f);
-                w.VerifyFloatDrag(new Vector2(originalScene.x + 84f, originalScene.y + 10f), sceneOffset);
+                w.VerifyFloatDrag(w.FloatTitleGrip(w.floatFrames.Find(frame => frame.Tool == FloatTool.Scene)).center, sceneOffset);
                 Rect movedScene = w.floatFrames.Find(frame => frame.Tool == FloatTool.Scene).Rect;
                 Check(Vector2.Distance(movedScene.position, originalScene.position + sceneOffset) < .01f,
                     "Dragging the scene title moves the camera frame and brings it forward");
@@ -151,11 +151,12 @@ namespace BladeLab.Editor
                 Rect resizedScene = w.floatFrames.Find(frame => frame.Tool == FloatTool.Scene).Rect;
                 Check(Vector2.Distance(resizedScene.size, movedScene.size + sizeDelta) < .01f, "The scene resize adjusts both dimensions");
                 w.VerifySceneFrame("after resizing");
-                w.VerifyFloatClick(new Vector2(resizedScene.xMax - 38f, resizedScene.y + 13f));
+                w.VerifyFloatClick(HeaderButton(resizedScene, 2).center);
                 Check(!w.ScenePanelVisible && w.floatFrames.Exists(frame => frame.Tool == FloatTool.Scene && frame.Collapsed),
                     "Collapsing the scene hides the camera and keeps its title");
-                Rect collapsedScene = w.floatFrames.Find(frame => frame.Tool == FloatTool.Scene).Rect;
-                w.VerifyFloatClick(new Vector2(collapsedScene.xMax - 14f, collapsedScene.y + 13f));
+                var collapsedFrame = w.floatFrames.Find(frame => frame.Tool == FloatTool.Scene);
+                var strip = new TabStrip(collapsedFrame);
+                w.VerifyFloatClick(TabStrip.Close(strip.Cell(collapsedFrame.Group.Visible.IndexOf(FloatTool.Scene))).center);
                 Check(!w.floatFrames.Exists(frame => frame.Tool == FloatTool.Scene), "Closing the scene removes the frame");
                 w.OpenFloatingTool(FloatTool.Scene);
                 w.PaintForCheck(); w.PaintForCheck();
@@ -217,7 +218,7 @@ namespace BladeLab.Editor
             Vector2 delta = offset * layoutScale;
             var target = HitFloatingTool(from);
             SendEvent(new Event { type = EventType.MouseDown, button = 0, mousePosition = start });
-            bool began = target == FloatTool.Shell || target == FloatTool.Recovery ? floatBarDragging : floatDragging;
+            bool began = target == FloatTool.Shell ? floatBarDragging : floatDragging;
             Check(began, $"Pressing the visible grip starts a drag at {from} ({target})");
             PaintForCheck();
             if (resetNativeCapture) GUIUtility.hotControl = 0;
@@ -287,12 +288,12 @@ namespace BladeLab.Editor
                 window.OpenFloatingTool(FloatTool.Objects);
                 window.PaintForCheck(); window.PaintForCheck();
                 FloatFrame objects = Frame(FloatTool.Objects);
-                var topRight = new Vector2(window.floatWorkspaceBounds.xMax - objects.Rect.width - 5f, window.floatWorkspaceBounds.yMin + 12f);
+                var topRight = new Vector2(window.floatWorkspaceBounds.xMax - objects.Rect.width - 5f, window.floatWorkspaceBounds.yMin + 28f);
                 window.VerifyFloatDrag(window.FloatTitleGrip(objects).center, topRight - objects.Rect.position);
                 Rect right = Frame(FloatTool.Objects).Rect;
                 Check(Vector2.Distance(right.position, topRight) < .1f,
-                    "A panel can also move into the top-right workspace at 150% zoom");
-                window.VerifyFloatDrag(new Vector2(right.center.x, right.yMin + 2f), new Vector2(0f, -22f));
+                    $"A panel can also move into the top-right workspace at 150% zoom {objects.Rect} to {topRight} got {right}, group {window.GroupOf(FloatTool.Objects).Anchor}");
+                window.VerifyFloatDrag(new Vector2(right.center.x, right.yMin + 2f), new Vector2(0f, -38f));
                 Rect resized = Frame(FloatTool.Objects).Rect;
                 Check(Mathf.Abs(resized.yMin - window.floatWorkspaceBounds.yMin) < .1f &&
                     Mathf.Abs(resized.yMax - right.yMax) < .1f, "The top resize edge can use the same workspace boundary");
@@ -342,7 +343,7 @@ namespace BladeLab.Editor
                 overlap.Size = new Vector2(350f, 135f);
                 window.BringForward(FloatTool.Parameters);
                 window.PaintForCheck();
-                var coveredTitle = scene.Rect.position + new Vector2(84f, 15f);
+                var coveredTitle = window.FloatTitleGrip(scene).center;
                 Check(window.HitFloatingTool(coveredTitle) == FloatTool.Parameters, "A floating inspector can obscure the scene title");
                 window.VerifyFloatClick(new Vector2(scene.Rect.x + 60f, scene.Rect.yMax - 50f));
                 Check(window.HitFloatingTool(coveredTitle) == FloatTool.Scene, "Clicking the exposed scene brings its title forward on the first click");
@@ -358,10 +359,10 @@ namespace BladeLab.Editor
                 window.PaintForCheck();
                 Rect customTall = SceneFrame().Rect;
                 var tallOffset = new Vector2(3f, 17f);
-                window.VerifyFloatDrag(customTall.position + new Vector2(25f, 14f), tallOffset);
+                window.VerifyFloatDrag(FloatHeaderRect(customTall).center + Vector2.right * 140f, tallOffset);
                 Check(SceneFrame().Rect.size == customTall.size &&
                     Vector2.Distance(SceneFrame().Rect.position, customTall.position + tallOffset) < .01f,
-                    "A custom scene with room to move keeps its size beside the top strip");
+                    $"A custom scene with room to move keeps its size beside the top strip {customTall} -> {SceneFrame().Rect}, anchor {SceneFrame().Group.Anchor}");
 
                 window.position = new Rect(125, 95, 1200, 860);
                 window.uiScale = 1.5f;
@@ -389,7 +390,7 @@ namespace BladeLab.Editor
                 window.focusWorkspace = true;
                 window.PaintForCheck();
                 Rect focused = SceneFrame().Rect;
-                window.VerifyFloatClick(new Vector2(focused.xMax - 84f, focused.y + 13f));
+                window.VerifyFloatClick(HeaderButton(focused, 1).center);
                 Check(!window.focusWorkspace, "The scene title provides a direct exit from focus mode");
                 Check(exceptions.Count == 0, string.Join("\n", exceptions));
                 Debug.Log("WORKBENCH SCENE GESTURES VERIFIED · first click raise, frame-interleaved drag, capture recovery, legacy restore, scaled edge resize and exit focus");

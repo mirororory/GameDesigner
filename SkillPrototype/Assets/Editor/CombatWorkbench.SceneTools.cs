@@ -16,6 +16,9 @@ namespace BladeLab.Editor
         private const float SceneToolPadding = 4f, SceneToolGroupGap = 5f;
         private bool sceneSelectionOnly;
         private SceneTool? hoveredSceneTool;
+        private ref SceneTool? ToolHover => ref (drawSceneTab == SceneTab.Sandbox ? ref sandboxHover : ref hoveredSceneTool);
+        private ref bool ToolLocalAxes => ref (drawSceneTab == SceneTab.Sandbox ? ref sandboxLocalAxes : ref localAxes);
+        private ref bool ToolSnap => ref (drawSceneTab == SceneTab.Sandbox ? ref sandboxAngleSnap : ref angleSnap);
         private GUIStyle sceneToolTooltipStyle;
 
         private readonly struct SceneToolRail
@@ -66,6 +69,8 @@ namespace BladeLab.Editor
         private bool SceneToolAvailable(SceneTool tool)
         {
             if (tool == SceneTool.Frame || tool == SceneTool.More) return true;
+            if (drawSceneTab == SceneTab.Sandbox)
+                return tool != SceneTool.Bones && tool != SceneTool.Pose && !EditorApplication.isPlayingOrWillChangePlaymode;
             if (tool == SceneTool.Select) return floatPage == 0;
             if (ReadOnlyScene) return false;
             if (tool != SceneTool.Move && tool != SceneTool.Rotate && tool != SceneTool.Scale) return true;
@@ -74,7 +79,8 @@ namespace BladeLab.Editor
             return tool != SceneTool.Scale || !BonesInScene;
         }
 
-        private bool SceneToolSelected(SceneTool tool) => tool switch
+        private bool SceneToolSelected(SceneTool tool) => drawSceneTab == SceneTab.Sandbox && tool <= SceneTool.Scale
+            ? sandboxTool == tool : tool switch
         {
             SceneTool.Select => sceneSelectionOnly,
             SceneTool.Move => !sceneSelectionOnly && !rotateControl && !scaleObject,
@@ -82,8 +88,8 @@ namespace BladeLab.Editor
             SceneTool.Scale => !sceneSelectionOnly && scaleObject,
             SceneTool.Bones => BonesInScene,
             SceneTool.Pose => poseDirty,
-            SceneTool.Axes => localAxes,
-            SceneTool.Snap => angleSnap,
+            SceneTool.Axes => ToolLocalAxes,
+            SceneTool.Snap => ToolSnap,
             _ => false
         };
 
@@ -105,6 +111,8 @@ namespace BladeLab.Editor
         {
             if (!SceneToolAvailable(tool))
             {
+                if (drawSceneTab == SceneTab.Sandbox)
+                    return SceneToolName(tool) + (tool == SceneTool.Bones || tool == SceneTool.Pose ? " · 请在动作场景使用" : " · 退出试玩后可编辑");
                 string detail = ReadOnlyScene ? "切回动作草稿可编辑" :
                     tool == SceneTool.Scale && BonesInScene ? "关节支持移动和旋转，选择对象可缩放" : "所选对象已锁定";
                 return SceneToolName(tool) + " · " + detail;
@@ -117,9 +125,9 @@ namespace BladeLab.Editor
                 SceneTool.Scale => "缩放 (R) · 拖动所选对象的轴",
                 SceneTool.Bones => BonesInScene ? "退出骨架调整" : "骨架调整 · 双击角色可选择关节",
                 SceneTool.Pose => "在当前时间轴记录姿势",
-                SceneTool.Frame => floatPage == 0 ? "聚焦所选 (F) · Shift 点击恢复全景" : "恢复全景 (F)",
-                SceneTool.Axes => localAxes ? "当前为本地轴 · 点击切换到世界轴" : "当前为世界轴 · 点击切换到本地轴",
-                SceneTool.Snap => angleSnap ? "15° 旋转吸附已开启" : "开启 15° 旋转吸附",
+                SceneTool.Frame => floatPage == 0 || drawSceneTab == SceneTab.Sandbox ? "聚焦所选 (F) · Shift 点击恢复全景" : "恢复全景 (F)",
+                SceneTool.Axes => ToolLocalAxes ? "当前为本地轴 · 点击切换到世界轴" : "当前为世界轴 · 点击切换到本地轴",
+                SceneTool.Snap => ToolSnap ? "15° 旋转吸附已开启" : "开启 15° 旋转吸附",
                 _ => "更多场景工具"
             };
         }
@@ -133,10 +141,10 @@ namespace BladeLab.Editor
             }
             if (rail.Bounds.width <= 0f) return;
             var input = Event.current;
-            var previousHover = hoveredSceneTool;
+            var previousHover = ToolHover;
             if (input.type is EventType.MouseMove or EventType.MouseLeaveWindow or EventType.Ignore ||
                 input.rawType is EventType.MouseDown or EventType.MouseDrag or EventType.ScrollWheel or EventType.DragUpdated)
-                hoveredSceneTool = null;
+                ToolHover = null;
             WorkbenchChrome.PaintFloatingSurface(rail.Bounds, false);
             for (int index = 0; index < rail.Count; index++)
             {
@@ -145,7 +153,7 @@ namespace BladeLab.Editor
                 bool available = SceneToolAvailable(tool);
                 bool selected = available && SceneToolSelected(tool);
                 if (input.type == EventType.MouseMove && button.Contains(input.mousePosition))
-                    hoveredSceneTool = tool;
+                    ToolHover = tool;
                 bool pressed;
                 using (new EditorGUI.DisabledScope(!available))
                     pressed = GUI.Button(button, GUIContent.none, WorkbenchChrome.Button);
@@ -168,7 +176,7 @@ namespace BladeLab.Editor
                 if (tool == SceneTool.More) OpenSceneToolMenu(rail, button, enemy, input.shift);
                 else UseSceneTool(tool, enemy, input.shift);
             }
-            if (previousHover != hoveredSceneTool) Repaint();
+            if (previousHover != ToolHover) Repaint();
             DrawSceneToolTooltip(view, rail);
             if (!rail.Bounds.Contains(input.mousePosition)) return;
             if (input.type is EventType.DragUpdated or EventType.DragPerform)
@@ -182,9 +190,9 @@ namespace BladeLab.Editor
 
         private void DrawSceneToolTooltip(Rect view, SceneToolRail rail)
         {
-            if (Event.current.type != EventType.Repaint || !hoveredSceneTool.HasValue) return;
+            if (Event.current.type != EventType.Repaint || !ToolHover.HasValue) return;
             int hoveredIndex = 0;
-            while (hoveredIndex < rail.Count && rail.GetTool(hoveredIndex) != hoveredSceneTool.Value) hoveredIndex++;
+            while (hoveredIndex < rail.Count && rail.GetTool(hoveredIndex) != ToolHover.Value) hoveredIndex++;
             if (hoveredIndex == rail.Count) return;
             const float margin = 6f, offset = 8f, pad = 8f;
             float x = rail.Bounds.xMax + offset;
@@ -192,7 +200,7 @@ namespace BladeLab.Editor
             if (space < 50f) return;
             var style = sceneToolTooltipStyle ??= new GUIStyle(WorkbenchChrome.Hint) { wordWrap = true };
             style.normal.textColor = WorkbenchChrome.Text;
-            var text = new GUIContent(SceneToolTooltip(hoveredSceneTool.Value));
+            var text = new GUIContent(SceneToolTooltip(ToolHover.Value));
             float width = Mathf.Min(Mathf.Min(320f, space), style.CalcSize(text).x + pad * 2f);
             float height = Mathf.Min(view.height - margin * 2f, Mathf.Ceil(style.CalcHeight(text, width - pad * 2f)) + 10f);
             float y = Mathf.Clamp(rail.GetButton(hoveredIndex).center.y - height * .5f, view.yMin + margin, view.yMax - height - margin);
@@ -206,13 +214,20 @@ namespace BladeLab.Editor
         private void OpenSceneToolMenu(SceneToolRail rail, Rect button, bool enemy, bool wholeScene)
         {
             var menu = new GenericMenu();
+            var view = drawSceneTab;
             for (int index = 0; index < SceneToolOrder.Length; index++)
             {
                 if (index >= rail.First && index < rail.First + rail.InlineCount) continue;
                 var tool = SceneToolOrder[index];
                 var label = new GUIContent(SceneToolName(tool));
                 if (SceneToolAvailable(tool))
-                    menu.AddItem(label, SceneToolSelected(tool), () => UseSceneTool(tool, enemy, wholeScene));
+                    menu.AddItem(label, SceneToolSelected(tool), () =>
+                    {
+                        var previous = drawSceneTab;
+                        drawSceneTab = view;
+                        try { UseSceneTool(tool, enemy, wholeScene); }
+                        finally { drawSceneTab = previous; }
+                    });
                 else menu.AddDisabledItem(label);
             }
             menu.DropDown(button);
@@ -221,6 +236,12 @@ namespace BladeLab.Editor
         private void UseSceneTool(SceneTool tool, bool enemy, bool wholeScene = false)
         {
             if (!SceneToolAvailable(tool)) return;
+            if (drawSceneTab == SceneTab.Sandbox && tool <= SceneTool.Scale)
+            {
+                sandboxTool = tool;
+                Repaint();
+                return;
+            }
             switch (tool)
             {
                 case SceneTool.Select:
@@ -240,14 +261,15 @@ namespace BladeLab.Editor
                     RecordPose();
                     break;
                 case SceneTool.Frame:
-                    if (enemy) enemyPreview.FrameScene();
+                    if (drawSceneTab == SceneTab.Sandbox) sandboxView?.FrameSandbox(wholeScene ? null : SandboxSelection);
+                    else if (enemy) enemyPreview.FrameScene();
                     else viewport?.FrameScene(floatPage == 0 && !wholeScene && (ViewportObject != null || BonesInScene));
                     break;
                 case SceneTool.Axes:
-                    localAxes = !localAxes;
+                    ToolLocalAxes = !ToolLocalAxes;
                     break;
                 case SceneTool.Snap:
-                    angleSnap = !angleSnap;
+                    ToolSnap = !ToolSnap;
                     break;
             }
             Repaint();

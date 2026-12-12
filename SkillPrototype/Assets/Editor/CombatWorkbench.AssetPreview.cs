@@ -15,19 +15,25 @@ namespace BladeLab.Editor
             get
             {
                 var preview = FloatState(FloatTool.AssetPreview);
-                return !preview.Closed && !preview.Collapsed && !(focusWorkspace && page == 0);
+                var group = GroupOf(FloatTool.AssetPreview);
+                return group.Active == FloatTool.AssetPreview && !preview.Closed && !FloatState(group.Anchor).Collapsed && !(focusWorkspace && page == 0);
             }
         }
 
         private bool AssetPreviewInFrame => floatFrames.Exists(frame => frame.Tool == FloatTool.AssetPreview && !frame.Collapsed);
 
-        internal void ShowAssetPreview()
+        internal void ShowAssetPreview(bool library = false)
         {
+            assetPanelTab = library ? 1 : 0;
+            var group = GroupOf(FloatTool.AssetPreview);
             var placement = FloatState(FloatTool.AssetPreview);
-            if (!placement.Closed && !placement.Collapsed && !AssetPreviewNeedsRaising()) return;
+            if (AssetPreviewVisible && !AssetPreviewNeedsRaising()) return;
+            if (floatPressed && IsBrowser(floatPressedTool) && GroupOf(floatPressedTool) == group) return;
+            ActivatePanel(group, FloatTool.AssetPreview);
+            FloatState(group.Anchor).Collapsed = false;
             placement.Closed = placement.Collapsed = false;
             placement.OpenAcrossModes = true;
-            finishAssetPreviewPress = floatPressed && floatPressedTool == FloatTool.Assets;
+            finishAssetPreviewPress = floatPressed && IsBrowser(floatPressedTool);
             RaiseAssetPreview();
             SaveFloatLayout();
             Repaint();
@@ -43,7 +49,7 @@ namespace BladeLab.Editor
                 if (i == previewIndex) continue;
                 var other = floatFrames[i];
                 // On mouse-up the browser itself will be raised after drawing its content.
-                bool willCover = i > previewIndex || floatPressed && floatPressedTool == FloatTool.Assets && other.Tool == FloatTool.Assets;
+                bool willCover = i > previewIndex || floatPressed && IsBrowser(floatPressedTool) && IsBrowser(other.Tool);
                 if (willCover && other.Rect.Overlaps(rect)) return true;
             }
             return false;
@@ -52,9 +58,10 @@ namespace BladeLab.Editor
         private bool RaiseAssetPreview()
         {
             var order = floatOrder;
-            if (order.Count > 0 && order[order.Count - 1] == FloatTool.AssetPreview) return false;
-            order.Remove(FloatTool.AssetPreview);
-            order.Add(FloatTool.AssetPreview);
+            var anchor = GroupOf(FloatTool.AssetPreview).Anchor;
+            if (order.Count > 0 && order[order.Count - 1] == anchor) return false;
+            order.Remove(anchor);
+            order.Add(anchor);
             return true;
         }
 
@@ -72,10 +79,7 @@ namespace BladeLab.Editor
                 OpenFloatingTool(FloatTool.AssetPreview);
                 return;
             }
-            FloatState(FloatTool.AssetPreview).Closed = true;
-            SuspendAssetPreviewContent();
-            SaveFloatLayout();
-            Repaint();
+            ClosePanel(GroupOf(FloatTool.AssetPreview), FloatTool.AssetPreview);
         }
 
         private Rect DefaultAssetPreviewRect(FloatPlacement placement, bool compact)

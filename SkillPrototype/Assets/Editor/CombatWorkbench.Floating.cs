@@ -7,9 +7,9 @@ namespace BladeLab.Editor
 {
     public sealed partial class CombatWorkbench
     {
-        private enum FloatTool { Scene, Shell, Footer, Recovery, Actions, Objects, Assets, Parameters, Timeline, View, Graph, Level, Trial, Assistant, Petri, Issues, None, AssetPreview }
+        private enum FloatTool { Scene, Shell, Footer, Recovery, Actions, Objects, Assets, Parameters, Timeline, View, Graph, Level, Trial, Assistant, LegacyDish, Issues, None, AssetPreview, DishInspector, Sandbox, Dish, Resources, Library }
         [Flags] private enum ResizeEdges { None = 0, Left = 1, Right = 2, Top = 4, Bottom = 8 }
-        private const float FloatMargin = 9f, FloatHeader = 26f;
+        private const float FloatMargin = 9f, FloatHeader = 32f;
         private const float FloatResizeBand = 8f, FloatTopResizeBand = 4f, FloatResizeGripSize = 24f;
 
         [Serializable]
@@ -23,6 +23,8 @@ namespace BladeLab.Editor
         [Serializable]
         private sealed class FloatLayout
         {
+            public List<FloatingGroup> Groups = new List<FloatingGroup>();
+            public SceneTab LastScene;
             public List<FloatPlacement> Placements = new List<FloatPlacement>();
             public List<FloatTool> LayerOrder = new List<FloatTool>();
         }
@@ -30,6 +32,7 @@ namespace BladeLab.Editor
         private struct FloatFrame
         {
             public FloatTool Tool;
+            public FloatingGroup Group;
             public Rect Rect;
             public bool Collapsed;
         }
@@ -38,13 +41,15 @@ namespace BladeLab.Editor
         private readonly Dictionary<FloatTool, Vector2> floatScrolls = new Dictionary<FloatTool, Vector2>();
         private FloatLayout floatLayout;
         private FloatTool floatFocus = FloatTool.Scene, floatPressedTool, floatDragTool;
-        private bool floatPressed, floatDragging, floatOpenOnCompact;
+        private bool floatPressed, floatDragging, floatOpenOnCompact, wasOverHeader;
         private ResizeEdges floatResizeEdges;
         private int floatDragControl;
         private bool floatDragCollapsed;
         private Rect floatDragStart, floatDragRect, floatBounds, floatWorkspaceBounds;
         private Vector2 floatPointerStart, floatingBodySize;
         private int floatPage;
+        private SceneTab drawSceneTab;
+        [SerializeField] private bool showSceneResources;
         private bool floatRecoveryVisible;
         private WorkbenchAssetManagerWindow assetManager;
         [SerializeField] private int assetPanelTab;
@@ -54,9 +59,13 @@ namespace BladeLab.Editor
 
         private FloatLayout ReadFloatLayout()
         {
-            floatLayout ??= JsonUtility.FromJson<FloatLayout>(EditorPrefs.GetString(FloatingLayoutKey, "{}")) ?? new FloatLayout();
+            if (floatLayout != null) return floatLayout;
+            floatLayout = JsonUtility.FromJson<FloatLayout>(EditorPrefs.GetString(FloatingLayoutKey, "{}")) ?? new FloatLayout();
             floatLayout.Placements ??= new List<FloatPlacement>();
             floatLayout.LayerOrder ??= new List<FloatTool>();
+            // The previous floating dish contained both the canvas and inspector.
+            floatLayout.Placements.RemoveAll(item => item.Tool == FloatTool.LegacyDish);
+            floatLayout.LayerOrder.Remove(FloatTool.LegacyDish);
             return floatLayout;
         }
 
@@ -81,25 +90,31 @@ namespace BladeLab.Editor
 
         private static string FloatTitle(FloatTool tool) => tool switch
         {
-            FloatTool.Scene => "3D 场景",
+            FloatTool.Scene => "当前场景",
+            FloatTool.Sandbox => "测试区",
+            FloatTool.Dish => "培养皿",
+            FloatTool.Resources => "场景资源",
+            FloatTool.Library => "动作素材",
+            FloatTool.Recovery => "草稿恢复",
             FloatTool.Actions => "动作",
             FloatTool.Objects => "场景对象",
             FloatTool.Assets => "资产管理",
             FloatTool.AssetPreview => "资产预览",
             FloatTool.Parameters => "参数",
+            FloatTool.DishInspector => "培养皿参数",
             FloatTool.Timeline => "动作时间轴",
             FloatTool.View => "预览控制",
             FloatTool.Graph => "节点图",
             FloatTool.Level => "关卡",
             FloatTool.Trial => "试验场",
             FloatTool.Assistant => "AI 助手",
-            FloatTool.Petri => "培养皿",
             FloatTool.Issues => "问题",
             _ => ""
         };
 
         private void SaveFloatLayout()
         {
+            if (floatLayout != null) floatLayout.LastScene = sceneTab;
             if (floatLayout != null)
                 EditorPrefs.SetString(FloatingLayoutKey, JsonUtility.ToJson(floatLayout));
         }
@@ -107,6 +122,9 @@ namespace BladeLab.Editor
         private void RestoreFloatLayout()
         {
             floatLayout = new FloatLayout();
+            showSceneResources = sceneTab != SceneTab.Current;
+            assetPanelTab = 0;
+            maximizedGroup = null;
             floatScrolls.Clear();
             floatOpenOnCompact = false;
             focusWorkspace = false;
@@ -117,11 +135,14 @@ namespace BladeLab.Editor
 
         private void OpenFloatingTool(FloatTool tool, bool keepOpen = true)
         {
-            var state = FloatState(tool);
-            if (!state.Positioned && tool != FloatTool.Assets && tool != FloatTool.Timeline)
+            var group = GroupOf(tool);
+            var state = FloatState(group.Anchor);
+            if (!state.Positioned && group.Anchor != FloatTool.Assets && group.Anchor != FloatTool.Timeline &&
+                group.Anchor != FloatTool.DishInspector && group.Anchor != FloatTool.Recovery)
                 state.CenterOnOpen = true;
-            state.Closed = state.Collapsed = false;
-            if (keepOpen) state.OpenAcrossModes = true;
+            FloatState(tool).Closed = state.Collapsed = false;
+            if (keepOpen) FloatState(tool).OpenAcrossModes = true;
+            ActivatePanel(group, tool);
             focusWorkspace = false;
             if (tool != FloatTool.Scene) floatOpenOnCompact = true;
             BringForward(tool);
@@ -133,7 +154,6 @@ namespace BladeLab.Editor
         internal static WorkbenchAssetManagerWindow OpenAssetManagerPanel()
         {
             var window = GetWorkbench();
-            window.assetPanelTab = 0;
             window.OpenFloatingTool(FloatTool.Assets);
             window.Focus();
             return window.GetAssetManager();
@@ -150,14 +170,14 @@ namespace BladeLab.Editor
 
         private void OpenActionAssets()
         {
-            assetPanelTab = 1;
-            OpenFloatingTool(FloatTool.Assets);
+            OpenFloatingTool(FloatTool.Library);
         }
 
         private bool BringForward(FloatTool tool)
         {
             floatFocus = tool;
-            if (tool == FloatTool.None || tool == FloatTool.Shell || tool == FloatTool.Footer || tool == FloatTool.Recovery) return false;
+            if (tool == FloatTool.None || tool == FloatTool.Shell || tool == FloatTool.Footer) return false;
+            tool = GroupOf(tool).Anchor;
             var order = floatOrder;
             if (order.Count > 0 && order[order.Count - 1] == tool) return false;
             order.Remove(tool);
@@ -174,19 +194,26 @@ namespace BladeLab.Editor
 
         private void AddFloatingToolsMenu(GenericMenu menu, string path)
         {
-            foreach (var tool in new[] { FloatTool.Scene, FloatTool.Actions, FloatTool.Objects, FloatTool.Assets, FloatTool.AssetPreview, FloatTool.Parameters,
-                         FloatTool.Timeline, FloatTool.View, FloatTool.Graph, FloatTool.Level, FloatTool.Trial, FloatTool.Assistant, FloatTool.Petri, FloatTool.Issues })
+            foreach (var entry in PanelTools)
             {
-                var entry = tool;
-                menu.AddItem(new GUIContent(path + FloatTitle(entry)), floatFrames.Exists(frame => frame.Tool == entry && !frame.Collapsed), () =>
+                if (entry == FloatTool.Recovery && !floatRecoveryVisible) continue;
+                bool visible = floatFrames.Exists(frame => frame.Tool == entry && !frame.Collapsed);
+                menu.AddItem(new GUIContent(path + FloatTitle(entry)), visible, () =>
                 {
+                    if (IsView(entry))
+                    {
+                        if (sceneTab == TabForView(entry)) SelectSceneTab(sceneTab);
+                        else SwitchPage(PageForView(entry));
+                        return;
+                    }
                     switch (entry)
                     {
+                        case FloatTool.Resources: OpenSceneResources(); return;
+                        case FloatTool.DishInspector: OpenDishInspector(); return;
                         case FloatTool.AssetPreview: SetAssetPreviewVisible(true); return;
                         case FloatTool.Level: SwitchPage(LevelPage); break;
                         case FloatTool.Trial: SwitchPage(2); break;
                         case FloatTool.Assistant: SwitchPage(AssistantPage); break;
-                        case FloatTool.Petri: SwitchPage(PetriPage); break;
                     }
                     OpenFloatingTool(entry);
                 });
@@ -201,21 +228,24 @@ namespace BladeLab.Editor
             GraphPage => FloatTool.Graph,
             LevelPage => FloatTool.Level,
             AssistantPage => FloatTool.Assistant,
-            PetriPage => FloatTool.Petri,
             2 => FloatTool.Trial,
             _ => FloatTool.Timeline
         };
 
         private bool FloatingToolAvailable(FloatTool tool, FloatTool primary)
         {
-            if (tool == FloatTool.Issues) return issuesOpen;
             var placement = FloatState(tool);
             if (placement.Closed) return false;
+            if (tool == FloatTool.Issues) return issuesOpen;
+            if (tool == FloatTool.Recovery) return floatRecoveryVisible;
+            if (IsView(tool) || IsBrowser(tool)) return true;
+            if (tool == FloatTool.DishInspector)
+                return placement.OpenAcrossModes || sceneTab == SceneTab.Dish || ViewIsDisplayed(FloatTool.Dish);
             if (placement.OpenAcrossModes) return true;
-            if (tool == primary || tool == FloatTool.Scene || tool == FloatTool.View) return true;
+            if (sceneTab != SceneTab.Current && !ViewIsDisplayed(FloatTool.Scene)) return false;
+            if (tool == primary || tool == FloatTool.View) return true;
             return tool switch
             {
-                FloatTool.Assets => page == 0 || page == 1,
                 FloatTool.Parameters => page == 0 || page == 1,
                 FloatTool.Actions or FloatTool.Objects => page == 0 || floatOpenOnCompact && floatFocus == tool,
                 FloatTool.Graph => page == 0 && graphBesideAction || floatOpenOnCompact && floatFocus == tool,
@@ -227,7 +257,16 @@ namespace BladeLab.Editor
         private void BuildFloatingFrame()
         {
             bool previewWasVisible = AssetPreviewInFrame;
+            EnsureGroups();
+            ResolveSceneContext();
             floatPage = page;
+            drawSceneTab = sceneTab;
+            if (drawSceneTab == SceneTab.Dish || ViewIsDisplayed(FloatTool.Dish) || FloatState(FloatTool.DishInspector).OpenAcrossModes)
+            {
+                if (!petriLayout) SelectDish(AssetDatabase.LoadAssetAtPath<PetriDishLayout>(ExampleDish));
+                if (petriLayout) petriIndex = Mathf.Clamp(petriIndex, 0, petriLayout.Others.Count);
+                if (petriLayout && petriElementIndex >= petriLayout.Elements.Count) petriElementIndex = -1;
+            }
             ReadRecovery();
             floatRecoveryVisible = recovery != null;
             floatWorkspaceBounds = new Rect(FloatMargin, FloatMargin, Mathf.Max(1f, WorkspaceWidth - FloatMargin * 2f),
@@ -235,33 +274,31 @@ namespace BladeLab.Editor
             BuildFloatingBars();
             floatBounds = floatWorkspaceBounds;
             floatBounds.yMin = Mathf.Min(FloatBarReserve, floatWorkspaceBounds.yMax - 1f);
-            var primary = PrimaryFloatingTool(page);
+            var primary = sceneTab switch
+            {
+                SceneTab.Dish => FloatTool.DishInspector,
+                SceneTab.Sandbox => FloatTool.Assets,
+                _ => PrimaryFloatingTool(page)
+            };
             bool compact = floatBounds.width < 850f || floatBounds.height < 465f;
             var single = CompactFloatingTool(primary);
 
             floatFrames.Clear();
-            bool focusScene = focusWorkspace && page == 0;
-            foreach (var tool in new[] { FloatTool.Scene, FloatTool.Assets, FloatTool.AssetPreview, FloatTool.Parameters, FloatTool.Actions, FloatTool.Objects,
-                         FloatTool.Timeline, FloatTool.View, FloatTool.Graph, FloatTool.Level, FloatTool.Trial, FloatTool.Assistant, FloatTool.Petri, FloatTool.Issues })
-            {
-                if (!FloatingToolAvailable(tool, primary) || focusScene && tool != FloatTool.Scene ||
-                    compact && tool != FloatTool.Scene && tool != FloatTool.AssetPreview && tool != single && !FloatState(tool).Positioned) continue;
-                var state = FloatState(tool);
-                floatFrames.Add(new FloatFrame { Tool = tool, Rect = FloatingRect(state, compact, primary, single), Collapsed = state.Collapsed });
-            }
+            BuildGroupFrames(primary, single, compact);
             floatFrames.Sort((left, right) =>
             {
-                int order = floatOrder.IndexOf(left.Tool).CompareTo(floatOrder.IndexOf(right.Tool));
+                int order = floatOrder.IndexOf(left.Group.Anchor).CompareTo(floatOrder.IndexOf(right.Group.Anchor));
                 return order == 0 ? left.Tool.CompareTo(right.Tool) : order;
             });
             if (!floatFrames.Exists(frame => frame.Tool == floatFocus && !frame.Collapsed) &&
                 floatFocus != FloatTool.Shell && floatFocus != FloatTool.Footer && floatFocus != FloatTool.Recovery)
-                floatFocus = ScenePanelVisible ? FloatTool.Scene : FloatTool.None;
-            if (!ScenePanelVisible) hoveredSceneTool = null;
+                floatFocus = ScenePanelVisible ? ViewForTab(sceneTab) : FloatTool.None;
+            if (!ViewIsDisplayed(FloatTool.Scene)) hoveredSceneTool = null;
+            if (!ViewIsDisplayed(FloatTool.Sandbox)) sandboxHover = null;
             if (previewWasVisible && !AssetPreviewInFrame) SuspendAssetPreviewContent();
         }
 
-        private bool ScenePanelVisible => floatFrames.Exists(frame => frame.Tool == FloatTool.Scene && !frame.Collapsed);
+        private bool ScenePanelVisible => floatFrames.Exists(frame => IsView(frame.Tool) && !frame.Collapsed);
 
         private FloatTool CompactFloatingTool(FloatTool primary)
         {
@@ -269,7 +306,8 @@ namespace BladeLab.Editor
                 for (int index = floatOrder.Count - 1; index >= 0; index--)
                 {
                     var tool = floatOrder[index];
-                    if (tool != FloatTool.Scene && tool != FloatTool.AssetPreview && FloatingToolAvailable(tool, primary)) return tool;
+                    if (!IsView(tool) && tool != FloatTool.AssetPreview && tool != FloatTool.Recovery &&
+                        FloatingToolAvailable(GroupOf(tool).Active, primary)) return tool;
                 }
             return primary;
         }
@@ -277,7 +315,9 @@ namespace BladeLab.Editor
         private bool UsesDefaultPlacement(FloatTool tool, FloatTool primary)
         {
             var placement = FloatState(tool);
-            return FloatingToolAvailable(tool, primary) && !placement.Positioned && !placement.CenterOnOpen;
+            var group = GroupOf(tool);
+            return group.Anchor == tool && group.Tabs.Exists(t => FloatingToolAvailable(t, primary)) &&
+                !placement.Positioned && !placement.CenterOnOpen;
         }
 
         private float CompactToolHeight => Mathf.Min(252f, floatBounds.height * .46f);
@@ -288,6 +328,17 @@ namespace BladeLab.Editor
         {
             var rect = floatBounds;
             if (focusWorkspace && page == 0) return rect;
+            if (compact && primary == FloatTool.Assets && single == primary && UsesDefaultPlacement(primary, primary) && rect.width >= sidebar + 310f)
+            {
+                rect.xMin += sidebar + FloatMargin;
+                return FitDefaultSceneSize(rect, false);
+            }
+            if (compact && primary == FloatTool.DishInspector && single == primary &&
+                UsesDefaultPlacement(primary, primary) && rect.width >= sidebar + 310f)
+            {
+                rect.xMax -= sidebar + FloatMargin;
+                return FitDefaultSceneSize(rect, false);
+            }
             if (compact)
             {
                 if (UsesDefaultPlacement(single, primary))
@@ -297,12 +348,12 @@ namespace BladeLab.Editor
             }
             if (UsesDefaultPlacement(FloatTool.Assets, primary)) rect.xMin += sidebar + FloatMargin;
             var rightTool = primary == FloatTool.Timeline ? FloatTool.Parameters : primary;
-            if (UsesDefaultPlacement(rightTool, primary) && rect.width - FloatMargin > 270f)
+            if (rightTool != FloatTool.Assets && UsesDefaultPlacement(rightTool, primary) && rect.width - FloatMargin > 270f)
             {
                 float width = rightTool switch
                 {
-                    FloatTool.Parameters => sidebar,
-                    FloatTool.Level or FloatTool.Graph or FloatTool.Petri => floatBounds.width * .54f,
+                    FloatTool.Parameters or FloatTool.DishInspector => sidebar,
+                    FloatTool.Level or FloatTool.Graph => floatBounds.width * .54f,
                     _ => floatBounds.width * .43f
                 };
                 rect.xMax -= Mathf.Min(width + FloatMargin, rect.width - 270f);
@@ -323,8 +374,14 @@ namespace BladeLab.Editor
         private Rect FloatingRect(FloatPlacement state, bool compact, FloatTool primary, FloatTool single)
         {
             var area = floatBounds;
-            if (floatDragging && floatDragTool == state.Tool)
+            if (floatDragging && floatResizeEdges != ResizeEdges.None && floatDragTool == state.Tool)
                 return FitFloatingRect(floatDragRect, floatWorkspaceBounds, state.Collapsed);
+            if (state.Tool == FloatTool.Recovery && (!state.Positioned || state.Size == Vector2.zero))
+            {
+                var bar = floatRecoveryRect;
+                if (state.Collapsed) bar.height = FloatHeader;
+                return bar;
+            }
             if (state.Positioned)
             {
                 // Placements saved before free dragging used the reserved layout area as their origin.
@@ -335,8 +392,19 @@ namespace BladeLab.Editor
             }
 
             float sidebar = Mathf.Clamp(area.width * .23f, 272f, 382f);
-            if (state.Tool == FloatTool.Scene)
+            if (IsView(state.Tool))
                 return FitOpenedFloatingRect(DefaultSceneRect(compact, primary, single, sidebar), state);
+            if (state.Tool == FloatTool.DishInspector)
+                return DefaultDishInspectorRect(sidebar, state.Collapsed);
+            if (IsBrowser(state.Tool) &&
+                (!compact || primary == FloatTool.Assets && area.width >= sidebar + 310f))
+            {
+                var scene = floatFrames.Find(frame => frame.Tool == ViewForTab(sceneTab)).Rect;
+                if (scene.width == 0f) scene = area;
+                float minHeight = sceneTab == SceneTab.Sandbox ? 360f : 230f;
+                var resources = new Rect(area.x, scene.y, sidebar, Mathf.Clamp(scene.height, minHeight, 520f));
+                return FitFloatingRect(resources, area, state.Collapsed);
+            }
             if (state.Tool == FloatTool.AssetPreview)
                 return DefaultAssetPreviewRect(state, compact);
             if (state.Tool == FloatTool.Timeline)
@@ -354,7 +422,7 @@ namespace BladeLab.Editor
                 FloatTool.Actions or FloatTool.Objects => new Rect(area.x, area.y, sidebar, height),
                 FloatTool.Parameters => new Rect(area.xMax - sidebar, area.y, sidebar, height),
                 FloatTool.View => new Rect(area.center.x - 158f, area.y, 316f, 240f),
-                FloatTool.Graph or FloatTool.Level or FloatTool.Petri => new Rect(area.xMax - area.width * .54f, area.y, area.width * .54f, Mathf.Min(area.height * .77f, 740f)),
+                FloatTool.Graph or FloatTool.Level => new Rect(area.xMax - area.width * .54f, area.y, area.width * .54f, Mathf.Min(area.height * .77f, 740f)),
                 FloatTool.Issues => new Rect(area.xMax - 505f, area.yMax - 245f, 505f, 245f),
                 _ => new Rect(area.xMax - area.width * .43f, area.y, area.width * .43f, height)
             };
@@ -408,13 +476,10 @@ namespace BladeLab.Editor
         }
 
         private static Rect FloatHeaderRect(Rect rect) => new Rect(rect.x, rect.y, rect.width, FloatHeader);
-        private Rect FloatTitleGrip(FloatFrame frame)
-        {
-            var rect = frame.Rect;
-            float reservedButtons = frame.Tool == FloatTool.Scene && focusWorkspace ? 124f : 51f;
-            return new Rect(rect.x + FloatResizeBand, rect.y + FloatTopResizeBand,
-                rect.width - FloatResizeBand - reservedButtons, FloatHeader - FloatTopResizeBand);
-        }
+
+        private Rect FloatTitleGrip(FloatFrame frame) =>
+            new Rect(frame.Rect.x + FloatResizeBand, frame.Rect.y + FloatTopResizeBand, 16f, FloatHeader - FloatTopResizeBand);
+
         private static Rect FloatBodyRect(Rect rect) => new Rect(rect.x + 3f, rect.y + FloatHeader + 3f,
             rect.width - 6f, rect.height - FloatHeader - 6f);
         private static Rect FloatResizeRect(Rect rect) => new Rect(rect.xMax - FloatResizeGripSize, rect.yMax - FloatResizeGripSize,
@@ -455,63 +520,6 @@ namespace BladeLab.Editor
             return FloatTool.None;
         }
 
-        private void HandleFloatingGesture(Event input, FloatTool hover)
-        {
-            int control = GUIUtility.GetControlID(0x381771, FocusType.Passive);
-            if (input.type == EventType.MouseDown && input.button == 0)
-            {
-                int index = floatFrames.FindIndex(frame => frame.Tool == hover);
-                if (index < 0) return;
-                var frame = floatFrames[index];
-                var resize = GetResizeEdges(frame, input.mousePosition);
-                if (resize != ResizeEdges.None || FloatTitleGrip(frame).Contains(input.mousePosition))
-                {
-                    BringForward(hover);
-                    floatDragStart = floatDragRect = frame.Rect;
-                    floatPointerStart = input.mousePosition;
-                    floatDragTool = hover;
-                    floatDragging = true;
-                    floatResizeEdges = resize;
-                    floatDragCollapsed = frame.Collapsed;
-                    GUIUtility.hotControl = floatDragControl = control;
-                    input.Use();
-                }
-            }
-            else if (floatDragging && input.type == EventType.MouseDrag)
-            {
-                if (GUIUtility.hotControl != 0 && GUIUtility.hotControl != floatDragControl) return;
-                GUIUtility.hotControl = floatDragControl = control;
-                MoveOrResizeFloatingPanel(input.mousePosition);
-                input.Use();
-                Repaint();
-            }
-            else if (floatDragging && (input.type == EventType.MouseUp && input.button == 0 || input.type == EventType.Ignore))
-            {
-                if (input.type == EventType.MouseUp && (GUIUtility.hotControl == 0 || GUIUtility.hotControl == floatDragControl))
-                    MoveOrResizeFloatingPanel(input.mousePosition);
-                if (floatDragRect != floatDragStart)
-                {
-                    bool restoredScene = IsFullSceneTitleDrag && floatDragRect.size != floatDragStart.size;
-                    var state = FloatState(floatDragTool);
-                    state.Right = floatDragRect.center.x > floatWorkspaceBounds.center.x;
-                    state.Bottom = !state.Collapsed && floatDragRect.center.y > floatWorkspaceBounds.center.y;
-                    state.Offset = new Vector2(state.Right ? floatWorkspaceBounds.xMax - floatDragRect.xMax : floatDragRect.x - floatWorkspaceBounds.x,
-                        state.Bottom ? floatWorkspaceBounds.yMax - floatDragRect.yMax : floatDragRect.y - floatWorkspaceBounds.y);
-                    if (!state.Collapsed) state.Size = floatDragRect.size;
-                    else if (!state.Positioned) state.Size = new Vector2(floatDragRect.width, Mathf.Min(340f, floatWorkspaceBounds.height));
-                    state.Positioned = true;
-                    state.UsesWorkspaceBounds = true;
-                    if (restoredScene) focusWorkspace = false;
-                }
-                floatDragging = false;
-                if (GUIUtility.hotControl == floatDragControl) GUIUtility.hotControl = 0;
-                floatDragControl = 0;
-                SaveFloatLayout();
-                if (input.type == EventType.MouseUp) input.Use();
-                Repaint();
-            }
-        }
-
         private void MoveOrResizeFloatingPanel(Vector2 pointer)
         {
             var delta = pointer - floatPointerStart;
@@ -534,8 +542,8 @@ namespace BladeLab.Editor
         {
             get
             {
-                if (floatDragTool != FloatTool.Scene || floatResizeEdges != ResizeEdges.None) return false;
-                var bounds = FloatState(FloatTool.Scene).UsesWorkspaceBounds ? floatWorkspaceBounds : floatBounds;
+                if (!IsView(floatDragTool) || floatResizeEdges != ResizeEdges.None) return false;
+                var bounds = FloatState(floatDragTool).UsesWorkspaceBounds ? floatWorkspaceBounds : floatBounds;
                 return floatDragStart.width >= bounds.width - 32f && floatDragStart.height >= bounds.height - 32f;
             }
         }
@@ -568,6 +576,12 @@ namespace BladeLab.Editor
             bool finishPointerPress = input.type == EventType.MouseUp || input.type == EventType.Ignore;
             if (input.type == EventType.Layout || floatBounds.width == 0) BuildFloatingFrame();
             var hover = HitFloatingTool(input.mousePosition);
+            if (input.type == EventType.MouseMove)
+            {
+                bool overHeader = floatFrames.Exists(frame => FloatHeaderRect(frame.Rect).Contains(input.mousePosition));
+                if (overHeader || wasOverHeader) Repaint();
+                wasOverHeader = overHeader;
+            }
             if (input.type == EventType.MouseDown)
             {
                 if (assetManager) assetManager.CloseAssetFilters();
@@ -575,7 +589,13 @@ namespace BladeLab.Editor
                 floatPressedTool = hover;
                 if (floatFocus != hover) GUI.FocusControl(null);
                 floatFocus = hover;
+                if (IsView(hover) && !FloatHeaderRect(floatFrames.Find(f => f.Tool == hover).Rect).Contains(input.mousePosition)) TrackScene(hover);
                 Repaint();
+            }
+            if ((input.type == EventType.DragPerform || input.type == EventType.ScrollWheel) && IsView(hover))
+            {
+                TrackScene(hover);
+                if (input.type == EventType.DragPerform) floatPressed = false;
             }
             bool pointer = input.isMouse || input.type == EventType.ScrollWheel || input.type == EventType.ContextClick
                 || input.type == EventType.DragUpdated || input.type == EventType.DragPerform || input.type == EventType.MouseLeaveWindow;
@@ -590,6 +610,7 @@ namespace BladeLab.Editor
             foreach (var frame in floatFrames)
                 RouteFloatInput(input, RoutesTo(frame.Tool), () => DrawFloatingPanel(frame));
             DrawFloatingBars(input, RoutesTo);
+            DrawTabDragPreview();
             RouteFloatInput(input, RoutesTo(FloatTool.Footer), () => DrawFloatingArea(FloatFooterRect, DrawFloatingFooter));
             FinishAssetPreviewRowCaptureForCheck();
             if (finishPointerPress)
@@ -614,49 +635,13 @@ namespace BladeLab.Editor
             var tool = frame.Tool;
             if (tool == FloatTool.AssetPreview && Event.current.type == EventType.Repaint)
                 assetPreviewScreenBounds = WorkbenchChrome.ScreenBounds(rect);
-            var header = FloatHeaderRect(rect);
             WorkbenchChrome.PaintFloatingSurface(rect, floatFocus == tool);
-            WorkbenchChrome.Paint(new Rect(header.x + 6f, header.yMax - 1f, header.width - 12f, 1f), WorkbenchChrome.Divider);
-            WorkbenchChrome.Paint(new Rect(header.x + 4f, header.y + 6f, 2f, header.height - 12f),
-                floatFocus == tool ? WorkbenchChrome.Accent : WorkbenchChrome.Recess);
-            string title = tool == FloatTool.Parameters && floatPage == 1 ? Configs[config] : FloatTitle(tool);
-            Rect titleGrip = FloatTitleGrip(frame);
-            if (tool == FloatTool.Scene)
-                for (int row = -1; row <= 1; row++)
-                {
-                    float y = header.center.y + row * 4f - 1f;
-                    WorkbenchChrome.Paint(new Rect(header.x + 10f, y, 2f, 2f), WorkbenchChrome.Accent);
-                    WorkbenchChrome.Paint(new Rect(header.x + 14f, y, 2f, 2f), WorkbenchChrome.Accent);
-                }
-            float titleInset = tool == FloatTool.Scene ? 22f : 10f;
-            GUI.Label(new Rect(header.x + titleInset, header.y + 2f, titleGrip.xMax - header.x - titleInset, header.height - 4f),
-                new GUIContent(title, "拖动标题移动面板"), EditorStyles.miniBoldLabel);
-            if (tool == FloatTool.Scene && focusWorkspace &&
-                GUI.Button(new Rect(header.xMax - 120f, header.y + 3f, 69f, 20f), "退出专注", WorkbenchChrome.Small))
-            {
-                focusWorkspace = false;
-                Repaint();
-            }
-            bool collapse = GUI.Button(new Rect(header.xMax - 48f, header.y + 3f, 21f, 20f),
-                new GUIContent(frame.Collapsed ? "+" : "−", frame.Collapsed ? "展开" : "折叠"), WorkbenchChrome.Small);
-            bool close = GUI.Button(new Rect(header.xMax - 24f, header.y + 3f, 21f, 20f),
-                new GUIContent("×", "关闭"), WorkbenchChrome.Small);
-            if (close && tool == FloatTool.AssetPreview)
-                SetAssetPreviewVisible(false);
-            else if (collapse || close)
-            {
-                if (collapse) FloatState(tool).Collapsed = !frame.Collapsed;
-                if (close && tool == FloatTool.Issues) SetIssuesVisible(false);
-                else if (close) FloatState(tool).Closed = true;
-                if (collapse && !frame.Collapsed && tool == FloatTool.AssetPreview)
-                    SuspendAssetPreviewContent();
-                SaveFloatLayout();
-                Repaint();
-            }
-            EditorGUIUtility.AddCursorRect(titleGrip, MouseCursor.MoveArrow);
+            DrawTabHeader(frame);
             if (frame.Collapsed) return;
             var body = FloatBodyRect(rect);
-            if (tool == FloatTool.Scene)
+            if (tool == FloatTool.Dish)
+                DrawFloatingArea(body, () => DrawPetriPage(body.size));
+            else if (IsView(tool))
             {
                 if (Event.current.type == EventType.Repaint)
                 {
@@ -664,8 +649,10 @@ namespace BladeLab.Editor
                     sceneFrameForCheck = new Rect(screenMin, GUIUtility.GUIToScreenPoint(body.max) - screenMin);
                 }
                 GUI.BeginGroup(body);
+                var previous = drawSceneTab;
+                drawSceneTab = TabForView(tool);
                 try { DrawScenePreview(new Rect(Vector2.zero, body.size)); }
-                finally { GUI.EndGroup(); }
+                finally { drawSceneTab = previous; GUI.EndGroup(); }
             }
             else
             {
@@ -687,16 +674,12 @@ namespace BladeLab.Editor
 
         private void DrawFloatingContent(FloatTool tool)
         {
-            if (tool == FloatTool.Assets)
-            {
-                int tab = WorkbenchChrome.Segments(assetPanelTab, new[] { "资产管理", "动作素材" }, WorkbenchChrome.Tab);
-                assetPanelTab = tab;
-                if (assetPanelTab == 0) GetAssetManager().DrawPanel(floatingBodySize);
-                else DrawLibrary();
-                return;
-            }
+            if (tool == FloatTool.Assets) { GetAssetManager().DrawPanel(floatingBodySize); return; }
+            if (tool == FloatTool.Resources) { DrawSceneResources(); return; }
+            if (tool == FloatTool.Library) { DrawLibrary(); return; }
+            if (tool == FloatTool.Recovery) { DrawRecovery(); return; }
             if (tool == FloatTool.AssetPreview) { DrawAssetPreviewContent(); return; }
-            if (tool == FloatTool.Petri) { DrawPetriPage(); return; }
+            if (tool == FloatTool.DishInspector) { DrawPetriInspectorPanel(); return; }
             if (tool == FloatTool.Graph) { DrawGraphPage(); return; }
             if (tool == FloatTool.Level) { GetLevelPanel().DrawPanel(); return; }
 
